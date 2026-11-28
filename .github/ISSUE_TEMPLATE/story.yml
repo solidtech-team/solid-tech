@@ -1,0 +1,27 @@
+name: Story
+description: A user-facing feature, written from the user's point of view.
+labels: ["type: story"]
+body:
+  - type: textarea
+    id: story
+    attributes:
+      label: User story
+      description: Who wants what, and why.
+      value: "As a <role>, I want <goal>, so that <benefit>."
+    validations:
+      required: true
+  - type: textarea
+    id: acceptance
+    attributes:
+      label: Acceptance criteria
+      description: One Given/When/Then per line. The story is done when all of them pass.
+      value: |
+        - [ ] Given <context>, when <action>, then <result>.
+        - [ ] Given <context>, when <action>, then <result>.
+    validations:
+      required: true
+  - type: textarea
+    id: notes
+    attributes:
+      label: Notes
+      description: Designs, edge cases, out of scope, links. Optional.

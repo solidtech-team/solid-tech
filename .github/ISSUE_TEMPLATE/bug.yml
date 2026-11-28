@@ -1,0 +1,50 @@
+name: Bug
+description: Something doesn't work as it should.
+labels: ["type: bug"]
+body:
+  - type: textarea
+    id: steps
+    attributes:
+      label: Steps to reproduce
+      value: |
+        1.
+        2.
+        3.
+    validations:
+      required: true
+  - type: textarea
+    id: expected
+    attributes:
+      label: Expected
+      description: What should have happened.
+    validations:
+      required: true
+  - type: textarea
+    id: actual
+    attributes:
+      label: Actual
+      description: What happened instead. Paste error messages or logs here.
+    validations:
+      required: true
+  - type: textarea
+    id: screenshots
+    attributes:
+      label: Screenshots
+      description: Drag images in here. Optional.
+  - type: dropdown
+    id: database
+    attributes:
+      label: Database
+      options:
+        - Oracle
+        - PostgreSQL
+        - Both
+        - Not sure / not DB-related
+    validations:
+      required: true
+  - type: input
+    id: browser
+    attributes:
+      label: Browser
+      description: Only for admin or storefront bugs.
+      placeholder: e.g. Chrome 131, Firefox 133

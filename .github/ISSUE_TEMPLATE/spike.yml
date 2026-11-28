@@ -1,0 +1,26 @@
+name: Spike
+description: Timeboxed research to answer one question before we commit to building.
+labels: ["type: spike"]
+body:
+  - type: textarea
+    id: question
+    attributes:
+      label: Question to answer
+      description: One question. If you can't phrase it as a question, it's not a spike.
+    validations:
+      required: true
+  - type: input
+    id: timebox
+    attributes:
+      label: Timebox
+      description: Stop when it runs out, even without an answer, and write up what you found.
+      placeholder: e.g. 2 days
+    validations:
+      required: true
+  - type: textarea
+    id: outcome
+    attributes:
+      label: Outcome
+      description: What you'll have at the end (a decision, a demo, a short write-up), and later the answer itself.
+    validations:
+      required: true
