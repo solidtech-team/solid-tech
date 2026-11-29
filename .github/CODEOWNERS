@@ -1,0 +1,22 @@
+# Auto-requests reviews by path. Reviews from code owners are not required
+# (the protect-main ruleset needs 1 approval from anyone).
+# Later lines win when several patterns match a file.
+
+# Core: lead reviews
+**/inventory/**            @Sothcheat
+**/orders/**               @Sothcheat
+**/payments/**             @Sothcheat
+**/returns/**              @Sothcheat
+**/security/**             @Sothcheat
+**/db/migration/**         @Sothcheat
+/.github/                  @Sothcheat
+
+# Catalog + storefront
+**/catalog/**              @PhenSoPhorn
+/apps/storefront/          @PhenSoPhorn
+
+# Receiving, settings, reports, admin app
+**/receiving/**            @MrJack-sudo
+**/settings/**             @MrJack-sudo
+**/reports/**              @MrJack-sudo
+/apps/admin/               @MrJack-sudo
