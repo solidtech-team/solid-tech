@@ -35,7 +35,59 @@ pnpm generate:api-client      # TypeScript client + mocks from contracts/openapi
 
 ## Start the databases
 
-Docker Compose for Oracle 23ai Free and PostgreSQL arrives with issue #3.
+`infra/docker-compose.yml` runs Oracle 23ai Free (`gvenzl/oracle-free`, slim + faststart)
+and PostgreSQL in Docker. Each has its own Compose profile, so you can start one or both.
+Run every command from the repo root: `--env-file .env` makes Compose read your `.env`.
+
+Start one or both (the first start downloads the images: about 1.3 GB for Oracle):
+
+```bash
+docker compose --env-file .env -f infra/docker-compose.yml --profile oracle up -d
+docker compose --env-file .env -f infra/docker-compose.yml --profile postgres up -d
+docker compose --env-file .env -f infra/docker-compose.yml --profile oracle --profile postgres up -d
+```
+
+Check health. Wait until each shows `(healthy)`, usually under a minute:
+
+```bash
+docker compose --env-file .env -f infra/docker-compose.yml --profile oracle --profile postgres ps
+```
+
+Connect (values come from your `.env`):
+
+| Database | JDBC URL | User / password |
+| --- | --- | --- |
+| Oracle | `jdbc:oracle:thin:@//localhost:1521/FREEPDB1` | `APP_USER` / `APP_USER_PASSWORD` |
+| PostgreSQL | `jdbc:postgresql://localhost:5432/solidtech` | `POSTGRES_USER` / `POSTGRES_PASSWORD` |
+
+Or open a SQL prompt inside the container:
+
+```bash
+docker compose --env-file .env -f infra/docker-compose.yml --profile oracle exec oracle \
+  bash -c 'sqlplus -s "$APP_USER/$APP_USER_PASSWORD@//localhost/FREEPDB1"'
+docker compose --env-file .env -f infra/docker-compose.yml --profile postgres exec postgres \
+  bash -c 'psql -U "$POSTGRES_USER" -d "$POSTGRES_DB"'
+```
+
+Stop (data is kept in Docker volumes):
+
+```bash
+docker compose --env-file .env -f infra/docker-compose.yml --profile oracle --profile postgres down
+```
+
+Reset to empty databases (deletes the volumes, so all data is gone):
+
+```bash
+docker compose --env-file .env -f infra/docker-compose.yml --profile oracle --profile postgres down -v
+```
+
+Always pass the `--profile` flags: without them Compose ignores both services.
+Port 1521 or 5432 already taken by another database on your machine ("port is already
+allocated")? Set `ORACLE_PORT` or `POSTGRES_PORT` in your `.env` (e.g. `5433`); the API
+reads the same values. Both ports are bound to `127.0.0.1`, so the databases are never
+reachable from your network.
+Changed a password in `.env` after the first start? The databases keep the old one until
+you reset them with `down -v`.
 
 ## Run the API
 
