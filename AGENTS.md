@@ -30,8 +30,11 @@ Commands run from the repo root unless stated. See `README.md` for prerequisites
 
 ```bash
 cp .env.example .env                 # once; local-only values
-pnpm install                         # JS workspaces (api-client, later admin + storefront)
+pnpm install                         # JS workspaces; also regenerates the API client
 pnpm generate:api-client             # after every change to contracts/openapi.yaml
+pnpm dev:admin                       # http://localhost:5173 (needs the API running)
+pnpm dev:storefront                  # http://localhost:3000
+pnpm check                           # format + lint + type check, both web apps
 ```
 
 Databases (`infra/`) and the API (`apps/api/`) have their own sections in `README.md`.

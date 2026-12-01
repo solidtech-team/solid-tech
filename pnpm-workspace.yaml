@@ -3,5 +3,19 @@ packages:
   - apps/admin
   - apps/storefront
   - packages/*
+
+# Vite+ (vite-plus) replaces Vite everywhere: every package that depends on `vite`
+# (TanStack, Tailwind and React plugins included) gets the Vite+ core instead.
+catalog:
+  vite: npm:@voidzero-dev/vite-plus-core@8.3.8001
+  vite-plus: 1.8.0
+overrides:
+  vite@*: "catalog:"
+peerDependencyRules:
+  allowAny:
+    - vite
+  allowedVersions:
+    vite: "*"
+
 allowBuilds:
   esbuild: true
