@@ -1,0 +1,56 @@
+# Local databases for development: Oracle 23ai Free and PostgreSQL.
+# Run from the repo root so Compose reads the root .env (copy it from .env.example):
+#
+#   docker compose --env-file .env -f infra/docker-compose.yml --profile oracle up -d
+#   docker compose --env-file .env -f infra/docker-compose.yml --profile postgres up -d
+#
+# Each database has its own profile, so you can start one or both.
+# README.md, "Start the databases", has the full set of commands.
+
+name: solid-tech
+
+services:
+  oracle:
+    image: gvenzl/oracle-free:23.26.4-slim-faststart
+    profiles: [oracle]
+    environment:
+      # SYS / SYSTEM password inside the container.
+      ORACLE_PASSWORD: ${ORACLE_PASSWORD:?set ORACLE_PASSWORD in .env}
+      # Created in FREEPDB1 on first start; the API logs in as this user.
+      APP_USER: ${APP_USER:?set APP_USER in .env}
+      APP_USER_PASSWORD: ${APP_USER_PASSWORD:?set APP_USER_PASSWORD in .env}
+    ports:
+      # Bound to this machine only: the databases are never reachable from the network.
+      - "127.0.0.1:${ORACLE_PORT:-1521}:1521"
+    volumes:
+      - oracle-data:/opt/oracle/oradata
+    healthcheck:
+      # Script shipped in the image: healthy once the database accepts connections.
+      test: ["CMD", "healthcheck.sh"]
+      interval: 10s
+      timeout: 10s
+      retries: 30
+      start_period: 30s
+
+  postgres:
+    image: postgres:19.0
+    profiles: [postgres]
+    environment:
+      POSTGRES_DB: ${POSTGRES_DB:?set POSTGRES_DB in .env}
+      POSTGRES_USER: ${POSTGRES_USER:?set POSTGRES_USER in .env}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?set POSTGRES_PASSWORD in .env}
+    ports:
+      - "127.0.0.1:${POSTGRES_PORT:-5432}:5432"
+    volumes:
+      # Postgres 18+ keeps its data in a versioned folder under /var/lib/postgresql.
+      - postgres-data:/var/lib/postgresql
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U \"$${POSTGRES_USER}\" -d \"$${POSTGRES_DB}\""]
+      interval: 5s
+      timeout: 5s
+      retries: 20
+      start_period: 10s
+
+volumes:
+  oracle-data:
+  postgres-data:
