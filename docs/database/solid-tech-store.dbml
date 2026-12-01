@@ -1,0 +1,480 @@
+// Solid Tech — Stock Management & Sales System
+// Paste into https://dbdiagram.io  (PostgreSQL)
+// Money = decimal(10,2) in USD unless the column says otherwise.
+// Who-can-see-what (e.g. employees never see cost) is enforced in the API, not here.
+// IDs and foreign keys are bigint identity (Supabase Postgres best practice).
+// Migrations: apps/api/src/main/resources/db/migration/{oracle,postgresql}/ — change this
+// file and add a migration for BOTH databases in the same pull request.
+
+Project solid_tech {
+  database_type: 'PostgreSQL'
+  Note: 'Stock + sales for a tech accessories store. Website, walk-in and Telegram orders in one orders table.'
+}
+
+//////////////////////////////////////////////////////////////
+// ENUMS
+//////////////////////////////////////////////////////////////
+
+Enum staff_role {
+  admin
+  employee
+}
+
+Enum order_channel {
+  website
+  walk_in
+  telegram [note: 'Order taken in Telegram chat, entered by staff']
+}
+
+Enum order_status {
+  pending          [note: 'Website checkout done, stock reserved 30 min, waiting for Telegram message']
+  acknowledged     [note: 'Staff saw the Telegram message; hold extended while waiting for payment']
+  confirmed        [note: 'Paid; reservation converted to a sale movement']
+  packed
+  out_for_delivery
+  completed        [note: 'Walk-ins jump straight here']
+  cancelled
+  expired          [note: 'Hold ran out with no staff action']
+}
+
+Enum payment_status {
+  unpaid
+  partially_paid
+  paid
+  partially_refunded
+  refunded
+}
+
+Enum payment_method {
+  cash
+  aba
+  acleda
+  wing
+  khqr
+  warranty_credit [note: 'Value of a broken unit applied to an exchange order']
+  other
+}
+
+Enum payment_type {
+  payment
+  refund
+}
+
+Enum currency {
+  USD
+  KHR
+}
+
+Enum reservation_status {
+  active
+  converted [note: 'Order confirmed; real stock movement created']
+  released  [note: 'Released early by an admin']
+  expired
+}
+
+Enum receipt_status {
+  pending_cost [note: 'Employee recorded quantities; costs not entered yet']
+  costed       [note: 'Admin entered item + delivery cost']
+}
+
+Enum movement_reason {
+  received
+  sale
+  sale_cancelled
+  return_restock
+  damaged
+  warranty_replacement
+  gift                [note: 'Giveaway outside an order']
+  count_correction
+}
+
+Enum delivery_zone {
+  pickup
+  phnom_penh
+  province
+}
+
+Enum cost_payer {
+  shop
+  customer [note: 'e.g. customer pays Grab driver directly']
+}
+
+Enum delivery_status {
+  waiting
+  handed_to_courier
+  delivered
+  failed
+}
+
+Enum warranty_status {
+  open
+  rejected
+  resolved
+}
+
+Enum warranty_resolution {
+  replaced
+  refunded
+  exchanged
+}
+
+//////////////////////////////////////////////////////////////
+// PEOPLE
+//////////////////////////////////////////////////////////////
+
+Table staff {
+  id            bigint          [pk, increment]
+  full_name     varchar(100) [not null]
+  username      varchar(50)  [not null, unique]
+  password_hash varchar(255) [not null]
+  role          staff_role   [not null]
+  is_active     boolean      [not null, default: true]
+  created_at    timestamptz  [not null, default: `now()`]
+  Note: 'Admins can also sell, so any staff row can appear on orders.'
+}
+
+Table customers {
+  id                bigint          [pk, increment]
+  phone             varchar(20)  [not null, unique, note: 'Normalised, e.g. 0978704822 -> +855978704822']
+  name              varchar(100)
+  telegram_username varchar(64)
+  note              text
+  created_at        timestamptz  [not null, default: `now()`]
+}
+
+//////////////////////////////////////////////////////////////
+// CATALOG
+//////////////////////////////////////////////////////////////
+
+Table categories {
+  id        bigint          [pk, increment]
+  parent_id bigint          [ref: > categories.id, note: 'Optional sub-categories']
+  name      varchar(100) [not null]
+  slug      varchar(120) [not null, unique]
+}
+
+Table product_groups {
+  id   bigint          [pk, increment]
+  name varchar(100) [not null, note: 'e.g. "Smallwolf mouse" links Normal + Pro products']
+}
+
+Table suppliers {
+  id       bigint          [pk, increment]
+  name     varchar(100) [not null]
+  phone    varchar(20)
+  telegram varchar(64)
+  note     text
+}
+
+Table products {
+  id                  bigint           [pk, increment]
+  category_id         bigint           [not null, ref: > categories.id]
+  product_group_id    bigint           [ref: > product_groups.id]
+  default_supplier_id bigint           [ref: > suppliers.id, note: 'Pre-fills receipts; real supplier per batch is on the receipt line']
+  thumbnail_image_id  bigint           [ref: > product_images.id, note: 'Main listing photo']
+  name                varchar(150)  [not null]
+  slug                varchar(170)  [not null, unique]
+  description         text
+  warranty_days       int           [not null, default: 0]
+  flat_delivery_fee   decimal(10,2) [note: 'e.g. arms = 2$ anywhere; null = use delivery method fee']
+  is_active           boolean       [not null, default: true, note: '"Remove" = archive, never delete']
+  created_at          timestamptz   [not null, default: `now()`]
+  updated_at          timestamptz   [not null, default: `now()`]
+}
+
+Table product_images {
+  id         bigint          [pk, increment]
+  product_id bigint          [not null, ref: > products.id]
+  url        varchar(500) [not null]
+  alt_text   varchar(200)
+  created_at timestamptz  [not null, default: `now()`]
+  Note: 'Photo pool for one product. Upload once, link to many variants.'
+}
+
+Table product_options {
+  id         bigint         [pk, increment]
+  product_id bigint         [not null, ref: > products.id]
+  name       varchar(50) [not null, note: 'Color, Size, Length']
+  position   int         [not null, default: 0]
+  indexes {
+    (product_id, name) [unique]
+  }
+}
+
+Table option_values {
+  id        bigint         [pk, increment]
+  option_id bigint         [not null, ref: > product_options.id]
+  value     varchar(50) [not null, note: 'Black, 1m, 0.8m']
+  position  int         [not null, default: 0]
+  indexes {
+    (option_id, value) [unique]
+  }
+}
+
+Table product_variants {
+  id            bigint           [pk, increment]
+  product_id    bigint           [not null, ref: > products.id]
+  sku           varchar(50)   [not null, unique]
+  barcode       varchar(50)   [unique, note: 'Manufacturer EAN/UPC if the box has one']
+  price         decimal(10,2) [not null]
+  avg_cost      decimal(10,2) [not null, default: 0, note: 'Weighted average landed cost (admin only)']
+  stock_on_hand int           [not null, default: 0, note: 'Cached; always = sum of stock_movements']
+  is_active     boolean       [not null, default: true]
+  created_at    timestamptz   [not null, default: `now()`]
+  Note: 'Every sellable item. Products with no options get one default variant. available = stock_on_hand - active reservations'
+}
+
+Table variant_option_values {
+  variant_id      bigint [not null, ref: > product_variants.id]
+  option_id       bigint [not null, ref: > product_options.id]
+  option_value_id bigint [not null, ref: > option_values.id]
+  indexes {
+    (variant_id, option_value_id) [pk]
+    (variant_id, option_id) [unique, note: 'One value per option per variant']
+  }
+}
+
+Table variant_images {
+  variant_id bigint [not null, ref: > product_variants.id]
+  image_id   bigint [not null, ref: > product_images.id]
+  position   int [not null, default: 0]
+  indexes {
+    (variant_id, image_id) [pk]
+  }
+}
+
+//////////////////////////////////////////////////////////////
+// BUNDLES (bundle price + free-gift deals, shown on storefront)
+//////////////////////////////////////////////////////////////
+
+Table bundles {
+  id           bigint           [pk, increment]
+  name         varchar(150)  [not null]
+  slug         varchar(170)  [not null, unique]
+  description  text
+  image_url    varchar(500)
+  bundle_price decimal(10,2) [not null, note: 'Free gift = bundle priced at the main item price']
+  is_active    boolean       [not null, default: true]
+  starts_at    timestamptz
+  ends_at      timestamptz
+  Note: 'A recipe of real variants. Never has its own stock.'
+}
+
+Table bundle_items {
+  id         bigint [pk, increment]
+  bundle_id  bigint [not null, ref: > bundles.id]
+  product_id bigint [not null, ref: > products.id]
+  variant_id bigint [ref: > product_variants.id, note: 'Null = customer picks the variant (e.g. any color)']
+  quantity   int [not null, default: 1]
+}
+
+//////////////////////////////////////////////////////////////
+// BUYING IN (stock receipts with landed cost)
+//////////////////////////////////////////////////////////////
+
+Table stock_receipts {
+  id           bigint            [pk, increment]
+  receipt_code varchar(30)    [not null, unique]
+  status       receipt_status [not null, default: 'pending_cost']
+  received_by  bigint            [not null, ref: > staff.id]
+  received_at  timestamptz    [not null, default: `now()`]
+  costed_by    bigint            [ref: > staff.id]
+  costed_at    timestamptz
+  note         text
+  Note: 'One incoming shipment. Employee creates it (quantities); admin costs it later.'
+}
+
+Table stock_receipt_items {
+  id               bigint           [pk, increment]
+  receipt_id       bigint           [not null, ref: > stock_receipts.id]
+  variant_id       bigint           [not null, ref: > product_variants.id]
+  supplier_id      bigint           [ref: > suppliers.id]
+  quantity         int           [not null]
+  unit_cost        decimal(10,2) [note: 'Null until costed']
+  delivery_cost    decimal(10,2) [note: 'Delivery cost for this whole batch line']
+  landed_unit_cost decimal(10,2) [note: 'unit_cost + delivery_cost / quantity']
+  stock_before     int           [not null, note: 'Captured at receive time for the weighted average']
+  avg_cost_before  decimal(10,2) [not null, note: 'Captured at receive time for the weighted average']
+  note             text
+}
+
+//////////////////////////////////////////////////////////////
+// STOCK LEDGER & RESERVATIONS
+//////////////////////////////////////////////////////////////
+
+Table stock_movements {
+  id                bigint             [pk, increment]
+  variant_id        bigint             [not null, ref: > product_variants.id]
+  quantity_change   int             [not null, note: '+ in, - out']
+  stock_after       int             [not null]
+  reason            movement_reason [not null]
+  order_item_id     bigint             [ref: > order_items.id]
+  receipt_item_id   bigint             [ref: > stock_receipt_items.id]
+  warranty_claim_id bigint             [ref: > warranty_claims.id]
+  note              text            [note: 'Required for count_correction / damaged']
+  created_by        bigint             [ref: > staff.id, note: 'Null = system (e.g. website order)']
+  created_at        timestamptz     [not null, default: `now()`]
+  indexes {
+    (variant_id, created_at)
+  }
+}
+
+Table stock_reservations {
+  id                   bigint                [pk, increment]
+  order_id             bigint                [not null, ref: > orders.id]
+  variant_id           bigint                [not null, ref: > product_variants.id]
+  quantity             int                [not null]
+  status               reservation_status [not null, default: 'active']
+  expires_at           timestamptz        [not null, note: 'Counts as held only while > now()']
+  release_requested_by bigint                [ref: > staff.id, note: 'Employee asks admin to free it for a walk-in']
+  release_requested_at timestamptz
+  released_by          bigint                [ref: > staff.id]
+  released_at          timestamptz
+  created_at           timestamptz        [not null, default: `now()`]
+  indexes {
+    (variant_id, status, expires_at)
+  }
+}
+
+//////////////////////////////////////////////////////////////
+// ORDERS
+//////////////////////////////////////////////////////////////
+
+Table orders {
+  id             bigint            [pk, increment]
+  order_code     varchar(30)    [not null, unique, note: 'Shown in Telegram message + receipt; used for warranty lookup']
+  channel        order_channel  [not null]
+  status         order_status   [not null]
+  payment_status payment_status [not null, default: 'unpaid']
+  customer_id    bigint            [ref: > customers.id, note: 'Null allowed for anonymous walk-ins']
+  staff_id       bigint            [ref: > staff.id, note: 'Staff credited with the sale; null until a website order is handled']
+  business_date  date           [not null, note: 'Delivery orders after 19:30 roll to next day; walk-ins use calendar day']
+  subtotal       decimal(10,2)  [not null, default: 0, note: 'Sum of order_items.line_total']
+  discount_total decimal(10,2)  [not null, default: 0]
+  delivery_fee   decimal(10,2)  [not null, default: 0, note: 'Charged to customer']
+  total          decimal(10,2)  [not null, default: 0]
+  exchange_rate  decimal(10,2)  [not null, note: 'KHR per USD at order time (setting, usually 4100)']
+  note           text
+  created_at     timestamptz    [not null, default: `now()`]
+  confirmed_at   timestamptz
+  completed_at   timestamptz
+  cancelled_at   timestamptz
+  cancel_reason  text
+  indexes {
+    (business_date)
+    (status)
+  }
+}
+
+Table order_bundles {
+  id            bigint           [pk, increment]
+  order_id      bigint           [not null, ref: > orders.id]
+  bundle_id     bigint           [not null, ref: > bundles.id]
+  bundle_name   varchar(150)  [not null, note: 'Snapshot']
+  bundle_price  decimal(10,2) [not null, note: 'Snapshot']
+  quantity      int           [not null, default: 1]
+  Note: 'Groups the order_items that came from one bundle.'
+}
+
+Table order_items {
+  id                   bigint           [pk, increment]
+  order_id             bigint           [not null, ref: > orders.id]
+  variant_id           bigint           [not null, ref: > product_variants.id]
+  order_bundle_id      bigint           [ref: > order_bundles.id]
+  product_name         varchar(150)  [not null, note: 'Snapshot']
+  variant_label        varchar(150)  [not null, note: 'Snapshot, e.g. "1m / Black"']
+  quantity             int           [not null]
+  unit_price           decimal(10,2) [not null, note: 'List price at sale time']
+  discount_amount      decimal(10,2) [not null, default: 0, note: 'Includes bundle share of discount']
+  line_total           decimal(10,2) [not null, note: 'quantity * unit_price - discount_amount']
+  unit_cost            decimal(10,2) [not null, note: 'avg_cost snapshot at sale time']
+  cost_is_provisional  boolean       [not null, default: false, note: 'Sold before its receipt was costed']
+  is_gift              boolean       [not null, default: false]
+  discount_reason      varchar(200)
+  discount_approved_by bigint           [ref: > staff.id, note: 'Required by API when discount > 0 outside a bundle']
+  warranty_until       date          [note: 'Sale date + product.warranty_days']
+}
+
+Table order_deliveries {
+  id                 bigint             [pk, increment]
+  order_id           bigint             [not null, unique, ref: - orders.id]
+  delivery_method_id bigint             [not null, ref: > delivery_methods.id]
+  recipient_name     varchar(100)
+  recipient_phone    varchar(20)     [not null]
+  address            text            [not null]
+  fee_charged        decimal(10,2)   [not null, note: 'What the customer paid us for delivery']
+  cost_estimated     decimal(10,2)   [not null, note: 'Method default cost ("base price")']
+  cost_actual        decimal(10,2)   [note: 'From courier report later; null = not known yet']
+  cost_confirmed_at  timestamptz
+  status             delivery_status [not null, default: 'waiting']
+  handed_over_at     timestamptz
+  delivered_at       timestamptz
+  note               text
+}
+
+Table delivery_methods {
+  id            bigint           [pk, increment]
+  code          varchar(20)   [not null, unique, note: 'PICKUP, HOU, VET, JNT, GRAB_CUSTOMER, GRAB_SHOP']
+  name          varchar(100)  [not null]
+  zone          delivery_zone [not null]
+  default_fee   decimal(10,2) [not null, default: 0]
+  default_cost  decimal(10,2) [not null, default: 0]
+  cost_paid_by  cost_payer    [not null, default: 'shop']
+  is_active     boolean       [not null, default: true]
+}
+
+Table payments {
+  id             bigint            [pk, increment]
+  order_id       bigint            [not null, ref: > orders.id]
+  type           payment_type   [not null, default: 'payment']
+  method         payment_method [not null]
+  currency       currency       [not null, default: 'USD']
+  amount         decimal(12,2)  [not null, note: 'In the currency paid (e.g. 61500 KHR)']
+  exchange_rate  decimal(10,2)  [not null]
+  amount_usd     decimal(10,2)  [not null, note: 'Refunds stored as positive amount with type = refund']
+  received_by    bigint            [ref: > staff.id]
+  paid_at        timestamptz    [not null, default: `now()`]
+  note           text
+}
+
+Table order_events {
+  id         bigint         [pk, increment]
+  order_id   bigint         [not null, ref: > orders.id]
+  staff_id   bigint         [ref: > staff.id, note: 'Null = system/customer']
+  event_type varchar(50) [not null, note: 'created, acknowledged, item_added, discount_applied, cancelled, released...']
+  details    jsonb       [note: 'Before/after values']
+  created_at timestamptz [not null, default: `now()`]
+  Note: 'Audit trail. Completed orders are never edited; changes go through refunds / warranty.'
+}
+
+//////////////////////////////////////////////////////////////
+// WARRANTY
+//////////////////////////////////////////////////////////////
+
+Table warranty_claims {
+  id                bigint                 [pk, increment]
+  claim_code        varchar(30)         [not null, unique]
+  order_item_id     bigint                 [not null, ref: > order_items.id]
+  customer_id       bigint                 [ref: > customers.id]
+  handled_by        bigint                 [not null, ref: > staff.id]
+  issue             text                [not null]
+  status            warranty_status     [not null, default: 'open']
+  resolution        warranty_resolution [note: 'Set when resolved']
+  refund_payment_id bigint                 [ref: > payments.id, note: 'If refunded']
+  exchange_order_id bigint                 [ref: > orders.id, note: 'If exchanged for another product']
+  reported_at       timestamptz         [not null, default: `now()`]
+  resolved_at       timestamptz
+  note              text
+  Note: 'Broken unit is thrown away (no stock in). Replacement = stock_movement warranty_replacement.'
+}
+
+//////////////////////////////////////////////////////////////
+// SETTINGS
+//////////////////////////////////////////////////////////////
+
+Table settings {
+  key        varchar(50)  [pk, note: 'exchange_rate, reservation_minutes, acknowledged_hold_until, business_day_cutoff']
+  value      varchar(255) [not null]
+  updated_by bigint          [ref: > staff.id]
+  updated_at timestamptz  [not null, default: `now()`]
+}
