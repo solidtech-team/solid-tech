@@ -1,0 +1,66 @@
+openapi: 3.1.0
+info:
+  title: Solid Tech API
+  version: 0.1.0
+  description: |
+    Stock + sales API for the Solid Tech store. This file is the contract:
+    edit it first, then regenerate the Java interfaces (apps/api) and the
+    TypeScript client (packages/api-client). Never hand-edit generated code.
+servers:
+  - url: http://localhost:8080
+    description: Local API
+tags:
+  - name: platform
+    description: Health and cross-cutting endpoints
+paths:
+  /api/v1/public/ping:
+    get:
+      tags: [platform]
+      operationId: ping
+      summary: Check that the API is up
+      responses:
+        "200":
+          description: The API is running.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Ping"
+components:
+  schemas:
+    Ping:
+      type: object
+      required: [status]
+      properties:
+        status:
+          type: string
+          description: Always "ok" when the API answers.
+          examples: [ok]
+    ProblemDetail:
+      type: object
+      description: |
+        Error body for every 4xx/5xx response (RFC 9457 Problem Details),
+        sent as application/problem+json, plus a stable machine-readable code.
+      required: [title, status, code]
+      properties:
+        type:
+          type: string
+          format: uri
+          default: about:blank
+          description: URI identifying the problem type.
+        title:
+          type: string
+          description: Short, human-readable summary of the problem type.
+        status:
+          type: integer
+          description: HTTP status code.
+        detail:
+          type: string
+          description: Explanation specific to this occurrence.
+        instance:
+          type: string
+          format: uri-reference
+          description: URI identifying this occurrence (usually the request path).
+        code:
+          type: string
+          description: Stable error code clients can switch on, e.g. VALIDATION_FAILED.
+      additionalProperties: true

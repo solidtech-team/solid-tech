@@ -1,0 +1,17 @@
+# Store and check out text files with LF on every OS (Windows teammates included).
+* text=auto eol=lf
+
+# Windows scripts (e.g. mvnw.cmd) need CRLF to run.
+*.cmd text eol=crlf
+*.bat text eol=crlf
+
+# Binary files: never touch line endings.
+*.jar binary
+*.png binary
+*.jpg binary
+*.jpeg binary
+*.webp binary
+*.gif binary
+*.ico binary
+*.woff binary
+*.woff2 binary

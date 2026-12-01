@@ -1,0 +1,8 @@
+{
+  "name": "solid-tech",
+  "private": true,
+  "packageManager": "pnpm@12.25.1",
+  "scripts": {
+    "generate:api-client": "pnpm --filter @solid-tech/api-client generate"
+  }
+}
