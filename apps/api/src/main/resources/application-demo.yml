@@ -1,0 +1,3 @@
+# Demo profile for the final presentation: always combined with a database profile,
+# e.g. --spring.profiles.active=oracle,demo.
+# Placeholder for now: the demo seed card adds "fresh migrate + fake seed data" here.

@@ -1,0 +1,41 @@
+# Shared settings. Choose a database with a profile: oracle or postgres (README, "Run the API").
+spring:
+  application:
+    name: solid-tech-api
+  config:
+    # Local secrets come from the repo-root .env (plain KEY=value lines), found whether the
+    # app runs from apps/api (./mvnw) or from the repo root (IDE). Real environment
+    # variables take precedence over the file.
+    import:
+      - optional:file:.env[.properties]
+      - optional:file:../../.env[.properties]
+  jpa:
+    open-in-view: false
+    hibernate:
+      # Flyway owns the schema; Hibernate only checks that entities match it.
+      ddl-auto: validate
+    properties:
+      hibernate:
+        jdbc:
+          time_zone: UTC
+  flyway:
+    # {vendor} becomes "oracle" or "postgresql": every schema change exists in both folders.
+    locations: classpath:db/migration/{vendor}
+
+management:
+  endpoints:
+    web:
+      exposure:
+        include: health
+
+server:
+  mime-mappings:
+    # Serve the contract (/v3/api-docs/openapi.yaml) as YAML, not as a download.
+    yaml: application/yaml
+
+springdoc:
+  swagger-ui:
+    # Swagger UI shows the contract file itself (copied in by the Maven build), not the
+    # spec springdoc generates from the code at /v3/api-docs. Comparing the two later can
+    # catch drift between the contract and the controllers.
+    url: /v3/api-docs/openapi.yaml

@@ -91,7 +91,28 @@ you reset them with `down -v`.
 
 ## Run the API
 
-The Spring Boot skeleton (profiles `oracle` and `postgres`) arrives with issue #5.
+`apps/api` is Spring Boot 4.2 on Java 25, built with the Maven wrapper (no Maven install
+needed). Pick the database with a profile, `oracle` or `postgres`; that database must be
+running (see above). Connection values come from your root `.env`.
+
+```bash
+cd apps/api
+./mvnw spring-boot:run -Dspring-boot.run.profiles=oracle     # or: postgres
+```
+
+On Windows use `mvnw.cmd` instead of `./mvnw`. In an IDE, run `SolidTechApplication` with the
+active profile `oracle` or `postgres` (the working directory can be the repo root or `apps/api`).
+
+Then open:
+
+| URL | What |
+| --- | --- |
+| http://localhost:8080/api/v1/public/ping | `{"status":"ok"}` |
+| http://localhost:8080/actuator/health | `{"status":"UP"}` |
+| http://localhost:8080/swagger-ui/index.html | Swagger UI for `contracts/openapi.yaml` |
+
+Port 8080 taken by another app? Add `-Dspring-boot.run.arguments=--server.port=8081`.
+Everything else answers 401 until the staff login story.
 
 ## Run the frontends
 
@@ -100,7 +121,15 @@ an `AGENTS.md` describing the stack and owner.
 
 ## Run the tests
 
-API tests (Testcontainers, both databases) arrive with issue #5.
+```bash
+cd apps/api
+./mvnw verify
+```
+
+Builds the API, runs every test and checks formatting. Docker must be running: the tests
+start their own throwaway Oracle and PostgreSQL containers (Testcontainers), so they don't
+touch your Compose databases. The first run downloads the images; after that it takes about a
+minute. If the format check fails, run `./mvnw spotless:apply` and commit the result.
 
 ## The API contract and client
 

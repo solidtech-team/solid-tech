@@ -1,0 +1,7 @@
+# PostgreSQL from infra/docker-compose.yml (Compose profile "postgres").
+# Values come from the repo-root .env; see .env.example.
+spring:
+  datasource:
+    url: jdbc:postgresql://${POSTGRES_HOST}:${POSTGRES_PORT}/${POSTGRES_DB}
+    username: ${POSTGRES_USER}
+    password: ${POSTGRES_PASSWORD}
