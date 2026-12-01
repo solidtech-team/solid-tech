@@ -1,0 +1,7 @@
+# JavaScript workspaces only. apps/api is Maven, so never use apps/* here.
+packages:
+  - apps/admin
+  - apps/storefront
+  - packages/*
+allowBuilds:
+  esbuild: true
