@@ -1,0 +1,7 @@
+# Oracle 23ai Free from infra/docker-compose.yml (Compose profile "oracle").
+# Values come from the repo-root .env; see .env.example.
+spring:
+  datasource:
+    url: jdbc:oracle:thin:@//${ORACLE_HOST}:${ORACLE_PORT}/${ORACLE_SERVICE}
+    username: ${APP_USER}
+    password: ${APP_USER_PASSWORD}
