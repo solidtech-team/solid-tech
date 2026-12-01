@@ -22,7 +22,7 @@ Read before changing anything:
 | `contracts/openapi.yaml` | The one API contract | OpenAPI 3.1 |
 | `infra/` | Docker Compose: Oracle 23ai Free + PostgreSQL | Docker |
 | `docs/` | DBML schema (`database/`), skills (`skills/`), longer references | Markdown, DBML |
-| `.github/` | Issue forms, PR template, CODEOWNERS | GitHub |
+| `.github/` | CI workflow, issue forms, PR template, CODEOWNERS | GitHub Actions |
 
 ## Running things
 

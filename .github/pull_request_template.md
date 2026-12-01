@@ -22,6 +22,5 @@ Closes #
 ## Checklist
 
 - [ ] Linked issue above with "Closes #"
-- [ ] Tests pass
-- [ ] Lint passes
+- [ ] CI is green (API on both databases + Web)
 - [ ] If the schema changed: migrations added for **both** Oracle and PostgreSQL

@@ -96,8 +96,12 @@ methods belong to `settings`, order delivery belongs to `orders`.
 
 ## Tests
 
-- `./mvnw verify` runs all tests plus the Spotless format check. Docker must be running:
-  Testcontainers starts Oracle and Postgres (same images as `infra/docker-compose.yml`).
-- Anything that touches the database is tested on both: import `OracleTestcontainers` and
-  `PostgresTestcontainers` (see `OracleContextLoadTest` / `PostgresContextLoadTest`).
+- `./mvnw verify` runs all tests plus the Spotless format check, on PostgreSQL.
+  `./mvnw verify -Dtest.db=oracle` runs the same tests on Oracle. Docker must be running:
+  Testcontainers starts the database (same images as `infra/docker-compose.yml`).
+- Every integration test does `@Import(TestDatabase.class)` and never names a database: the
+  same test runs on both. CI (`.github/workflows/ci.yml`) runs the suite once per database,
+  so an Oracle-only failure shows up on the PR as a red "API (oracle)" check.
+- Need a database-specific test? Check `test.db` with `@EnabledIfSystemProperty`, and only
+  when the behaviour really differs.
 - `./mvnw spotless:apply` formats the code (google-java-format, AOSP style).

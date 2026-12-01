@@ -2,7 +2,7 @@ package com.solidtech.api.platform.web;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
-import com.solidtech.api.PostgresTestcontainers;
+import com.solidtech.api.TestDatabase;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
@@ -15,7 +15,7 @@ import org.springframework.test.web.servlet.assertj.MockMvcTester;
 /** Spring's own errors leave the API as RFC 9457 Problem Details with a code and the path. */
 @SpringBootTest
 @AutoConfigureMockMvc
-@Import(PostgresTestcontainers.class)
+@Import(TestDatabase.class)
 class ProblemDetailResponsesTest {
 
     @Autowired MockMvcTester mvc;
