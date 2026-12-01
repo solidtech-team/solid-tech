@@ -155,7 +155,9 @@ solid-tech/
 │  └─ api-client/          Generated TS client + MSW mocks (Orval)
 ├─ contracts/openapi.yaml  The API contract
 ├─ infra/                  Docker Compose for Oracle + PostgreSQL
-├─ docs/                   Longer references
+├─ docs/
+│  ├─ database/            DBML schema (source for the migrations, ERD on dbdiagram.io)
+│  └─ skills/              Guides for specific work, e.g. Postgres best practices
 ├─ .github/                Issue forms, PR template, CODEOWNERS
 ├─ AGENTS.md               Rules for contributors and AI agents
 ├─ .env.example            Template for your local .env

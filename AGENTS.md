@@ -8,6 +8,8 @@ Read before changing anything:
 - How the store works: [Business Flow Guide](https://claude.ai/artifact/CoGYEzBfXxZumrPivDc89S)
 - How the team works: [Team Playbook](https://claude.ai/artifact/64cdUCmHzPrUqNKZVnsCav)
 - Folder-specific rules: `apps/api/AGENTS.md`, `apps/admin/AGENTS.md`, `apps/storefront/AGENTS.md`
+- Database schema: `docs/database/solid-tech-store.dbml` (paste into dbdiagram.io for the ERD)
+- Skills for specific work, e.g. SQL and migrations: `docs/skills/README.md`
 
 ## Folder map
 
@@ -19,7 +21,7 @@ Read before changing anything:
 | `packages/api-client/` | Generated TanStack Query client + MSW mocks | Orval (pnpm workspace) |
 | `contracts/openapi.yaml` | The one API contract | OpenAPI 3.1 |
 | `infra/` | Docker Compose: Oracle 23ai Free + PostgreSQL | Docker |
-| `docs/` | Longer references and skills | Markdown |
+| `docs/` | DBML schema (`database/`), skills (`skills/`), longer references | Markdown, DBML |
 | `.github/` | Issue forms, PR template, CODEOWNERS | GitHub |
 
 ## Running things

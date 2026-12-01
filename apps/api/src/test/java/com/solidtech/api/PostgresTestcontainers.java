@@ -12,6 +12,6 @@ public class PostgresTestcontainers {
     @Bean
     @ServiceConnection
     PostgreSQLContainer postgresContainer() {
-        return new PostgreSQLContainer("postgres:19.0");
+        return new PostgreSQLContainer("postgres:18.7");
     }
 }

@@ -56,11 +56,32 @@ methods belong to `settings`, order delivery belongs to `orders`.
 ## Data and money
 
 - Schema changes go through Flyway only (`ddl-auto=validate`). Every change ships twice, same
-  version: `db/migration/oracle/V7__add_x.sql` and `db/migration/postgresql/V7__add_x.sql`.
-  Never edit a migration that has been merged; add a new one.
-- Portable types: enums as VARCHAR + CHECK, booleans as the DB's boolean, JSON as JSON/jsonb,
-  timestamps in UTC (`Instant` / `OffsetDateTime`). JPQL only; any native SQL sits behind
-  one interface with an Oracle and a Postgres implementation.
+  version: `db/migration/oracle/V7__add_x.sql` and `db/migration/postgresql/V7__add_x.sql`,
+  with the same table, column, constraint and index names. Update
+  `../../docs/database/solid-tech-store.dbml` in the same PR. Never edit a migration that has
+  been merged; add a new one.
+- Before writing SQL, read `../../docs/skills/supabase-postgres-best-practices/` and the project
+  notes in `../../docs/skills/README.md`.
+- Types (V1 set these; keep them):
+
+  | Kind | PostgreSQL | Oracle | Java |
+  | --- | --- | --- | --- |
+  | id / FK | `bigint generated always as identity` / `bigint` | `number(19) ...` / `number(19)` | `Long` |
+  | count, position | `integer` | `number(10)` | `Integer` |
+  | short string | `varchar(n)` | `varchar2(n char)` | `String` |
+  | long text | `text` | `clob` | `String` + `@JdbcTypeCode(SqlTypes.LONG32VARCHAR)` |
+  | enum | `varchar(30)` + `check (x in (...))` | same | Java enum + `@Enumerated(STRING)` |
+  | money | `numeric(10,2)` | `number(10,2)` | `BigDecimal` |
+  | flag | `boolean` | `boolean` | `boolean` |
+  | timestamp | `timestamptz` | `timestamp with time zone` | `Instant` |
+  | date | `date` | `date` | `LocalDate` |
+  | JSON | `jsonb` | `json` | `@JdbcTypeCode(SqlTypes.JSON)` |
+
+- Names: lowercase snake_case; constraints `<table>_pkey`, `<table>_<col>_key` (unique),
+  `<table>_<col>_fkey`, `<table>_<col>_check`; indexes `<table>_<cols>_idx`, at most 63
+  characters (Postgres limit). Every foreign key column gets an index.
+- JPQL only; any native SQL sits behind one interface with an Oracle and a Postgres
+  implementation.
 - Money is `BigDecimal` in Java (never `double`), a decimal string in JSON. Only the server
   calculates totals, discounts, fees and costs.
 - Cost, average cost and profit appear only in admin-role DTOs, never in employee or public ones.
