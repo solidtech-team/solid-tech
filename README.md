@@ -140,13 +140,28 @@ pnpm build:web        # production builds of both apps
 
 ```bash
 cd apps/api
-./mvnw verify
+./mvnw verify                     # on PostgreSQL (about 20 s)
+./mvnw verify -Dtest.db=oracle    # the same tests on Oracle (about 40 s)
 ```
 
 Builds the API, runs every test and checks formatting. Docker must be running: the tests
-start their own throwaway Oracle and PostgreSQL containers (Testcontainers), so they don't
-touch your Compose databases. The first run downloads the images; after that it takes about a
-minute. If the format check fails, run `./mvnw spotless:apply` and commit the result.
+start their own throwaway database container (Testcontainers), so they don't touch your
+Compose databases. The first run downloads the image (about 1.3 GB for Oracle). If the
+format check fails, run `./mvnw spotless:apply` and commit the result.
+
+### CI
+
+GitHub Actions (`.github/workflows/ci.yml`) runs on every pull request and every push to
+`main`, with three checks:
+
+| Check | What |
+| --- | --- |
+| API (postgres) | `./mvnw verify` on PostgreSQL |
+| API (oracle) | `./mvnw verify -Dtest.db=oracle` |
+| Web | `pnpm install`, `pnpm check`, `pnpm build:web` |
+
+A PR can merge only when all three are green. Red check? Open it on the PR page, read the
+failing step's log, fix it on your branch and push again; CI re-runs by itself.
 
 ## The API contract and client
 
@@ -175,7 +190,7 @@ solid-tech/
 ├─ docs/
 │  ├─ database/            DBML schema (source for the migrations, ERD on dbdiagram.io)
 │  └─ skills/              Guides for specific work, e.g. Postgres best practices
-├─ .github/                Issue forms, PR template, CODEOWNERS
+├─ .github/                CI workflow, issue forms, PR template, CODEOWNERS
 ├─ AGENTS.md               Rules for contributors and AI agents
 ├─ .env.example            Template for your local .env
 ├─ package.json            Root scripts (pnpm)

@@ -24,6 +24,9 @@
     <openapi-generator.version>7.28.0</openapi-generator.version>
     <spotless.version>3.12.0</spotless.version>
     <google-java-format.version>2.0.0</google-java-format.version>
+    <!-- Database the tests run on: postgres (default) or oracle, e.g. ./mvnw verify -Dtest.db=oracle.
+         CI runs the suite once per database. -->
+    <test.db>postgres</test.db>
   </properties>
 
   <dependencies>
@@ -200,6 +203,16 @@
             </configuration>
           </execution>
         </executions>
+      </plugin>
+
+      <!-- Hands -Dtest.db to the tests (TestDatabase picks the Testcontainers image). -->
+      <plugin>
+        <artifactId>maven-surefire-plugin</artifactId>
+        <configuration>
+          <systemPropertyVariables>
+            <test.db>${test.db}</test.db>
+          </systemPropertyVariables>
+        </configuration>
       </plugin>
 
       <!-- One Java style for everyone: google-java-format, AOSP (4-space) style.

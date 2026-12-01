@@ -2,7 +2,7 @@ package com.solidtech.api.platform.web;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
-import com.solidtech.api.PostgresTestcontainers;
+import com.solidtech.api.TestDatabase;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
@@ -15,7 +15,7 @@ import org.springframework.test.web.servlet.assertj.MockMvcTester;
 /** Full app with real security: the public ping answers without login; the rest is 401. */
 @SpringBootTest
 @AutoConfigureMockMvc
-@Import(PostgresTestcontainers.class)
+@Import(TestDatabase.class)
 class PingEndpointTest {
 
     @Autowired MockMvcTester mvc;
