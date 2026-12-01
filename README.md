@@ -29,8 +29,7 @@ Windows: use Git Bash or WSL for the commands below. Line endings are handled by
 git clone https://github.com/solidtech-team/solid-tech.git
 cd solid-tech
 cp .env.example .env          # local-only values; edit the passwords if you like
-pnpm install
-pnpm generate:api-client      # TypeScript client + mocks from contracts/openapi.yaml
+pnpm install                  # also generates the TypeScript client + mocks from contracts/openapi.yaml
 ```
 
 ## Start the databases
@@ -116,8 +115,26 @@ Everything else answers 401 until the staff login story.
 
 ## Run the frontends
 
-`apps/admin` and `apps/storefront` are scaffolded in issue #7. Until then they hold only
-an `AGENTS.md` describing the stack and owner.
+Both apps are Vite+ projects in the pnpm workspace. Start the API first; each dev server
+forwards `/api` to it.
+
+```bash
+pnpm dev:admin        # admin + POS (Vite + React SPA)        http://localhost:5173
+pnpm dev:storefront   # storefront (TanStack Start, SSR)      http://localhost:3000
+```
+
+The home page of each shows `API: ok` when the whole chain works (contract → generated
+client → proxy → Spring Boot). If the API runs on another port, prefix the command with
+`API_URL=http://localhost:8081`.
+
+Before you commit frontend changes:
+
+```bash
+pnpm check            # format + lint (Oxlint, type-aware) + type check, both apps
+pnpm build:web        # production builds of both apps
+```
+
+`pnpm install` regenerates the API client from `contracts/openapi.yaml` automatically.
 
 ## Run the tests
 

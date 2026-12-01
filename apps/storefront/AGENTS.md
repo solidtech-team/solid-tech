@@ -3,5 +3,45 @@
 Owner: Sophorn. TanStack Start (SSR for SEO). Slugs in URLs, prices only from the
 server, no cost fields ever.
 
-The skeleton (folder structure only, no UI design yet) is scaffolded by Sothcheat in #7;
+The skeleton (folder structure only, no UI design yet) was scaffolded by Sothcheat in #7;
 Sophorn builds the features on it. Root rules: `../../AGENTS.md`.
+
+## Layout
+
+```
+src/
+├─ routes/              thin file-based routes, rendered on the server
+│  ├─ __root.tsx        HTML document, <head> meta; router context holds the QueryClient
+│  ├─ index.tsx         /
+│  ├─ c/$categorySlug   /c/mice
+│  ├─ p/$productSlug    /p/smallwolf-mouse
+│  ├─ bundles/$slug     /bundles/starter-kit
+│  ├─ cart, checkout
+│  └─ order/$code       order page (the code is guessable today: token planned in #15)
+├─ features/            catalog, cart, checkout
+├─ components/          shared UI
+├─ lib/                 API client setup, money formatting
+├─ router.tsx           new router + QueryClient per request on the server, one in the browser
+└─ routeTree.gen.ts     generated on dev/build; committed, never edited
+```
+
+## Rules
+
+- URLs use slugs and codes, never database ids. Every product, category and bundle page sets
+  its own `<title>` and meta description in the route's `head` (SEO).
+- Prices, totals, delivery fees and discounts come from the server; the browser only displays
+  them. No cost or profit field ever reaches this app.
+- Data comes from the generated hooks in `@solid-tech/api-client`; never hand-written fetches.
+- Routes stay thin; a feature never imports another feature.
+- Server-side data loading: the `/api` dev proxy only exists in the browser. The first card
+  that loads data on the server (route `loader`) adds a server-side API base URL and the
+  TanStack Router + Query SSR integration.
+
+## Commands (from the repo root)
+
+```bash
+pnpm dev:storefront                                 # http://localhost:3000, /api -> localhost:8080
+API_URL=http://localhost:8081 pnpm dev:storefront   # if the API runs on another port
+pnpm --filter @solid-tech/storefront check          # format + lint + type check (Vite+)
+pnpm --filter @solid-tech/storefront build          # client + server bundles in dist/
+```

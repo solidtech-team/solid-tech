@@ -16,7 +16,7 @@ export default defineConfig({
       schemas: "./src/generated/model",
       client: "react-query",
       httpClient: "fetch",
-      mock: { generators: [{ type: "msw" }] },
+      mock: { generators: [{ type: "msw" }], indexMockFiles: true },
       clean: true,
       override: {
         // Our fetch wrapper: cookies on every request, ProblemDetail errors.
