@@ -18,7 +18,7 @@ Read before changing anything:
 | `apps/api/` | Spring Boot API, one package per module | Maven wrapper (`./mvnw`), not a pnpm workspace |
 | `apps/admin/` | Admin + POS SPA for staff | Vite+ / React (pnpm workspace) |
 | `apps/storefront/` | Customer storefront, SSR for SEO | TanStack Start (pnpm workspace) |
-| `packages/api-client/` | Generated TanStack Query client + MSW mocks | Orval (pnpm workspace) |
+| `packages/api-client/` | Generated TanStack Query client + MSW mocks + Zod schemas | Orval (pnpm workspace) |
 | `contracts/openapi.yaml` | The one API contract | OpenAPI 3.1 |
 | `infra/` | Docker Compose: Oracle 23ai Free + PostgreSQL | Docker |
 | `docs/` | DBML schema (`database/`), skills (`skills/`), longer references | Markdown, DBML |
@@ -64,6 +64,25 @@ Databases (`infra/`) and the API (`apps/api/`) have their own sections in `READM
 - Plural nouns, camelCase JSON, ISO 8601 UTC timestamps, `?page=&size=&sort=` paging.
 - Errors: RFC 9457 Problem Details (`application/problem+json`) with a stable `code`.
 - Checkout sends an `Idempotency-Key` header.
+
+## Frontend state and validation (both web apps)
+
+Each kind of state has one home; don't add another state library.
+
+| State | Home |
+| --- | --- |
+| Server data: products, stock, orders, reports | TanStack Query, through the generated hooks in `@solid-tech/api-client` |
+| Filters, category, search, pagination | URL search params, validated with Zod in the route's `validateSearch` |
+| Forms | React Hook Form + Zod (`zodResolver` from `@hookform/resolvers/zod`) |
+| Open sheets, tabs, toggles | `useState` / context, inside the feature |
+| Storefront cart, POS ticket being built | Zustand, one store per feature (`features/cart`, `features/pos`) |
+
+- Zod schemas for request bodies, params and responses are generated from the contract:
+  `import { ... } from "@solid-tech/api-client/zod"`. Build form schemas on them with
+  `.extend()` / `.pick()` for form-only rules instead of retyping the fields.
+- Never copy server data into Zustand. The cart and the POS ticket hold only variant ids and
+  quantities; names, prices and stock always come from TanStack Query (prices only from the
+  server).
 
 ## Branches and commits
 
