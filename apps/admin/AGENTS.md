@@ -1,7 +1,7 @@
 # AGENTS.md — apps/admin
 
 Owner: Koemseng. Vite + React SPA, TanStack Router + Query, shadcn/ui + Tailwind,
-React Hook Form + Zod, Vite+ (Oxlint/Oxfmt). Feature folders; a feature never imports
+React Hook Form + Zod, Zustand (POS ticket only), Vite+ (Oxlint/Oxfmt). Feature folders; a feature never imports
 another feature.
 
 The skeleton (folder structure only, no UI design yet) was scaffolded by Sothcheat in #7;
@@ -30,7 +30,10 @@ src/
 - A feature never imports another feature; shared code moves up to `components/` or `lib/`.
 - Data comes from the generated hooks in `@solid-tech/api-client` (e.g. `usePing()`); never
   write `fetch` calls or API types by hand. New endpoint = contract PR first.
-- Forms: React Hook Form + Zod (`zodResolver` from `@hookform/resolvers/zod`).
+- Forms: React Hook Form + Zod (`zodResolver` from `@hookform/resolvers/zod`), building on the
+  generated schemas in `@solid-tech/api-client/zod`.
+- State: see "Frontend state and validation" in the root `AGENTS.md`. The POS ticket being
+  built is a Zustand store in `features/pos/` (variant ids + quantities only), kept in memory.
 - Money arrives as decimal strings; display it, never calculate it.
 - Cost and profit only ever appear in admin-role responses; never work around that.
 - UI primitives: `pnpm dlx shadcn@latest add <component>` from this folder (style `base-nova`,

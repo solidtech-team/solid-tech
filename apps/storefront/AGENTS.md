@@ -33,6 +33,14 @@ src/
   them. No cost or profit field ever reaches this app.
 - Data comes from the generated hooks in `@solid-tech/api-client`; never hand-written fetches.
 - Routes stay thin; a feature never imports another feature.
+- Forms (checkout): React Hook Form + Zod, building on the generated schemas in
+  `@solid-tech/api-client/zod`. Search params (filters, sort, page) are validated with Zod in
+  the route's `validateSearch`.
+- State: see "Frontend state and validation" in the root `AGENTS.md`. The cart is a Zustand
+  store in `features/cart/` with `persist` to localStorage (variant ids + quantities only).
+  Pages render on the server, where localStorage doesn't exist: create the store with
+  `skipHydration: true` and call `persist.rehydrate()` in a `useEffect`, so the server HTML and
+  the first browser render match (empty cart, then the saved one).
 - Server-side data loading: the `/api` dev proxy only exists in the browser. The first card
   that loads data on the server (route `loader`) adds a server-side API base URL and the
   TanStack Router + Query SSR integration.

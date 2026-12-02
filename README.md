@@ -171,7 +171,7 @@ failing step's log, fix it on your branch and push again; CI re-runs by itself.
 pnpm generate:api-client
 ```
 
-This writes TanStack Query hooks and MSW mock handlers to
+This writes TanStack Query hooks, MSW mock handlers and Zod schemas to
 `packages/api-client/src/generated/` (gitignored). The API generates its Java interfaces
 from the same file during the Maven build.
 
@@ -184,7 +184,7 @@ solid-tech/
 │  ├─ admin/               Admin + POS SPA (Vite + React)
 │  └─ storefront/          Customer storefront (TanStack Start)
 ├─ packages/
-│  └─ api-client/          Generated TS client + MSW mocks (Orval)
+│  └─ api-client/          Generated TS client + MSW mocks + Zod schemas (Orval)
 ├─ contracts/openapi.yaml  The API contract
 ├─ infra/                  Docker Compose for Oracle + PostgreSQL
 ├─ docs/
