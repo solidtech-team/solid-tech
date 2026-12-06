@@ -5,11 +5,64 @@ for staff, and a TanStack Start storefront for customers. Oracle 23ai (assignmen
 PostgreSQL (the store, later) are both supported from day one.
 
 Read before changing anything:
-- How the store works: [Business Flow Guide](https://claude.ai/artifact/CoGYEzBfXxZumrPivDc89S)
-- How the team works: [Team Playbook](https://claude.ai/artifact/64cdUCmHzPrUqNKZVnsCav)
+- How the store works: `docs/business-flow.md`. Every business rule is decided there; it is
+  the source of truth and wins over code, issues and the DBML.
 - Folder-specific rules: `apps/api/AGENTS.md`, `apps/admin/AGENTS.md`, `apps/storefront/AGENTS.md`
-- Database schema: `docs/database/solid-tech-store.dbml` (paste into dbdiagram.io for the ERD)
+  (read the one for the app you are changing).
+- Database schema: `docs/database/solid-tech-store.dbml` (paste into dbdiagram.io for the ERD).
+  It is behind the business rules until #99 merges; see "Schema changes not yet in the
+  database" in `docs/business-flow.md`.
 - Skills for specific work, e.g. SQL and migrations: `docs/skills/README.md`
+
+## Starting a task
+
+You work on one GitHub issue at a time. Its acceptance criteria are the spec.
+
+1. `gh issue view <n>`: read the story, its acceptance criteria and the **Owner** line. If it
+   is blocked by an open issue (`gh issue view <n> --json blockedBy` or the issue page), stop
+   and say so.
+2. Read the sections of `docs/business-flow.md` for the module, and the app's `AGENTS.md`.
+3. Branch from an up-to-date `main`: `<type>/<n>-<slug>` (see Branches and commits).
+4. API work: change `contracts/openapi.yaml` first and regenerate, then implement.
+5. Build only what the acceptance criteria ask, with tests. Run the checks in Running things.
+6. Open a PR with `Closes #<n>`, and list anything you were unsure about.
+
+Stop and ask the issue's owner or Sothcheat (don't guess) when:
+- the issue, `docs/business-flow.md`, the DBML or existing code disagree;
+- a case isn't covered by the guide or the acceptance criteria;
+- the work needs a new dependency, a new table or column, or a change outside the issue's module.
+
+## Scope
+
+The MVP is the **Must** stories on the project board; Should and Could come after. Stay inside
+your issue: no extra features, no refactoring of code the issue doesn't touch, no "while I'm here"
+fixes (write them in the PR description instead).
+
+The store decided against these. Don't build them, even as an option:
+- SKU or barcode fields, scanning, or label printing (staff search by product and variant name);
+- an online payment gateway or card payments (payment happens in Telegram: cash or ABA KHQR);
+- customer accounts or customer login (customers are identified by phone number);
+- JWT or token auth for staff (server session with a secure cookie);
+- a Khmer-language UI (English only for now; prices may show riel);
+- dark mode on the storefront or the POS (the admin has light and dark);
+- deleting products, variants, staff or stock movements (archive, deactivate, or add a correcting row);
+- anything under "Not in v1" in `docs/business-flow.md`.
+
+## Store rules you will hit most
+
+Short versions; the sections of `docs/business-flow.md` have the details and examples.
+- Everything sold is a **variant**; price and stock live on the variant.
+- Stock changes only through a `stock_movements` row with a reason, in the same transaction as
+  `stock_on_hand`. Never set stock directly; never go below zero.
+- Sell **available** stock (on hand − active reservations). Website orders reserve for 30 min.
+- An order takes stock at `confirmed` and counts as a sale only at `completed`. Reports group by
+  `business_date` (delivery orders after 19:30 count for the next day).
+- Payment methods: `cash`, `aba`, `exchange_credit`. Amounts in USD or KHR; KHR is suggested
+  rounded up to the nearest 100 riel.
+- Delivery fee = the highest of the method's fee and any item's flat fee, never the sum.
+- Any discount outside a bundle needs an admin's approval.
+- Customer phone numbers are stored in international form (`0978704822` → `+855978704822`).
+- Order codes look like `ST-YYMMDD-NNNN`.
 
 ## Folder map
 
@@ -21,7 +74,7 @@ Read before changing anything:
 | `packages/api-client/` | Generated TanStack Query client + MSW mocks + Zod schemas | Orval (pnpm workspace) |
 | `contracts/openapi.yaml` | The one API contract | OpenAPI 3.1 |
 | `infra/` | Docker Compose: Oracle 23ai Free + PostgreSQL | Docker |
-| `docs/` | DBML schema (`database/`), skills (`skills/`), longer references | Markdown, DBML |
+| `docs/` | Business rules (`business-flow.md`), DBML schema (`database/`), skills (`skills/`) | Markdown, DBML |
 | `.github/` | CI workflow, issue forms, PR template, CODEOWNERS | GitHub Actions |
 
 ## Running things
@@ -57,8 +110,11 @@ Databases (`infra/`) and the API (`apps/api/`) have their own sections in `READM
    tables, repositories or entities.
 8. **No secrets in git.** Real values live in `.env` (gitignored); `.env.example` holds
    placeholders only.
+9. **No AI attribution.** This is a graded assignment: commits, PRs, issues and code comments
+   never carry `Co-Authored-By` lines for an AI tool, "Generated with ..." footers, or similar
+   tags. Turn the setting off in your tool if it adds them.
 
-## API conventions (details in the Business Flow Guide)
+## API conventions
 
 - Paths: `/api/v1/public/**` (customers, no login) and `/api/v1/staff/**` (staff session).
 - Plural nouns, camelCase JSON, ISO 8601 UTC timestamps, `?page=&size=&sort=` paging.
