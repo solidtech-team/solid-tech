@@ -134,6 +134,8 @@ A website order holds its items for 30 minutes, so nobody else can buy the same 
 
 - **Online reservations win over walk-ins.** If the last unit is reserved, the POS can't sell it.
 - The employee can **ask to release** a reservation for a walk-in customer, the same way as a discount: they tap **Ask to release**, the bot posts the order code and item to the admin group, an admin replies in the chat, and the employee releases it, picking the admin who decided and a reason. The reservation becomes `released`.
+- A release works only on a `pending` or `acknowledged` order with no payment recorded. The bot's message shows the order's status and how long its hold has left, so the admin can judge.
+- The released item is taken off the website order, and its total and delivery fee are recalculated; if the item is part of a bundle, the whole bundle comes off. An order left with nothing becomes `cancelled` (reason: released for a walk-in). The release dialog reminds staff to tell the customer in Telegram, with a line to copy that gives the new total. When the customer pays, Confirm always works, because the order holds only what is reserved for it. If they still want an item that came off, staff enter it as a new Telegram order.
 - An expired order can be **reactivated** if the stock is still available. That creates a new reservation. Reactivation is all-or-nothing: if any item is no longer available, it's refused, and staff enter a new Telegram order for what's left once the customer pays.
 - **No overselling, enforced by the database.** Taking stock is one atomic step that only succeeds if enough is available (or the variant row is locked while checking). If two checkouts race for the last unit, one succeeds and the other gets "out of stock".
 
@@ -197,10 +199,8 @@ stateDiagram-v2
     pending --> expired: 30 min pass
     acknowledged --> expired: hold ends (19:30)
     expired --> pending: Reactivate, if stock is available
-    confirmed --> packed
-    packed --> completed: hand-off to courier, or pickup
+    confirmed --> completed: hand-off to courier, or pickup
     confirmed --> cancelled: cancel
-    packed --> cancelled: cancel
     completed --> cancelled: returned by courier, within 7 days
 ```
 
@@ -213,7 +213,6 @@ Website orders start at Pending; walk-ins jump straight to Completed; Telegram o
 | `pending` | Website checkout done; stock reserved 30 min; waiting for the Telegram message |
 | `acknowledged` | Staff saw the message; hold extended while waiting for payment |
 | `confirmed` | Paid, or pay on delivery agreed; the reservation becomes a sale movement |
-| `packed` | Ready for the courier or for pickup |
 | `completed` | Handed to the courier, picked up, or a walk-in paid. Only completed orders count as sales |
 | `cancelled` | Stopped, or a parcel returned by courier within 7 days; any stock already taken comes back as `sale_cancelled` |
 | `expired` | The hold ran out with no staff action |
@@ -227,7 +226,7 @@ Website orders start at Pending; walk-ins jump straight to Completed; Telegram o
 
 **Decided:** a paid order that hasn't left the store can be cancelled: its stock comes back (`sale_cancelled`) and staff record a refund payment in the method they pay back with (cash or ABA).
 
-**Decided:** a delivery order is `completed` when it's handed to the courier. If the parcel comes back within 7 days, the completed order may be cancelled as "returned by courier": it restocks and reverses the sale (full rules in **Delivery**). There is no `out_for_delivery` status: an order goes `packed` → `completed` at hand-off, and the delivery's own status tracks the trip.
+**Decided:** a delivery order is `completed` when it's handed to the courier. If the parcel comes back within 7 days, the completed order may be cancelled as "returned by courier": it restocks and reverses the sale (full rules in **Delivery**). There is no `out_for_delivery` or `packed` status: an order goes `confirmed` → `completed` when staff hand it to the courier or a pickup customer collects it, and the delivery's own status tracks the trip. A `confirmed` order can still be cancelled until then.
 
 ## Payments and currency — owner: Sothcheat
 
@@ -283,7 +282,7 @@ Each method (`delivery_methods`) has a default fee (charged to the customer) and
 - A parcel stuck longer than 7 days is rare: an admin handles it by hand with a note in the order history.
 - Grab pay on delivery: the order is completed when the payment arrives, not at hand-off.
 
-**Pickup orders:** no automatic rule. Staff may enter an expected pickup time if the customer gives one, and record the collected time when the customer comes, which completes the order. The automatic job skips pickup orders.
+**Pickup orders:** no automatic rule. Staff may enter an expected pickup time if the customer gives one, and record the collected time when the customer comes, which completes the order. The automatic job skips pickup orders. Staff tell the customer in the Telegram chat when it's ready; there is no ready-for-pickup status.
 
 **Decided:** take the highest fee, never add them up. The order's delivery fee = the largest of the method's fee and any item's flat fee. Arm + mouse, anywhere = $2. Customers who buy more save on delivery, which is good for repeat business.
 
@@ -452,12 +451,12 @@ The V1 migration was written before these rules were decided, so the DBML and `V
 - `orders`: keep `discount_total`; add `discount_percent` (nullable), `discount_reason`, and `discount_decided_by` (an admin, FK to `staff`). No discount-requests table.
 - `order_items`: keep `discount_amount` (bundle lines only); remove `discount_reason` and `discount_approved_by`.
 - `staff`: add `must_change_password` (boolean).
-- `order_status`: remove `out_for_delivery`.
+- `order_status`: remove `out_for_delivery` and `packed`.
 - `delivery_status`: keep `waiting`, `handed_to_courier`, `delivered`, `returned`; remove `returning` and `failed`.
 - `delivery_methods`: add a transit rule (transit days + same-day cutoff time); no J&T method (`JNT` removed, province is VET only).
 - `order_deliveries`: add expected delivery time (nullable; staff-entered for pickup) and delivered source (`auto`, `courier_cost`, `staff`).
 - Returns: the DBML's `warranty_claims` becomes the returns described in **Returns and exchanges**: types `defect` and `change_of_mind`, `credit_amount`, and `exchange_fee` (the $2 kept on a change-of-mind exchange).
-- New settings: returned-by-courier window (7 days), change-of-mind window (3 days), exchange fee ($2). The existing `cancel_reason` on orders records "returned by courier".
+- New settings: returned-by-courier window (7 days), change-of-mind window (3 days), exchange fee ($2). The existing `cancel_reason` on orders records "returned by courier" or "released for a walk-in".
 - The Telegram bot token and admin group chat id go in environment config, not the database.
 
 ## Not in v1

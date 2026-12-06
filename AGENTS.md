@@ -55,7 +55,8 @@ Short versions; the sections of `docs/business-flow.md` have the details and exa
 - Stock changes only through a `stock_movements` row with a reason, in the same transaction as
   `stock_on_hand`. Never set stock directly; never go below zero.
 - Sell **available** stock (on hand − active reservations). Website orders reserve for 30 min.
-- An order takes stock at `confirmed` and counts as a sale only at `completed`. Reports group by
+- An order takes stock at `confirmed` and counts as a sale only at `completed` (there is no
+  `packed` step: staff tap Complete at hand-off or pickup). Reports group by
   `business_date` (delivery orders after 19:30 count for the next day).
 - Payment methods: `cash`, `aba`, `exchange_credit`. Amounts in USD or KHR; KHR is suggested
   rounded up to the nearest 100 riel.
