@@ -171,7 +171,7 @@ A walk-in sale is finished in one go at the POS; a Telegram order is typed in by
 **Walk-in at the POS** (`channel = walk_in`):
 
 1. Staff search the product name and add items. The customer's phone is optional; anonymous walk-ins are allowed.
-2. A discount needs admin approval (see Discounts).
+2. A discount is decided by an admin (see Discounts).
 3. Take payment. It can be split, for example $20 cash + $15 ABA, in USD or KHR.
 4. Complete: the order is created directly as `completed`, `sale` movements take the stock, and a receipt with the order code is shown.
 
@@ -283,18 +283,28 @@ Each method (`delivery_methods`) has a default fee (charged to the customer) and
 - A parcel stuck longer than 7 days is rare: an admin handles it by hand with a note in the order history.
 - Grab pay on delivery: the order is completed when the payment arrives, not at hand-off.
 
+**Pickup orders:** no automatic rule. Staff may enter an expected pickup time if the customer gives one, and record the collected time when the customer comes, which completes the order. The automatic job skips pickup orders.
+
 **Decided:** take the highest fee, never add them up. The order's delivery fee = the largest of the method's fee and any item's flat fee. Arm + mouse, anywhere = $2. Customers who buy more save on delivery, which is good for repeat business.
 
 ## Discounts — owner: Sothcheat
 
-Any discount outside a bundle needs an admin's approval, and the system records who approved it and why.
+Any discount outside a bundle is decided by an admin, and the system records who decided it and why.
 
-- Each order line stores `discount_amount`, `discount_reason` and `discount_approved_by` (an admin).
-- Bundle discounts need no approval: an admin already set the bundle price.
+- A staff discount is on the **whole order**: entered as an amount ($) or a percent (%). The server turns a percent into an amount and stores both.
+- Every order discount records a short reason and **the admin who decided it** (picked from a list). Who typed it in is in the order history.
+- Bundle discounts stay on each line (`discount_amount` on `order_items`) and need no approval.
 - A free item given inside an order is a line with `is_gift = true` and price 0. It is still a `sale` movement, so stock stays correct.
-- Line total = quantity × unit price − discount.
+- Line total = quantity × unit price − line discount. Order total = lines − order discount + delivery fee.
 
-**Decided:** the employee sends a discount request from the POS. Admins see it in the admin app (later also a Telegram message with a link to it), then approve or reject it there. The sale waits until it's decided.
+**Decided:** no approve or reject step inside the system, because a walk-in customer can't wait.
+
+1. The employee taps **Ask for discount**. The bot posts the order (items, quantities, total) to the admin Telegram group.
+2. An admin replies in the chat ("ok, $3 off" or "10%").
+3. The employee enters the discount, picks the admin who decided and a short reason, and completes the sale.
+4. After the sale the bot posts what was given: order code, amount, entered by, decided by. Admins also have a list of discounted orders.
+
+There is no fixed spend rule; each case is decided in the chat. The bot steps are built in PLT-7 (#40) and ORD-10 (#73).
 
 ## Receiving and costing — owner: Koemseng
 
@@ -396,6 +406,10 @@ Staff accounts and store-wide settings are managed by admins in the admin app.
 - Any staff member can appear on an order, because admins sell too.
 - Login is a server session with a secure cookie (decided in phase 2).
 
+**Password reset (decided):** staff can't reset their own password. An admin sets a temporary password and hands it over; at the next login the staff member must choose a new one (`must_change_password`) before using the app. Only the staff member then knows their password, so the order history stays trustworthy.
+
+**Telegram alerts (decided):** one bot posts to one admin group (Sothcheat and his sister): discount requests, discount notices and manual stock changes. The bot token and group chat id live in the server's environment config (`TELEGRAM_BOT_TOKEN`, `TELEGRAM_ADMIN_CHAT_ID` in `.env`). No personal account linking in v1.
+
 **Settings** (`settings`, one key per row, with who changed it and when):
 
 | Key | Today's value | Used for |
@@ -435,11 +449,13 @@ The V1 migration was written before these rules were decided, so the DBML and `V
 - `product_variants`: remove `sku` and `barcode`.
 - `bundles` / `bundle_items`: remove the fixed `bundle_price`; add a per-unit `discount_amount` to each bundle item.
 - `payment_method`: keep `cash`, `aba`, `exchange_credit`; remove `acleda`, `wing`, `khqr`, `other` (the DBML's `warranty_credit` becomes `exchange_credit`).
-- New table for discount requests (order line, amount, reason, requested by, status pending / approved / rejected, decided by, when), because approval now happens later in the admin app.
+- `orders`: keep `discount_total`; add `discount_percent` (nullable), `discount_reason`, and `discount_decided_by` (an admin, FK to `staff`). No discount-requests table.
+- `order_items`: keep `discount_amount` (bundle lines only); remove `discount_reason` and `discount_approved_by`.
+- `staff`: add `must_change_password` (boolean).
 - `order_status`: remove `out_for_delivery`.
 - `delivery_status`: keep `waiting`, `handed_to_courier`, `delivered`, `returned`; remove `returning` and `failed`.
 - `delivery_methods`: add a transit rule (transit days + same-day cutoff time).
-- `order_deliveries`: add expected delivery time and delivered source (`auto`, `courier_cost`, `staff`).
+- `order_deliveries`: add expected delivery time (nullable; staff-entered for pickup) and delivered source (`auto`, `courier_cost`, `staff`).
 - Returns: the DBML's `warranty_claims` becomes the returns described in **Returns and exchanges**: types `defect` and `change_of_mind`, `credit_amount`, and `exchange_fee` (the $2 kept on a change-of-mind exchange).
 - New settings: returned-by-courier window (7 days), change-of-mind window (3 days), exchange fee ($2). The existing `cancel_reason` on orders records "returned by courier".
 - The Telegram bot token and admin group chat id go in environment config, not the database.
@@ -450,4 +466,4 @@ Ideas for later. Don't build them unless an issue asks for it.
 
 - Read order messages from Telegram and create orders automatically, for reports.
 - Use the ABA PayWay bot's payment notices in the Telegram group to mark walk-in orders completed automatically.
-- Telegram notifications (manual stock changes, discount requests) are new scope: PLT-7 (#40), a Should story, after the admin-app version works.
+- Telegram alerts (manual stock changes, discount requests and notices) are PLT-7 (#40) and ORD-10 (#73): Should for the demo, after the admin-app version works. Both carry the `store-must` label: they must be built before the real store runs on the system.

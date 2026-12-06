@@ -60,7 +60,8 @@ Short versions; the sections of `docs/business-flow.md` have the details and exa
 - Payment methods: `cash`, `aba`, `exchange_credit`. Amounts in USD or KHR; KHR is suggested
   rounded up to the nearest 100 riel.
 - Delivery fee = the highest of the method's fee and any item's flat fee, never the sum.
-- Any discount outside a bundle needs an admin's approval.
+- An order discount ($ or %) is decided by an admin in the Telegram chat; the order records that
+  admin and a reason. There is no approve/reject step in the system.
 - Customer phone numbers are stored in international form (`0978704822` → `+855978704822`).
 - Order codes look like `ST-YYMMDD-NNNN`.
 
