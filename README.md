@@ -6,9 +6,24 @@ One Spring Boot API serves two web apps: an admin/POS app for staff and a storef
 customers. The API runs on Oracle 23ai (the university assignment) or PostgreSQL (the
 store, later), chosen by a Spring profile.
 
-- How the store works: [Business Flow Guide](https://claude.ai/artifact/CoGYEzBfXxZumrPivDc89S)
+- How the store works: [docs/business-flow.md](docs/business-flow.md) (every business rule, decided)
 - How we work (board, branches, PRs, sprints): [Team Playbook](https://claude.ai/artifact/64cdUCmHzPrUqNKZVnsCav)
 - Rules for contributors and AI agents: [AGENTS.md](AGENTS.md)
+
+## AI coding agents
+
+Every agent follows [AGENTS.md](AGENTS.md), which points it to the business rules and the
+app-specific rules. Check that your tool reads it:
+
+| Tool | Setup |
+| --- | --- |
+| opencode, Codex, Cursor, Copilot | None: they read `AGENTS.md` automatically |
+| Gemini CLI | None: `.gemini/settings.json` in this repo makes it read `AGENTS.md` |
+| Claude Code | Create `CLAUDE.md` in the repo root containing the line `@AGENTS.md`, and keep it local (add `CLAUDE.md` to `.git/info/exclude`) |
+
+Start each session with the issue: "Work on issue #42. Follow AGENTS.md." The agent then reads
+the issue, the business rules and the app's rules before it writes code. Turn off any setting
+that adds AI co-author lines or "Generated with" footers to commits and PRs.
 
 ## Prerequisites
 
