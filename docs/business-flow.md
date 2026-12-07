@@ -133,8 +133,10 @@ A website order holds its items for 30 minutes, so nobody else can buy the same 
 **Rules:**
 
 - **Online reservations win over walk-ins.** If the last unit is reserved, the POS can't sell it.
-- The employee can **request release** of a reservation for a walk-in customer. An admin decides; if approved, the reservation becomes `released`.
-- An expired order can be **reactivated** if the stock is still available. That creates a new reservation.
+- The employee can **ask to release** a reservation for a walk-in customer, the same way as a discount: they tap **Ask to release**, the bot posts the order code and item to the admin group, an admin replies in the chat, and the employee releases it, picking the admin who decided and a reason. The reservation becomes `released`.
+- A release works only on a `pending` or `acknowledged` order with no payment recorded. The bot's message shows the order's status and how long its hold has left, so the admin can judge.
+- The released item is taken off the website order, and its total and delivery fee are recalculated; if the item is part of a bundle, the whole bundle comes off. An order left with nothing becomes `cancelled` (reason: released for a walk-in). The release dialog reminds staff to tell the customer in Telegram, with a line to copy that gives the new total. When the customer pays, Confirm always works, because the order holds only what is reserved for it. If they still want an item that came off, staff enter it as a new Telegram order.
+- An expired order can be **reactivated** if the stock is still available. That creates a new reservation. Reactivation is all-or-nothing: if any item is no longer available, it's refused, and staff enter a new Telegram order for what's left once the customer pays.
 - **No overselling, enforced by the database.** Taking stock is one atomic step that only succeeds if enough is available (or the variant row is locked while checking). If two checkouts race for the last unit, one succeeds and the other gets "out of stock".
 
 **Example:** 1 black mouse left. Customer A checks out at 14:00, so it is reserved until 14:30. A walk-in at 14:10 wants it; the POS shows 0 available. The employee requests a release; the admin declines because A has already messaged. A pays at 14:20, and the reservation becomes a sale.
@@ -171,7 +173,7 @@ A walk-in sale is finished in one go at the POS; a Telegram order is typed in by
 **Walk-in at the POS** (`channel = walk_in`):
 
 1. Staff search the product name and add items. The customer's phone is optional; anonymous walk-ins are allowed.
-2. A discount needs admin approval (see Discounts).
+2. A discount is decided by an admin (see Discounts).
 3. Take payment. It can be split, for example $20 cash + $15 ABA, in USD or KHR.
 4. Complete: the order is created directly as `completed`, `sale` movements take the stock, and a receipt with the order code is shown.
 
@@ -179,7 +181,7 @@ The POS sells only **available** stock, so a unit reserved by a website order ca
 
 **Telegram order** (`channel = telegram`): a customer orders by chatting. Staff enter it in the admin app with the customer's phone and delivery details, much like a website checkout done on the customer's behalf. The staff member who enters it is credited with the sale.
 
-**Decided:** a Telegram order is entered only once the customer has paid, so it goes straight to `confirmed` with no reservation. If the customer asks us to hold an item, staff can reserve it on request. Keeping automatic holds for website orders only nudges customers to use the website.
+**Decided:** a Telegram order is entered only once the customer has paid, so it goes straight to `confirmed` with no reservation. If the customer asks us to hold an item, staff can reserve it on request: the order is created as `acknowledged` and follows the same hold as an acknowledged website order (until 19:30 if made before 19:30, otherwise 30 minutes). Keeping automatic holds for website orders only nudges customers to use the website.
 
 ## Order lifecycle — owner: Sothcheat
 
@@ -197,10 +199,8 @@ stateDiagram-v2
     pending --> expired: 30 min pass
     acknowledged --> expired: hold ends (19:30)
     expired --> pending: Reactivate, if stock is available
-    confirmed --> packed
-    packed --> completed: hand-off to courier, or pickup
+    confirmed --> completed: hand-off to courier, or pickup
     confirmed --> cancelled: cancel
-    packed --> cancelled: cancel
     completed --> cancelled: returned by courier, within 7 days
 ```
 
@@ -213,7 +213,6 @@ Website orders start at Pending; walk-ins jump straight to Completed; Telegram o
 | `pending` | Website checkout done; stock reserved 30 min; waiting for the Telegram message |
 | `acknowledged` | Staff saw the message; hold extended while waiting for payment |
 | `confirmed` | Paid, or pay on delivery agreed; the reservation becomes a sale movement |
-| `packed` | Ready for the courier or for pickup |
 | `completed` | Handed to the courier, picked up, or a walk-in paid. Only completed orders count as sales |
 | `cancelled` | Stopped, or a parcel returned by courier within 7 days; any stock already taken comes back as `sale_cancelled` |
 | `expired` | The hold ran out with no staff action |
@@ -227,7 +226,7 @@ Website orders start at Pending; walk-ins jump straight to Completed; Telegram o
 
 **Decided:** a paid order that hasn't left the store can be cancelled: its stock comes back (`sale_cancelled`) and staff record a refund payment in the method they pay back with (cash or ABA).
 
-**Decided:** a delivery order is `completed` when it's handed to the courier. If the parcel comes back within 7 days, the completed order may be cancelled as "returned by courier": it restocks and reverses the sale (full rules in **Delivery**). There is no `out_for_delivery` status: an order goes `packed` → `completed` at hand-off, and the delivery's own status tracks the trip.
+**Decided:** a delivery order is `completed` when it's handed to the courier. If the parcel comes back within 7 days, the completed order may be cancelled as "returned by courier": it restocks and reverses the sale (full rules in **Delivery**). There is no `out_for_delivery` or `packed` status: an order goes `confirmed` → `completed` when staff hand it to the courier or a pickup customer collects it, and the delivery's own status tracks the trip. A `confirmed` order can still be cancelled until then.
 
 ## Payments and currency — owner: Sothcheat
 
@@ -251,7 +250,7 @@ What the customer pays us for delivery and what the courier charges us are two d
 | --- | --- | --- |
 | Pickup | pickup | nobody |
 | HOU | Phnom Penh | shop |
-| VET, J&T | province | shop |
+| VET | province | shop |
 | Grab, customer pays | Phnom Penh | customer pays the driver directly |
 | Grab, shop pays | Phnom Penh | shop |
 
@@ -278,23 +277,33 @@ Each method (`delivery_methods`) has a default fee (charged to the customer) and
 
 - Each method stores its rule (transit days + same-day cutoff time), editable in settings. An hourly job flips deliveries whose expected time has passed.
 - A confirmation replaces a guess: entering the courier cost changes `auto` to `courier_cost` with the real date.
-- **Returned by courier:** within 7 days of hand-off (a setting), staff can record that a parcel came back, even if it was auto-marked delivered, but not once a courier cost confirmed it. The order goes from `completed` to `cancelled` (reason: returned by courier), the item is restocked (`sale_cancelled`), the sale leaves the reports, a refund is recorded if the customer had paid, and admins are notified.
+- **Returned by courier:** within 7 days of hand-off (a setting), staff can record that a parcel came back, even if it was auto-marked delivered, but not once a courier cost confirmed it. The order goes from `completed` to `cancelled` (reason: returned by courier), the item is restocked (`sale_cancelled`), the sale leaves the reports, a refund is recorded if the customer had paid (by default what they paid minus the delivery fee charged, since the courier was paid both ways; staff may change the amount with a reason, for example when the return was our fault), and admins are notified.
 - A delivery delayed a day (courier couldn't reach the customer) needs no action: the sale already counted at hand-off, and a later return is still inside the 7 days.
 - A parcel stuck longer than 7 days is rare: an admin handles it by hand with a note in the order history.
 - Grab pay on delivery: the order is completed when the payment arrives, not at hand-off.
+
+**Pickup orders:** no automatic rule. Staff may enter an expected pickup time if the customer gives one, and record the collected time when the customer comes, which completes the order. The automatic job skips pickup orders. Staff tell the customer in the Telegram chat when it's ready; there is no ready-for-pickup status.
 
 **Decided:** take the highest fee, never add them up. The order's delivery fee = the largest of the method's fee and any item's flat fee. Arm + mouse, anywhere = $2. Customers who buy more save on delivery, which is good for repeat business.
 
 ## Discounts — owner: Sothcheat
 
-Any discount outside a bundle needs an admin's approval, and the system records who approved it and why.
+Any discount outside a bundle is decided by an admin, and the system records who decided it and why.
 
-- Each order line stores `discount_amount`, `discount_reason` and `discount_approved_by` (an admin).
-- Bundle discounts need no approval: an admin already set the bundle price.
+- A staff discount is on the **whole order**: entered as an amount ($) or a percent (%). The server turns a percent into an amount and stores both.
+- Every order discount records a short reason and **the admin who decided it** (picked from a list). Who typed it in is in the order history.
+- Bundle discounts stay on each line (`discount_amount` on `order_items`) and need no approval.
 - A free item given inside an order is a line with `is_gift = true` and price 0. It is still a `sale` movement, so stock stays correct.
-- Line total = quantity × unit price − discount.
+- Line total = quantity × unit price − line discount. Order total = lines − order discount + delivery fee.
 
-**Decided:** the employee sends a discount request from the POS. Admins see it in the admin app (later also a Telegram message with a link to it), then approve or reject it there. The sale waits until it's decided.
+**Decided:** no approve or reject step inside the system, because a walk-in customer can't wait.
+
+1. The employee taps **Ask for discount**. The bot posts the order (items, quantities, total) to the admin Telegram group.
+2. An admin replies in the chat ("ok, $3 off" or "10%").
+3. The employee enters the discount, picks the admin who decided and a short reason, and completes the sale.
+4. After the sale the bot posts what was given: order code, amount, entered by, decided by. Admins also have a list of discounted orders.
+
+There is no fixed spend rule; each case is decided in the chat. The bot steps are built in PLT-7 (#40) and ORD-10 (#73).
 
 ## Receiving and costing — owner: Koemseng
 
@@ -396,6 +405,10 @@ Staff accounts and store-wide settings are managed by admins in the admin app.
 - Any staff member can appear on an order, because admins sell too.
 - Login is a server session with a secure cookie (decided in phase 2).
 
+**Password reset (decided):** staff can't reset their own password. An admin sets a temporary password and hands it over; at the next login the staff member must choose a new one (`must_change_password`) before using the app. Only the staff member then knows their password, so the order history stays trustworthy. Demo rule: a password has at least 8 characters with an uppercase letter, a lowercase letter, a number and a symbol; this applies to the temporary and the new password, and the new one can't be the temporary one. Security is reviewed again before the real store runs on the system.
+
+**Telegram alerts (decided):** one bot posts to one admin group (Sothcheat and his sister): discount requests, discount notices, reservation release requests and manual stock changes. The bot token and group chat id live in the server's environment config (`TELEGRAM_BOT_TOKEN`, `TELEGRAM_ADMIN_CHAT_ID` in `.env`). No personal account linking in v1.
+
 **Settings** (`settings`, one key per row, with who changed it and when):
 
 | Key | Today's value | Used for |
@@ -435,13 +448,15 @@ The V1 migration was written before these rules were decided, so the DBML and `V
 - `product_variants`: remove `sku` and `barcode`.
 - `bundles` / `bundle_items`: remove the fixed `bundle_price`; add a per-unit `discount_amount` to each bundle item.
 - `payment_method`: keep `cash`, `aba`, `exchange_credit`; remove `acleda`, `wing`, `khqr`, `other` (the DBML's `warranty_credit` becomes `exchange_credit`).
-- New table for discount requests (order line, amount, reason, requested by, status pending / approved / rejected, decided by, when), because approval now happens later in the admin app.
-- `order_status`: remove `out_for_delivery`.
+- `orders`: keep `discount_total`; add `discount_percent` (nullable), `discount_reason`, and `discount_decided_by` (an admin, FK to `staff`). No discount-requests table.
+- `order_items`: keep `discount_amount` (bundle lines only); remove `discount_reason` and `discount_approved_by`.
+- `staff`: add `must_change_password` (boolean).
+- `order_status`: remove `out_for_delivery` and `packed`.
 - `delivery_status`: keep `waiting`, `handed_to_courier`, `delivered`, `returned`; remove `returning` and `failed`.
-- `delivery_methods`: add a transit rule (transit days + same-day cutoff time).
-- `order_deliveries`: add expected delivery time and delivered source (`auto`, `courier_cost`, `staff`).
+- `delivery_methods`: add a transit rule (transit days + same-day cutoff time); no J&T method (`JNT` removed, province is VET only).
+- `order_deliveries`: add expected delivery time (nullable; staff-entered for pickup) and delivered source (`auto`, `courier_cost`, `staff`).
 - Returns: the DBML's `warranty_claims` becomes the returns described in **Returns and exchanges**: types `defect` and `change_of_mind`, `credit_amount`, and `exchange_fee` (the $2 kept on a change-of-mind exchange).
-- New settings: returned-by-courier window (7 days), change-of-mind window (3 days), exchange fee ($2). The existing `cancel_reason` on orders records "returned by courier".
+- New settings: returned-by-courier window (7 days), change-of-mind window (3 days), exchange fee ($2). The existing `cancel_reason` on orders records "returned by courier" or "released for a walk-in".
 - The Telegram bot token and admin group chat id go in environment config, not the database.
 
 ## Not in v1
@@ -450,4 +465,4 @@ Ideas for later. Don't build them unless an issue asks for it.
 
 - Read order messages from Telegram and create orders automatically, for reports.
 - Use the ABA PayWay bot's payment notices in the Telegram group to mark walk-in orders completed automatically.
-- Telegram notifications (manual stock changes, discount requests) are new scope: PLT-7 (#40), a Should story, after the admin-app version works.
+- Telegram alerts (manual stock changes, discount requests and notices, release requests) are PLT-7 (#40), ORD-10 (#73) and INV-7 (#63): Should for the demo, after the admin-app version works. Both carry the `store-must` label: they must be built before the real store runs on the system.
