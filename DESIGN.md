@@ -318,7 +318,11 @@ The screens are drawn on the Design canvas; build to the artboard for your scree
   components with shadcn in `packages/ui`, not with these classes.
 - Business rules (statuses, payments, discounts) come from `docs/business-flow.md`. Where a
   Design System card disagrees with it, the business flow wins.
-- Check this file with `pnpm lint:design` (the DESIGN.md linter, pinned).
+- The same command writes `packages/ui/src/styles/tokens.css`, the Tailwind theme: token
+  names become classes (`bg-surface`, `type-label`, `h-control-md`, `shadow-border`); see
+  `packages/ui/AGENTS.md`.
+- Check this file with `pnpm lint:design` (the DESIGN.md linter, pinned), and UI code with
+  `pnpm lint:tokens` (no arbitrary values or colour literals).
 
 ## Overview
 

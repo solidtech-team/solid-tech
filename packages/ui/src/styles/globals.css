@@ -1,0 +1,118 @@
+/*
+ * The one stylesheet for the admin, the POS and the storefront: import it once per app
+ * (`@import "@solid-tech/ui/styles.css";`). The values live in tokens.css, generated from
+ * DESIGN.md's source; this file only wires them into Tailwind and shadcn.
+ */
+@import "tailwindcss";
+@import "tw-animate-css";
+@import "shadcn/tailwind.css";
+@import "@fontsource-variable/manrope";
+@import "./tokens.css";
+
+/* Tailwind scans the shared components and both apps. */
+@source "../components";
+@source "../../../../apps/admin/src";
+@source "../../../../apps/storefront/src";
+
+/* `dark:` applies inside .dark, but not inside a .light island (the POS) within it. */
+@custom-variant dark (&:is(.dark *):not(:is(.light *)));
+
+@theme {
+  --font-sans:
+    "Manrope Variable", Manrope, ui-sans-serif, system-ui, -apple-system, "Segoe UI", sans-serif;
+  --font-heading: var(--font-sans);
+  --ease-out: cubic-bezier(0.2, 0, 0, 1);
+}
+
+/* shadcn's role names, pointed at our tokens (DESIGN.md "Colors"). */
+@theme inline {
+  --color-background: var(--color-surface);
+  --color-foreground: var(--color-ink);
+  --color-card: var(--color-surface-raised);
+  --color-card-foreground: var(--color-ink);
+  --color-popover: var(--color-surface-raised);
+  --color-popover-foreground: var(--color-ink);
+  --color-primary-foreground: var(--color-on-primary);
+  --color-secondary: var(--color-surface-raised);
+  --color-secondary-foreground: var(--color-ink);
+  --color-muted: var(--color-surface-sunken);
+  --color-muted-foreground: var(--color-ink-muted);
+  --color-accent: var(--color-primary-soft);
+  --color-accent-foreground: var(--color-ink);
+  --color-destructive: var(--color-danger);
+  --color-destructive-foreground: var(--color-on-danger);
+  --color-border: var(--color-line);
+  --color-input: var(--color-line-strong);
+  --color-ring: var(--color-focus-ring);
+}
+
+@layer base {
+  * {
+    @apply border-line;
+  }
+  html {
+    @apply font-sans;
+    color-scheme: light;
+    -webkit-font-smoothing: antialiased;
+  }
+  body {
+    @apply type-body bg-surface text-ink;
+  }
+  :where(h1, h2, h3, h4) {
+    text-wrap: balance;
+  }
+  :where(p, li, figcaption) {
+    text-wrap: pretty;
+  }
+  /* Touch: no double-tap zoom delay; our own pressed state replaces the grey flash. */
+  :where(button, a, [role="button"], [role="tab"], input, select, textarea, label) {
+    touch-action: manipulation;
+    -webkit-tap-highlight-color: transparent;
+  }
+}
+
+/* Focus: a solid 2px ring with a 2px gap on everything interactive (DESIGN.md "Colors"). */
+:is(
+  button,
+  a[href],
+  input,
+  select,
+  textarea,
+  [role="button"],
+  [role="tab"],
+  [role="checkbox"],
+  [role="radio"],
+  [role="switch"],
+  [role="combobox"],
+  [role="menuitem"]
+):focus-visible {
+  outline: 2px solid var(--color-focus-ring);
+  outline-offset: 2px;
+  --tw-ring-shadow: 0 0 #0000; /* lint-tokens-ignore: clears the ring, not a colour */
+}
+
+/* A control drawn smaller than 44px answers a 44px tap, vertically only (DESIGN.md "Layout"). */
+@utility hit-area-44 {
+  position: relative;
+  &::after {
+    content: "";
+    position: absolute;
+    inset: -4px 0;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  ::before,
+  ::after {
+    transition-duration: 0ms !important;
+    animation-duration: 0ms !important;
+  }
+}
+
+/* Controls: colours ease over 150ms, the press scale over 100ms (DESIGN.md "Motion"). */
+@utility transition-control {
+  transition-property: background-color, border-color, color, box-shadow, transform;
+  transition-duration: 150ms, 150ms, 150ms, 150ms, 100ms;
+  transition-timing-function: var(--ease-out);
+}

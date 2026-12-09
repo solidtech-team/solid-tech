@@ -1,0 +1,49 @@
+import { Button as ButtonPrimitive } from "@base-ui/react/button";
+import { cva, type VariantProps } from "class-variance-authority";
+import { cn } from "cn";
+
+// DESIGN.md "Components > Button": one primary per screen; secondary, ghost or danger
+// otherwise. Heights are control tokens; press scales to 0.96.
+const buttonVariants = cva(
+  "group/button inline-flex shrink-0 cursor-pointer items-center justify-center gap-2 rounded-md border border-transparent type-label whitespace-nowrap transition-control select-none active:not-disabled:scale-96 disabled:cursor-not-allowed disabled:border-line disabled:bg-surface-sunken disabled:text-ink-faint [&_svg]:pointer-events-none [&_svg]:shrink-0 [&_svg:not([class*='size-'])]:size-5",
+  {
+    variants: {
+      variant: {
+        primary: "bg-primary text-on-primary hover:bg-primary-hover active:bg-primary-pressed",
+        secondary: "border-line-strong bg-surface-raised text-ink hover:bg-shelf",
+        ghost: "bg-transparent text-primary hover:bg-primary-soft",
+        danger: "bg-danger text-on-danger",
+        link: "h-auto! min-w-0! px-0! text-primary underline-offset-4 hover:underline",
+      },
+      size: {
+        default:
+          "h-control-md min-w-tap-target px-5 has-data-[icon=inline-start]:pl-4 has-data-[icon=inline-end]:pr-4",
+        sm: "hit-area-44 h-control-sm min-w-tap-target px-3",
+        lg: "h-control-lg min-w-tap-target px-6 type-body font-semibold",
+        icon: "size-tap-target text-ink",
+        "icon-sm": "hit-area-44 size-control-sm text-ink",
+      },
+    },
+    defaultVariants: {
+      variant: "primary",
+      size: "default",
+    },
+  },
+);
+
+function Button({
+  className,
+  variant = "primary",
+  size = "default",
+  ...props
+}: ButtonPrimitive.Props & VariantProps<typeof buttonVariants>) {
+  return (
+    <ButtonPrimitive
+      data-slot="button"
+      className={cn(buttonVariants({ variant, size, className }))}
+      {...props}
+    />
+  );
+}
+
+export { Button, buttonVariants };

@@ -207,6 +207,7 @@ solid-tech/
 │  ├─ admin/               Admin + POS SPA (Vite + React)
 │  └─ storefront/          Customer storefront (TanStack Start)
 ├─ packages/
+│  ├─ ui/                  Shared theme + shadcn components (@solid-tech/ui)
 │  └─ api-client/          Generated TS client + MSW mocks + Zod schemas (Orval)
 ├─ contracts/openapi.yaml  The API contract
 ├─ infra/                  Docker Compose for Oracle + PostgreSQL

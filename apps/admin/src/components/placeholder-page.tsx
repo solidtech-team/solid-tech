@@ -12,8 +12,8 @@ export function PlaceholderPage({
 }) {
   return (
     <section className="space-y-2">
-      <h1 className="text-2xl font-semibold">{title}</h1>
-      <p className="text-sm text-gray-500">{note ?? "Coming in a later card."}</p>
+      <h1 className="type-headline">{title}</h1>
+      <p className="type-body-sm text-ink-muted">{note ?? "Coming in a later card."}</p>
       {children}
     </section>
   );

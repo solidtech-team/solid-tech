@@ -4,6 +4,12 @@
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <title>Solid Tech Admin</title>
+    <!-- Apply the saved admin theme before the first paint, so dark mode doesn't flash light. -->
+    <script>
+      if (localStorage.getItem("solid-tech-theme") === "dark") {
+        document.documentElement.classList.add("dark");
+      }
+    </script>
   </head>
   <body>
     <div id="root"></div>

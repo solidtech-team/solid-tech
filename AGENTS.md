@@ -14,7 +14,8 @@ Read before changing anything:
   database" in `docs/business-flow.md`.
 - UI work: `DESIGN.md` (tokens, components and rules for every screen) and the artboard for
   your screen on the [Design canvas](https://claude.ai/code/artifact/bb41dc4c-70cd-4f0d-9a54-917e88ee938c). Every colour, size and space comes from a
-  token; when the artboard and `DESIGN.md` disagree, ask.
+  token; when the artboard and `DESIGN.md` disagree, ask. Shared components and the theme are
+  in `packages/ui` (read its `AGENTS.md`).
 - Skills for specific work (SQL and migrations, UI): `.agents/skills/README.md` says which skill
   to load for which job. Most agents find them there on their own; Claude Code needs the local
   link in README's "AI coding agents".
@@ -98,6 +99,7 @@ Short versions; the sections of `docs/business-flow.md` have the details and exa
 | `apps/api/` | Spring Boot API, one package per module | Maven wrapper (`./mvnw`), not a pnpm workspace |
 | `apps/admin/` | Admin + POS SPA for staff | Vite+ / React (pnpm workspace) |
 | `apps/storefront/` | Customer storefront, SSR for SEO | TanStack Start (pnpm workspace) |
+| `packages/ui/` | Shared theme + shadcn components for both apps (`@solid-tech/ui`) | Tailwind v4, shadcn base-nova |
 | `packages/api-client/` | Generated TanStack Query client + MSW mocks + Zod schemas | Orval (pnpm workspace) |
 | `contracts/openapi.yaml` | The one API contract | OpenAPI 3.1 |
 | `infra/` | Docker Compose: Oracle 23ai Free + PostgreSQL | Docker |
@@ -116,9 +118,10 @@ pnpm install                         # JS workspaces; also regenerates the API c
 pnpm generate:api-client             # after every change to contracts/openapi.yaml
 pnpm dev:admin                       # http://localhost:5173 (needs the API running)
 pnpm dev:storefront                  # http://localhost:3000
-pnpm check                           # format + lint + type check, both web apps
+pnpm check                           # format + lint + type check: ui, admin, storefront
 pnpm design:tokens                   # after copying a new docs/design/tokens.json
-pnpm lint:design                     # DESIGN.md is current and passes the DESIGN.md linter
+pnpm lint:design                     # DESIGN.md and the theme are current; DESIGN.md linter
+pnpm lint:tokens                     # UI code uses design tokens only (no p-[13px], no #hex)
 ```
 
 Databases (`infra/`) and the API (`apps/api/`) have their own sections in `README.md`.
