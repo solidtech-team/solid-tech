@@ -56,8 +56,9 @@ methods belong to `settings`, order delivery belongs to `orders`.
 ## Data and money
 
 - Schema changes go through Flyway only (`ddl-auto=validate`). Every change ships twice, same
-  version: `db/migration/oracle/V7__add_x.sql` and `db/migration/postgresql/V7__add_x.sql`,
-  with the same table, column, constraint and index names. Update
+  file name: `db/migration/oracle/V202612101430__add_x.sql` and
+  `db/migration/postgresql/V202612101430__add_x.sql` (the version is the time you write it,
+  `yyyyMMddHHmm`), with the same table, column, constraint and index names. Update
   `../../docs/database/solid-tech-store.dbml` in the same PR. Never edit a migration that has
   been merged; add a new one.
 - Before writing SQL, read `../../.agents/skills/supabase-postgres-best-practices/` and the project

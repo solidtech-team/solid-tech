@@ -443,7 +443,7 @@ Staff accounts and store-wide settings are managed by admins in the admin app.
 
 ## Schema changes not yet in the database
 
-The V1 migration was written before these rules were decided, so the DBML and `V1__initial_schema.sql` still have the old shape. Issue #99 (PLT-8) adds them as a V2 migration. Until it merges, **this list wins over the DBML**: don't write code that uses a column, status or method this list removes.
+The V1 migration was written before these rules were decided, so the DBML and `V1__initial_schema.sql` still have the old shape. Each change ships with the story that first uses the table (its issue lists the change), as a migration for both databases. Until then, **this list wins over the DBML**: don't write code that uses a column, status or method this list removes.
 
 - `product_variants`: remove `sku` and `barcode`.
 - `bundles` / `bundle_items`: remove the fixed `bundle_price`; add a per-unit `discount_amount` to each bundle item.

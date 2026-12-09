@@ -21,6 +21,9 @@ spring:
   flyway:
     # {vendor} becomes "oracle" or "postgresql": every schema change exists in both folders.
     locations: classpath:db/migration/{vendor}
+    # Versions are timestamps (V202612101430__...), so a branch can merge a migration older than
+    # one already applied from another branch; Flyway applies it instead of failing.
+    out-of-order: true
 
 management:
   endpoints:
