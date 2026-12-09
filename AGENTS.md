@@ -10,8 +10,8 @@ Read before changing anything:
 - Folder-specific rules: `apps/api/AGENTS.md`, `apps/admin/AGENTS.md`, `apps/storefront/AGENTS.md`
   (read the one for the app you are changing).
 - Database schema: `docs/database/solid-tech-store.dbml` (paste into dbdiagram.io for the ERD).
-  It is behind the business rules until #99 merges; see "Schema changes not yet in the
-  database" in `docs/business-flow.md`.
+  It is behind the business rules: "Schema changes not yet in the database" in
+  `docs/business-flow.md` wins over it, and each change ships with the story that uses it.
 - UI work: `DESIGN.md` (tokens, components and rules for every screen) and the artboard for
   your screen on the [Design canvas](https://claude.ai/code/artifact/bb41dc4c-70cd-4f0d-9a54-917e88ee938c). Every colour, size and space comes from a
   token; when the artboard and `DESIGN.md` disagree, ask. Shared components and the theme are
@@ -22,21 +22,56 @@ Read before changing anything:
 
 ## Starting a task
 
-You work on one GitHub issue at a time. Its acceptance criteria are the spec.
+You work on one GitHub issue at a time. Its acceptance criteria are the spec. Every issue goes
+through three steps, in order, and each one waits for the person you work with: **restate,
+plan, build**. Don't skip ahead, even when the issue looks small.
+
+### 1. Restate (no code, no plan yet)
 
 1. `gh issue view <n>`: read the story, its acceptance criteria and the **Owner** line. If it
    is blocked by an open issue (`gh issue view <n> --json blockedBy` or the issue page), stop
    and say so.
-2. Read the sections of `docs/business-flow.md` for the module, and the app's `AGENTS.md`.
-3. Branch from an up-to-date `main`: `<type>/<n>-<slug>` (see Branches and commits).
-4. API work: change `contracts/openapi.yaml` first and regenerate, then implement.
-5. Build only what the acceptance criteria ask, with tests. Run the checks in Running things.
-6. Open a PR with `Closes #<n>`, and list anything you were unsure about.
+2. Read the sections of `docs/business-flow.md` for the module, the app's `AGENTS.md`, and for
+   UI work `DESIGN.md` and the screen's artboard.
+3. Reply with, in your own words and briefly:
+   - **Goal:** what the story is for, in one or two sentences.
+   - **Criteria:** each acceptance criterion and how you will meet it.
+   - **Rules used:** the `docs/business-flow.md` sections you relied on, by name.
+   - **Out of scope:** what you will not build.
+   - **Questions:** anything unclear or that you had to assume.
+4. Stop and wait. The person confirms or corrects; restate again after a big correction.
+
+### 2. Plan (no file edits)
+
+Once the restatement is confirmed, plan without changing files. Use your tool's plan mode if it
+has one (Claude Code: Shift+Tab; opencode: Tab to the plan agent; Antigravity: Planning mode).
+
+Plan in **vertical slices, never horizontal layers.** A slice is one acceptance criterion (or a
+part of one) built through every layer it needs, in this order:
+
+1. its piece of `contracts/openapi.yaml`, then `pnpm generate:api-client`;
+2. migrations for both databases, if the schema changes (see Non-negotiable rules);
+3. the API: entity, repository, service, controller, with tests on both databases;
+4. the screen that uses it, through the generated hooks.
+
+Each slice ends working and checkable on its own. "All the endpoints first, then all the
+screens" is the horizontal plan we don't use. For each slice, list the files it touches and how
+you will check it. Then stop and wait for the plan to be approved.
+
+### 3. Build
+
+1. Branch from an up-to-date `main`: `<type>/<n>-<slug>` (see Branches and commits).
+2. Build the slices in the approved order. After each one, run the checks in Running things.
+3. If the plan turns out wrong (a rule you missed, a slice that doesn't fit), stop and say so
+   before changing course.
+4. Open a PR with `Closes #<n>` (or `Part of #<n>` for a slice of a large story). Put the
+   approved plan in its Plan section as a checklist, and list anything you were unsure about.
 
 Stop and ask the issue's owner or Sothcheat (don't guess) when:
 - the issue, `docs/business-flow.md`, the DBML or existing code disagree;
 - a case isn't covered by the guide or the acceptance criteria;
-- the work needs a new dependency, a new table or column, or a change outside the issue's module.
+- the work needs a new dependency, a new table or column the issue doesn't list, or a change
+  outside the issue's module.
 
 ## Project board
 
@@ -130,7 +165,10 @@ Databases (`infra/`) and the API (`apps/api/`) have their own sections in `READM
 
 1. **No direct pushes to `main`.** Every change is a branch + pull request. Squash merge only.
 2. **Every schema change ships twice:** an Oracle migration in `db/migration/oracle/` and a
-   Postgres migration in `db/migration/postgresql/`, same version number, same meaning.
+   Postgres migration in `db/migration/postgresql/`, with the same file name and meaning. The
+   version is the time you write it, `V<yyyyMMddHHmm>__<what>.sql` (for example
+   `V202612101430__staff_must_change_password.sql`), so parallel branches never clash. The
+   story that first uses a table ships its change and updates the DBML.
 3. **Money:** a decimal string in JSON (`"12.50"`), `BigDecimal` in Java, never a float.
    Only the server calculates money (totals, discounts, fees, costs); clients display it.
 4. **Employees never receive cost or profit fields.** Cost, average cost, margin and profit
@@ -176,6 +214,7 @@ Each kind of state has one home; don't add another state library.
 
 ## Branches and commits
 
+- One owner per story builds every layer of it (API, migrations, screen, tests).
 - One issue = one branch = one PR. Branch: `<type>/<issue#>-<short-slug>`, lowercase,
   e.g. `feat/12-product-archive`, `fix/31-cart-bundle-total`, `chore/3-docker-compose`.
 - Types: `feat`, `fix`, `chore`, `docs`, `refactor`, `test`, `spike`.
