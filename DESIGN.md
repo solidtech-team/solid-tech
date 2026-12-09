@@ -553,10 +553,11 @@ components in `packages/ui`.
   Charge. Hidden when the ticket is empty; no animation when items are added.
 - **Top bar.** See Storefront. The cart count is a `primary` dot with the number, hidden at 0.
 
-### Canvas patterns (not yet Design System cards)
+### Screen patterns
 
-These are drawn on the Design canvas but don't have a Design System card yet. The values come
-from the artboards. Press is scale 0.96 for 100ms; focus is the 2px `focus-ring` at a 2px offset.
+Drawn on the Design canvas. The first twelve (admin shell to key–value list) also have
+Design System cards; their reference CSS is under "Admin patterns" in
+`docs/design/components.css`. The rest come from the artboards only. Press is scale 0.96 for 100ms; focus is the 2px `focus-ring` at a 2px offset.
 Type marked **(off-scale)** is outside the type styles, and Sothcheat is still deciding where it
 goes. Until then, ask before you build it; don't type the value.
 
