@@ -24,3 +24,4 @@ Closes #
 - [ ] Linked issue above with "Closes #"
 - [ ] CI is green (API on both databases + Web)
 - [ ] If the schema changed: migrations added for **both** Oracle and PostgreSQL
+- [ ] If the UI changed: matches its artboard on the Design canvas and `DESIGN.md` (tokens only, no arbitrary values); phone and laptop screenshots above; details pass with `make-interfaces-feel-better` and `unslop-ui` done
