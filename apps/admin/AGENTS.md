@@ -39,6 +39,15 @@ src/
 - UI primitives: `pnpm dlx shadcn@latest add <component>` from this folder (style `base-nova`,
   Base UI). Don't edit `components/ui/` files beyond small tweaks.
 
+## UI
+
+Build every screen from its artboard on the [Design canvas](https://claude.ai/code/artifact/bb41dc4c-70cd-4f0d-9a54-917e88ee938c) and from the root
+`DESIGN.md`. Every colour, font size, weight, space, radius and shadow is a token: no hex values,
+no arbitrary Tailwind values (`p-[13px]`), no one-off font sizes. If the artboard shows something
+`DESIGN.md` doesn't cover, ask. The POS screens are light only; the rest of the admin has light and dark.
+Before the PR: take phone and laptop screenshots, then do the details pass with the
+`make-interfaces-feel-better` and `unslop-ui` skills (`.agents/skills/README.md`).
+
 ## Commands (from the repo root)
 
 ```bash

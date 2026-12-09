@@ -1,0 +1,151 @@
+/* Solid Tech components. Every value comes from tokens.css; nothing here declares a token. */
+@import url("https://fonts.googleapis.com/css2?family=Manrope:wght@400;500;600;700;800&display=swap");
+
+body { margin: 0; background: var(--surface); color: var(--ink); font-family: var(--font-sans); -webkit-font-smoothing: antialiased; }
+.st-root { padding: var(--space-4); display: flex; flex-wrap: wrap; gap: var(--space-3); align-items: flex-start; }
+.st-col { display: flex; flex-direction: column; gap: var(--space-3); }
+.st-num { font-variant-numeric: tabular-nums; }
+.st-overline { text-transform: uppercase; }
+.st-muted { color: var(--ink-muted); }
+.st-icon { width: 20px; height: 20px; flex: none; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+/* 16px icons sit inside running text (400 weight), so they take the lighter stroke */
+.st-icon-16 { width: 16px; height: 16px; stroke-width: 1.5; }
+
+/* Text wrapping: balanced headings, no orphans in short text */
+:where(h1, h2, h3, h4) { text-wrap: balance; }
+:where(p, li, figcaption, .st-card-name, .st-card-meta, .st-field-help, .st-stat-foot) { text-wrap: pretty; }
+
+/* Touch: no double-tap zoom delay; our own pressed state replaces the grey tap flash */
+:where(.st-btn, .st-icon-btn, .st-chip, .st-quickadd, .st-swatch, .st-card-link) { touch-action: manipulation; -webkit-tap-highlight-color: transparent; }
+
+/* Focus: solid 2px ring, 2px gap, on everything interactive */
+:where(.st-btn, .st-icon-btn, .st-chip, .st-input, .st-swatch, .st-quickadd, .st-nav a):focus-visible { outline: 2px solid var(--focus-ring); outline-offset: 2px; }
+
+/* Hit area: controls drawn at 36px (chips, small buttons) still answer a 44px tap, vertically only so neighbours never overlap */
+.st-chip, .st-btn-sm { position: relative; }
+.st-chip::after, .st-btn-sm::after { content: ""; position: absolute; inset: -4px 0; }
+
+/* Button */
+.st-btn { box-sizing: border-box; display: inline-flex; align-items: center; justify-content: center; gap: var(--space-2); height: var(--control-md); min-width: var(--tap-target); padding: 0 var(--space-5); border: 1px solid transparent; border-radius: var(--radius-md); font: 600 14px/20px var(--font-sans); white-space: nowrap; text-decoration: none; cursor: pointer; transition: background-color 150ms cubic-bezier(.2,0,0,1), border-color 150ms cubic-bezier(.2,0,0,1), transform 100ms cubic-bezier(.2,0,0,1); }
+.st-btn:active { transform: scale(.96); }
+.st-btn-primary { background: var(--primary); color: var(--on-primary); }
+.st-btn-primary:active { background: var(--primary-pressed); color: var(--on-primary); }
+.st-btn-secondary { background: var(--surface-raised); color: var(--ink); border-color: var(--line-strong); }
+.st-btn-ghost { background: transparent; color: var(--primary); }
+.st-btn-danger { background: var(--danger); color: var(--on-danger); }
+.st-btn-sm { height: var(--control-sm); padding: 0 var(--space-3); font-size: 14px; }
+.st-btn-lg { height: var(--control-lg); padding: 0 var(--space-6); font-size: 16px; }
+.st-btn-block { width: 100%; }
+.st-btn:disabled { background: var(--surface-sunken); color: var(--ink-faint); border-color: var(--line); cursor: not-allowed; transform: none; }
+.st-icon-btn { display: inline-grid; place-items: center; width: var(--tap-target); height: var(--tap-target); border: 0; border-radius: var(--radius-md); background: transparent; color: var(--ink); cursor: pointer; position: relative; }
+
+/* Price: USD always, KHR as a second line at checkout */
+.st-price { display: inline-flex; flex-direction: column; gap: 4px; font-variant-numeric: tabular-nums; }
+.st-price-usd { font: 700 18px/24px var(--font-sans); color: var(--ink); }
+.st-price-lg .st-price-usd { font: 800 28px/32px var(--font-sans); letter-spacing: -0.01em; }
+.st-price-khr { font: 500 14px/20px var(--font-sans); color: var(--ink-muted); }
+.st-price-was { font: 500 14px/20px var(--font-sans); color: var(--ink-muted); text-decoration: line-through; }
+.st-price-inline { flex-direction: row; align-items: baseline; gap: 8px; }
+
+/* Badge: a status always carries a word */
+.st-badge { display: inline-flex; align-items: center; gap: var(--space-1); height: 24px; padding: 0 var(--space-2); border-radius: var(--radius-sm); font: 600 12px/16px var(--font-sans); white-space: nowrap; }
+.st-badge::before { content: ""; width: 6px; height: 6px; border-radius: var(--radius-full); background: currentColor; }
+.st-badge-success { background: var(--success-soft); color: var(--success); }
+.st-badge-warning { background: var(--warning-soft); color: var(--warning); }
+.st-badge-danger { background: var(--danger-soft); color: var(--danger); }
+.st-badge-neutral { background: var(--surface-sunken); color: var(--ink-muted); }
+.st-badge-brand { background: var(--primary-soft); color: var(--primary); }
+.st-badge-plain::before { display: none; }
+.st-badge-deal { background: var(--kraft, #ddb98a); color: var(--on-kraft, #1e2a3a); }
+.st-badge-deal::before { display: none; }
+.st-deal-text { color: var(--kraft-strong, #7a4e24); font-weight: 600; }
+
+/* Chip: filters and categories */
+.st-chips { display: flex; gap: var(--space-2); overflow-x: auto; scrollbar-width: none; }
+.st-chip { flex: none; display: inline-flex; align-items: center; gap: var(--space-1); height: var(--control-sm); padding: 0 12px; border: 1px solid var(--line); border-radius: var(--radius-md); background: var(--surface-raised); color: var(--ink); font: 600 14px/20px var(--font-sans); cursor: pointer; transition: background-color 150ms cubic-bezier(.2,0,0,1), border-color 150ms cubic-bezier(.2,0,0,1), transform 100ms cubic-bezier(.2,0,0,1); }
+.st-chip:active { transform: scale(.96); }
+.st-chip[aria-pressed="true"] { background: var(--primary-soft); border-color: var(--primary); color: var(--primary); }
+.st-chip-count { font-variant-numeric: tabular-nums; color: var(--ink-muted); font-weight: 500; }
+.st-chip[aria-pressed="true"] .st-chip-count { color: inherit; }
+
+/* Field */
+.st-field { display: flex; flex-direction: column; gap: var(--space-2); min-width: 0; }
+.st-field-label { font: 600 14px/20px var(--font-sans); color: var(--ink); }
+.st-field-label small { font-weight: 500; color: var(--ink-muted); font-size: 12px; }
+.st-input { box-sizing: border-box; width: 100%; height: var(--control-md); padding: 0 var(--space-3); border: 1px solid var(--line-strong); border-radius: var(--radius-md); background: var(--surface-raised); color: var(--ink); font: 400 16px/24px var(--font-sans); }
+.st-input::placeholder { color: var(--ink-faint); }
+select.st-input { appearance: none; -webkit-appearance: none; padding-right: 44px; cursor: pointer; text-overflow: ellipsis; background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23566173' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E"); background-repeat: no-repeat; background-position: right 12px center; background-size: 20px 20px; }
+[data-theme="dark"] select.st-input { background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%239aa6b8' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E"); }
+.st-input:focus { border-color: var(--primary); }
+.st-field-help { font: 400 12px/16px var(--font-sans); color: var(--ink-muted); }
+.st-field[data-invalid] .st-input { border-color: var(--danger); }
+.st-field-error { display: flex; gap: var(--space-1); align-items: center; font: 500 12px/16px var(--font-sans); color: var(--danger); }
+
+/* Photo on the shelf; the box outline is the no-photo state */
+.st-shelf { position: relative; aspect-ratio: 1 / 1; border-radius: var(--radius-md); background: var(--shelf); overflow: hidden; display: grid; place-items: center; color: var(--line-strong); outline: 1px solid var(--photo-edge); outline-offset: -1px; }
+.st-shelf img { width: 100%; height: 100%; object-fit: contain; }
+.st-shelf .st-box { width: 34%; height: 34%; fill: none; stroke: currentColor; stroke-width: 1.5; stroke-linejoin: round; }
+
+/* Product card (storefront and POS) */
+.st-card { position: relative; display: flex; flex-direction: column; gap: var(--space-2); min-width: 0; color: inherit; text-decoration: none; border-radius: var(--radius-md); }
+/* The name is the link; its ::after stretches over the whole card. Quick add is a separate button above it, never inside a link. */
+.st-card-link { color: inherit; text-decoration: none; }
+.st-card-link::after { content: ""; position: absolute; inset: 0; border-radius: var(--radius-md); }
+.st-card-link:focus-visible { outline: none; }
+.st-card:has(.st-card-link:focus-visible) { outline: 2px solid var(--focus-ring); outline-offset: 2px; }
+.st-card-name { font: 600 14px/20px var(--font-sans); color: var(--ink); display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+.st-card-meta { font: 500 12px/16px var(--font-sans); color: var(--ink-muted); }
+.st-card-row { display: flex; align-items: center; justify-content: space-between; gap: var(--space-2); }
+.st-quickadd { position: absolute; right: var(--space-2); bottom: var(--space-2); display: grid; place-items: center; width: var(--tap-target); height: var(--tap-target); border: 1px solid var(--line); border-radius: var(--radius-md); background: var(--surface-raised); color: var(--ink); box-shadow: var(--shadow-pop); cursor: pointer; z-index: 1; transition: background-color 150ms cubic-bezier(.2,0,0,1), color 150ms cubic-bezier(.2,0,0,1), transform 100ms cubic-bezier(.2,0,0,1); }
+.st-quickadd:active { transform: scale(.96); }
+.st-card[data-soldout] .st-quickadd { display: none; }
+
+/* Swatches */
+.st-swatches { display: flex; gap: var(--space-3); flex-wrap: wrap; }
+.st-swatch { width: var(--tap-target); height: var(--tap-target); padding: 4px; border: 0; border-radius: var(--radius-full); background: transparent; cursor: pointer; box-shadow: inset 0 0 0 1px var(--line); }
+.st-swatch span { display: block; width: 100%; height: 100%; border-radius: var(--radius-full); box-shadow: inset 0 0 0 1px rgba(17,24,39,.12); }
+.st-swatch[aria-checked="true"] { box-shadow: inset 0 0 0 2px var(--ink); }
+.st-swatch[data-soldout] span { opacity: .35; }
+
+/* Bottom sheet */
+.st-sheet { overscroll-behavior: contain; background: var(--surface-raised); border-radius: var(--radius-lg) var(--radius-lg) 0 0; box-shadow: var(--shadow-sheet); padding: var(--space-2) var(--space-4) var(--space-4); display: flex; flex-direction: column; gap: var(--space-4); }
+.st-sheet { padding-bottom: max(var(--space-4), env(safe-area-inset-bottom)); }
+.st-sheet-handle { align-self: center; width: 36px; height: 4px; border-radius: var(--radius-full); background: var(--line-strong); }
+.st-sheet-head { display: flex; align-items: flex-start; gap: var(--space-3); }
+
+/* Top bar (storefront) */
+.st-topbar { flex: none; display: grid; grid-template-columns: 1fr auto 1fr; align-items: center; height: var(--topbar); padding: 0 var(--space-2); background: var(--shelf-deep, #e1e8f3); border-bottom: 1px solid var(--line); }
+.st-topbar-end { display: flex; justify-content: flex-end; }
+.st-topbar-mark { height: 32px; width: auto; display: block; }
+.st-count { position: absolute; top: 4px; right: 4px; min-width: 20px; height: 20px; padding: 0 4px; box-sizing: border-box; border-radius: var(--radius-full); background: var(--primary); color: var(--on-primary); font: 700 12px/20px var(--font-sans); text-align: center; font-variant-numeric: tabular-nums; }
+
+/* POS charge bar */
+.st-chargebar { display: flex; align-items: center; gap: var(--space-4); padding: var(--space-3) var(--space-4); background: var(--surface-raised); border-top: 1px solid var(--line); box-shadow: var(--shadow-sheet); }
+.st-chargebar { padding-bottom: max(var(--space-3), env(safe-area-inset-bottom)); }
+.st-chargebar-sum { flex: 1; min-width: 0; display: flex; flex-direction: column; }
+
+/* Admin stat card */
+.st-stat { box-sizing: border-box; display: flex; flex-direction: column; gap: var(--space-2); padding: var(--space-5); border-radius: var(--radius-lg); background: var(--surface-raised); box-shadow: var(--shadow-border); min-width: 0; color: inherit; text-decoration: none; transition: box-shadow 150ms cubic-bezier(.2,0,0,1); }
+.st-stat-label { font: 500 14px/20px var(--font-sans); color: var(--ink-muted); }
+.st-stat-value { font: 700 32px/38px var(--font-sans); letter-spacing: -0.015em; font-variant-numeric: tabular-nums; color: var(--ink); }
+.st-stat-foot { font: 500 12px/16px var(--font-sans); color: var(--ink-muted); }
+.st-up { color: var(--success); font-weight: 700; }
+.st-down { color: var(--danger); font-weight: 700; }
+
+/* A button that is a link keeps its own text colour in every state, on every device */
+.st-btn-primary:hover, .st-btn-primary:focus-visible { color: var(--on-primary); }
+.st-btn-secondary:hover, .st-btn-secondary:focus-visible { color: var(--ink); }
+.st-btn-ghost:hover, .st-btn-ghost:focus-visible { color: var(--primary); }
+
+/* Hover only where a real pointer can hover: phones fire hover on tap */
+@media (hover: hover) and (pointer: fine) {
+  .st-btn-primary:hover { background: var(--primary-hover); color: var(--on-primary); }
+  .st-btn-secondary:hover { background: var(--shelf); color: var(--ink); }
+  .st-btn-ghost:hover { background: var(--primary-soft); color: var(--primary); }
+  .st-icon-btn:hover { background: var(--primary-soft); }
+  .st-chip:hover { border-color: var(--line-strong); }
+  .st-quickadd:hover { background: var(--primary); color: var(--on-primary); border-color: var(--primary); }
+  a.st-stat:hover { box-shadow: var(--shadow-border-hover); }
+}
+
+@media (prefers-reduced-motion: reduce) { .st-btn, .st-chip, .st-quickadd, .st-stat { transition: none; } .st-btn:active, .st-chip:active, .st-quickadd:active { transform: none; } }

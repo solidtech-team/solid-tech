@@ -212,10 +212,12 @@ solid-tech/
 ├─ infra/                  Docker Compose for Oracle + PostgreSQL
 ├─ docs/
 │  ├─ business-flow.md     How the store works: every business rule
+│  ├─ design/              The Design System's tokens.json and reference CSS (DESIGN.md source)
 │  └─ database/            DBML schema (source for the migrations, ERD on dbdiagram.io)
 ├─ .agents/skills/         Agent Skills for specific work, e.g. Postgres best practices
 ├─ .github/                CI workflow, issue forms, PR template, CODEOWNERS
 ├─ AGENTS.md               Rules for contributors and AI agents
+├─ DESIGN.md               Design system: tokens and UI rules (Google DESIGN.md format)
 ├─ .env.example            Template for your local .env
 ├─ package.json            Root scripts (pnpm)
 └─ pnpm-workspace.yaml     JS workspaces: apps/admin, apps/storefront, packages/*

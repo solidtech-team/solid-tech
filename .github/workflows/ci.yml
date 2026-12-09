@@ -64,5 +64,8 @@ jobs:
       - name: Format, lint and type check
         run: pnpm check
 
+      - name: DESIGN.md is current and valid
+        run: pnpm lint:design
+
       - name: Build admin and storefront
         run: pnpm build:web

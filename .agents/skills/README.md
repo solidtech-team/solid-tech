@@ -1,12 +1,58 @@
 # Skills
 
 Task-specific guides for contributors and AI coding agents. Each folder is an
-[Agent Skill](https://agentskills.io): a `SKILL.md` plus reference files. Read the matching skill
-before doing that kind of work.
+[Agent Skill](https://agentskills.io): a `SKILL.md` plus reference files. opencode, Gemini CLI,
+Antigravity and Codex load a skill on their own when its description matches the task; you can
+also name it ("use the shadcn skill"). Claude Code needs the local link in README's "AI coding
+agents".
+
+**Our own rules win.** `DESIGN.md`, `docs/business-flow.md` and the `AGENTS.md` files beat any
+skill. Where a skill suggests a different colour, font, radius, spacing or motion, follow
+`DESIGN.md`. The skills are about craft, and the brand is already decided.
+
+## Which skill, when
 
 | Skill | Use it when | Source |
 | --- | --- | --- |
-| [`supabase-postgres-best-practices`](supabase-postgres-best-practices/SKILL.md) | Writing or changing SQL, migrations, indexes or queries that run on PostgreSQL | [supabase/agent-skills](https://github.com/supabase/agent-skills) v0.1.9, MIT (see its `LICENSE`) |
+| [`supabase-postgres-best-practices`](supabase-postgres-best-practices/SKILL.md) | Writing or changing SQL, migrations, indexes or queries | [supabase/agent-skills](https://github.com/supabase/agent-skills) v0.1.9, MIT |
+| [`shadcn`](shadcn/SKILL.md) | Adding, composing or theming a shadcn component in `packages/ui` or an app | [shadcn-ui/ui](https://github.com/shadcn-ui/ui/tree/4233ed1/skills/shadcn) `4233ed1`, MIT |
+| [`emil-design-eng`](emil-design-eng/SKILL.md) | Building a component's interactions: press and hover states, popover origin, tooltip timing | [emilkowalski/skills](https://github.com/emilkowalski/skills/tree/0f2e23b) `0f2e23b`, MIT |
+| [`animate`](animate/SKILL.md) | Adding one of the motions `DESIGN.md` allows (sheets, menus, press) | same, MIT |
+| [`review-animations`](review-animations/SKILL.md) | Reviewing motion code before a PR (run it by name; it doesn't load on its own) | same, MIT |
+| [`make-interfaces-feel-better`](make-interfaces-feel-better/SKILL.md) | The details pass on a finished screen: optical alignment, tabular numbers, hit areas, icon weights | [jakubkrehel/make-interfaces-feel-better](https://github.com/jakubkrehel/make-interfaces-feel-better/tree/27355fc) `27355fc`, MIT |
+| [`unslop-ui`](unslop-ui/SKILL.md) | The last pass on a screen's copy and decoration: eyebrow labels, "01 02 03", fake badges, text that narrates the UI | [felipebasurto/unslop-ui](https://github.com/felipebasurto/unslop-ui/tree/78cf65d) `78cf65d` (1.0.2), MIT |
+
+Order for a UI task: build from the artboard and `DESIGN.md` with `shadcn` (and
+`emil-design-eng` / `animate` for interactions). Then do the details pass with
+`make-interfaces-feel-better`, then `unslop-ui`, then `review-animations` if the screen moves.
+
+### How we apply the UI skills here
+
+- **shadcn:** the project uses the `base-nova` style (Base UI). Run the CLI version pinned in the
+  app's `package.json` (`pnpm exec shadcn ...` from the app folder), not `shadcn@latest`.
+- **unslop-ui:** use the default mode only, never `--surface`. Our tokens already set spacing,
+  weights and motion, and the surface rules would fight them (the 800-weight headlines, for
+  example). Keep these, whatever the skill reports:
+  - the status dot on badges (it is bound to real state);
+  - the row of stat cards on the admin overview (U23 is report-only);
+  - the meta line on product cards.
+- **make-interfaces-feel-better / emil-design-eng:** when they give a number (a duration, a
+  scale, a shadow), use the token or the value in `DESIGN.md` instead.
+
+## Not in this folder
+
+These are useful, but their licence doesn't let us copy them, they install as plugins, or they
+run programs. Install them yourself if your tool supports it:
+
+| Skill | What for | Install |
+| --- | --- | --- |
+| web-design-guidelines | Reviewing a screen against Vercel's Web Interface Guidelines (a11y, forms, focus) | [vercel-labs/agent-skills](https://github.com/vercel-labs/agent-skills) (no licence, so not copied here) |
+| modern-web-guidance | Current HTML/CSS/JS patterns (dialogs, forms, CWV) | Google Chrome's [modern-web-guidance](https://github.com/GoogleChrome/modern-web-guidance) plugin |
+| dataviz | Charts on the admin Reports pages | Claude's built-in dataviz skill (Claude Code users) |
+| Impeccable | Design critique and audit (lead only: critique, audit, polish) | [pbakaus/impeccable](https://github.com/pbakaus/impeccable), Apache-2.0, installs a CLI |
+
+Left out on purpose: `frontend-design` and other "pick a visual direction" skills (UI UX Pro
+Max, taste). They make the agent choose its own palette and fonts, and ours are locked.
 
 ## How we apply the Postgres skill here
 
@@ -26,4 +72,8 @@ The skill is written for PostgreSQL. Every schema change in this repo ships for 
 - Postgres-only features (partial or GIN indexes, `ON CONFLICT`, advisory locks, `SKIP LOCKED`)
   need an Oracle equivalent in the twin migration or behind the native-SQL interface.
 
-To update a vendored skill, copy the new release over its folder and note the version here.
+## Updating a vendored skill
+
+Copy the new release over its folder, keep its `LICENSE`, and update the commit in the table.
+Pick a release at least two weeks old. For `shadcn`, delete the `allowed-tools` line from
+`SKILL.md` again: it would let an agent run `shadcn@latest` without asking.

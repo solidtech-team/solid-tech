@@ -12,6 +12,9 @@ Read before changing anything:
 - Database schema: `docs/database/solid-tech-store.dbml` (paste into dbdiagram.io for the ERD).
   It is behind the business rules until #99 merges; see "Schema changes not yet in the
   database" in `docs/business-flow.md`.
+- UI work: `DESIGN.md` (tokens, components and rules for every screen) and the artboard for
+  your screen on the [Design canvas](https://claude.ai/code/artifact/bb41dc4c-70cd-4f0d-9a54-917e88ee938c). Every colour, size and space comes from a
+  token; when the artboard and `DESIGN.md` disagree, ask.
 - Skills for specific work (SQL and migrations, UI): `.agents/skills/README.md` says which skill
   to load for which job. Most agents find them there on their own; Claude Code needs the local
   link in README's "AI coding agents".
@@ -98,7 +101,8 @@ Short versions; the sections of `docs/business-flow.md` have the details and exa
 | `packages/api-client/` | Generated TanStack Query client + MSW mocks + Zod schemas | Orval (pnpm workspace) |
 | `contracts/openapi.yaml` | The one API contract | OpenAPI 3.1 |
 | `infra/` | Docker Compose: Oracle 23ai Free + PostgreSQL | Docker |
-| `docs/` | Business rules (`business-flow.md`), DBML schema (`database/`) | Markdown, DBML |
+| `DESIGN.md` | Design system: tokens (generated from `docs/design/tokens.json`) and UI rules | DESIGN.md format |
+| `docs/` | Business rules (`business-flow.md`), DBML schema (`database/`), design source (`design/`) | Markdown, DBML |
 | `.agents/skills/` | Agent Skills for specific work, with a "which skill, when" table | Markdown |
 | `.github/` | CI workflow, issue forms, PR template, CODEOWNERS | GitHub Actions |
 
@@ -113,6 +117,8 @@ pnpm generate:api-client             # after every change to contracts/openapi.y
 pnpm dev:admin                       # http://localhost:5173 (needs the API running)
 pnpm dev:storefront                  # http://localhost:3000
 pnpm check                           # format + lint + type check, both web apps
+pnpm design:tokens                   # after copying a new docs/design/tokens.json
+pnpm lint:design                     # DESIGN.md is current and passes the DESIGN.md linter
 ```
 
 Databases (`infra/`) and the API (`apps/api/`) have their own sections in `README.md`.
