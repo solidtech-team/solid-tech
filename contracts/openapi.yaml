@@ -63,4 +63,26 @@ components:
         code:
           type: string
           description: Stable error code clients can switch on, e.g. VALIDATION_FAILED.
+        errors:
+          type: array
+          description: |
+            Only with code VALIDATION_FAILED: one entry per wrong field, so a form can show
+            each message under its own field.
+          items:
+            $ref: "#/components/schemas/ProblemFieldError"
       additionalProperties: true
+    ProblemFieldError:
+      type: object
+      description: One wrong field in a VALIDATION_FAILED problem.
+      required: [field, message]
+      properties:
+        field:
+          type: string
+          description: |
+            Path of the field in the JSON request body (`name`, `variants[0].price`), or the
+            name of the query or path parameter (`page`).
+          examples: ["variants[0].price"]
+        message:
+          type: string
+          description: What is wrong and what to do, in plain English, ready to show under the field.
+          examples: ["Fill this in."]

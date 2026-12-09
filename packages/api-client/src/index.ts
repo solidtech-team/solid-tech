@@ -4,3 +4,4 @@
 export * from "./generated/endpoints";
 export * from "./generated/model";
 export { ApiError } from "./fetcher";
+export { applyFieldErrors, fieldErrors, problemOf, toFormPath, type FormFieldError } from "./problem";

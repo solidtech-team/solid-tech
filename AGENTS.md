@@ -208,6 +208,11 @@ Each kind of state has one home; don't add another state library.
 - Zod schemas for request bodies, params and responses are generated from the contract:
   `import { ... } from "@solid-tech/api-client/zod"`. Build form schemas on them with
   `.extend()` / `.pick()` for form-only rules instead of retyping the fields.
+- When the server rejects a form (400 `VALIDATION_FAILED`), the mutation's `onError` calls
+  `applyFieldErrors(error, form.setError)` from `@solid-tech/api-client`: each field's
+  `FieldError` shows its own message, and the `ErrorSummary` (`@solid-tech/ui`) at the top of the
+  form links to each wrong field. The field messages come from the API's
+  `ValidationMessages.properties`; never show a problem's `detail` on screen.
 - Never copy server data into Zustand. The cart and the POS ticket hold only variant ids and
   quantities; names, prices and stock always come from TanStack Query (prices only from the
   server).

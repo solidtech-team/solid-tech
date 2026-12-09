@@ -23,14 +23,19 @@ import org.springframework.web.servlet.mvc.method.annotation.ResponseEntityExcep
 /**
  * Every error leaves the API as RFC 9457 Problem Details (application/problem+json) with a stable
  * {@code code} property clients can switch on. Spring MVC's own exceptions (bad JSON, validation,
- * 404, 405, ...) go through {@link ResponseEntityExceptionHandler}; we only add the code. 401/403
- * from the security filters are written by {@code platform.security.ProblemDetailSecurityHandler}
- * in the same shape.
+ * 404, 405, ...) go through {@link ResponseEntityExceptionHandler}; we add the code, and for
+ * validation failures an {@code errors} list with one entry per wrong field. 401/403 from the
+ * security filters are written by {@code platform.security.ProblemDetailSecurityHandler} in the
+ * same shape.
  */
 @RestControllerAdvice
 class GlobalExceptionHandler extends ResponseEntityExceptionHandler {
 
     static final String CODE = "code";
+    static final String ERRORS = "errors";
+    static final String VALIDATION_FAILED = "VALIDATION_FAILED";
+    private static final String VALIDATION_DETAIL =
+            "Some fields aren't valid. Each one is listed in errors.";
 
     private static final Logger log = LoggerFactory.getLogger(GlobalExceptionHandler.class);
 
@@ -39,9 +44,20 @@ class GlobalExceptionHandler extends ResponseEntityExceptionHandler {
         return problem(ex.getStatus(), ex.getMessage(), ex.getCode());
     }
 
+    /** Method validation on a {@code @Validated} bean (e.g. a module's service). */
     @ExceptionHandler(ConstraintViolationException.class)
     ProblemDetail handleConstraintViolation(ConstraintViolationException ex) {
-        return problem(HttpStatus.BAD_REQUEST, ex.getMessage(), "VALIDATION_FAILED");
+        ProblemDetail problem =
+                problem(HttpStatus.BAD_REQUEST, VALIDATION_DETAIL, VALIDATION_FAILED);
+        problem.setProperty(
+                ERRORS,
+                FieldErrors.sorted(
+                        ex.getConstraintViolations().stream()
+                                .map(v ->
+                                        new FieldErrors.Entry(
+                                                FieldErrors.jsonPath(v.getPropertyPath()),
+                                                v.getMessage()))));
+        return problem;
     }
 
     @ExceptionHandler(Exception.class)
@@ -51,6 +67,32 @@ class GlobalExceptionHandler extends ResponseEntityExceptionHandler {
                 HttpStatus.INTERNAL_SERVER_ERROR,
                 "Something went wrong on our side.",
                 "INTERNAL_ERROR");
+    }
+
+    /** A {@code @Valid @RequestBody} that fails: one entry per wrong field of the body. */
+    @Override
+    protected ResponseEntity<Object> handleMethodArgumentNotValid(
+            MethodArgumentNotValidException ex,
+            HttpHeaders headers,
+            HttpStatusCode status,
+            WebRequest request) {
+        ProblemDetail body = ex.getBody();
+        body.setDetail(VALIDATION_DETAIL);
+        body.setProperty(ERRORS, FieldErrors.of(ex.getBindingResult()));
+        return handleExceptionInternal(ex, body, headers, status, request);
+    }
+
+    /** Constraints on controller parameters ({@code @RequestParam @Min(1) int page}). */
+    @Override
+    protected ResponseEntity<Object> handleHandlerMethodValidationException(
+            HandlerMethodValidationException ex,
+            HttpHeaders headers,
+            HttpStatusCode status,
+            WebRequest request) {
+        ProblemDetail body = ex.getBody();
+        body.setDetail(VALIDATION_DETAIL);
+        body.setProperty(ERRORS, FieldErrors.of(ex));
+        return handleExceptionInternal(ex, body, headers, status, request);
     }
 
     @Override
@@ -94,7 +136,7 @@ class GlobalExceptionHandler extends ResponseEntityExceptionHandler {
     private static String codeFor(Exception ex, HttpStatusCode statusCode) {
         if (ex instanceof MethodArgumentNotValidException
                 || ex instanceof HandlerMethodValidationException) {
-            return "VALIDATION_FAILED";
+            return VALIDATION_FAILED;
         }
         HttpStatus status = HttpStatus.resolve(statusCode.value());
         return status != null ? status.name() : "HTTP_" + statusCode.value();

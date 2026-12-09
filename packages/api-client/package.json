@@ -10,7 +10,8 @@
   },
   "scripts": {
     "generate": "orval --config ./orval.config.ts",
-    "prepare": "orval --config ./orval.config.ts"
+    "prepare": "orval --config ./orval.config.ts",
+    "test": "vp test run"
   },
   "peerDependencies": {
     "@faker-js/faker": "^10.6.0",
@@ -34,6 +35,8 @@
     "@tanstack/react-query": "5.108.4",
     "msw": "3.0.8",
     "orval": "8.50.0",
+    "vite": "catalog:",
+    "vite-plus": "catalog:",
     "zod": "4.6.7"
   }
 }
