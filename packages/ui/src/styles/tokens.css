@@ -65,7 +65,7 @@
 }
 
 /* Always generate every type style, so pages can pick one by name (the design-system page). */
-@source inline("type-display type-headline type-title type-body-lg type-body type-body-sm type-label type-caption type-overline type-price type-price-lg type-khr type-khr-lg type-stat");
+@source inline("type-display type-headline type-title type-body-lg type-body type-body-sm type-label type-caption type-caption-strong type-overline type-price type-price-lg type-khr type-khr-lg type-number-md type-stat type-amount-xl");
 
 /* Light values again, for a light island (the POS) inside the dark admin. */
 .light {
@@ -213,6 +213,14 @@
   letter-spacing: 0;
 }
 
+@utility type-caption-strong {
+  font-family: var(--font-sans);
+  font-size: 12px;
+  line-height: 16px;
+  font-weight: 600;
+  letter-spacing: 0;
+}
+
 @utility type-overline {
   font-family: var(--font-sans);
   font-size: 12px;
@@ -258,11 +266,29 @@
   font-variant-numeric: tabular-nums;
 }
 
+@utility type-number-md {
+  font-family: var(--font-sans);
+  font-size: 24px;
+  line-height: 32px;
+  font-weight: 700;
+  letter-spacing: -0.01em;
+  font-variant-numeric: tabular-nums;
+}
+
 @utility type-stat {
   font-family: var(--font-sans);
   font-size: 32px;
   line-height: 38px;
   font-weight: 700;
   letter-spacing: -0.015em;
+  font-variant-numeric: tabular-nums;
+}
+
+@utility type-amount-xl {
+  font-family: var(--font-sans);
+  font-size: 48px;
+  line-height: 52px;
+  font-weight: 800;
+  letter-spacing: -0.02em;
   font-variant-numeric: tabular-nums;
 }

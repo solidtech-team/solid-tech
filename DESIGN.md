@@ -111,6 +111,12 @@ typography:
     fontWeight: 500
     lineHeight: 16px
     letterSpacing: 0em
+  caption-strong:
+    fontFamily: "Manrope"
+    fontSize: 12px
+    fontWeight: 600
+    lineHeight: 16px
+    letterSpacing: 0em
   overline:
     fontFamily: "Manrope"
     fontSize: 12px
@@ -145,12 +151,26 @@ typography:
     lineHeight: 28px
     letterSpacing: -0.01em
     fontFeature: "\"tnum\" 1"
+  number-md:
+    fontFamily: "Manrope"
+    fontSize: 24px
+    fontWeight: 700
+    lineHeight: 32px
+    letterSpacing: -0.01em
+    fontFeature: "\"tnum\" 1"
   stat:
     fontFamily: "Manrope"
     fontSize: 32px
     fontWeight: 700
     lineHeight: 38px
     letterSpacing: -0.015em
+    fontFeature: "\"tnum\" 1"
+  amount-xl:
+    fontFamily: "Manrope"
+    fontSize: 48px
+    fontWeight: 800
+    lineHeight: 52px
+    letterSpacing: -0.02em
     fontFeature: "\"tnum\" 1"
 rounded:
   sm: 4px
@@ -428,9 +448,11 @@ Write like the person at the counter who knows every product: plain, specific an
 - One family: **Manrope** (Google Fonts, also in Canva), weights 400 to 800. No second typeface
   anywhere, posts included.
 - Use the styles by name: `display` 40, `headline` 28, `title` 20, `body-lg` 18, `body` 16,
-  `body-sm` 14, `label` 14 semibold, `caption` 12, `overline` 12 bold uppercase; numbers in
-  `price`, `price-lg`, `khr`, `khr-lg` and `stat`. At 1024px and wider `display` may grow to
-  56px/60px; nothing else changes size.
+  `body-sm` 14, `label` 14 semibold, `caption` 12, `caption-strong` 12 semibold (short labels on
+  a coloured fill), `overline` 12 bold uppercase; numbers in `price`, `price-lg`, `khr`,
+  `khr-lg`, `stat`, `number-md` (stepper counts, report totals) and `amount-xl` (POS amount due
+  and change only). No style changes size with the screen width, `display` included.
+- Every size on a screen is one of these styles. A size that isn't: ask, don't type the value.
 - `display`: one per screen (storefront highlight). `headline`: page titles. `title`: section,
   card and sheet titles. `label`: buttons, form labels, chips, tabs, product names in cards.
 - Inputs use `body` (16px), so iPhones don't zoom into the field.
@@ -562,8 +584,8 @@ components in `packages/ui`.
 Drawn on the Design canvas. The first twelve (admin shell to key–value list) also have
 Design System cards; their reference CSS is under "Admin patterns" in
 `docs/design/components.css`. The rest come from the artboards only. Press is scale 0.96 for 100ms; focus is the 2px `focus-ring` at a 2px offset.
-Type marked **(off-scale)** is outside the type styles, and Sothcheat is still deciding where it
-goes. Until then, ask before you build it; don't type the value.
+Every size in these patterns is a type style; the social posts use the post template's own
+1080px sizes.
 
 | Pattern | Build it with | Drawn on |
 | --- | --- | --- |
@@ -575,15 +597,15 @@ goes. Until then, ask before you build it; don't type the value.
 | Side sheet | From the right, 520px, `surface-raised`, `shadow-pop`, over `scrim`. Header 64px with a `line` bottom border and a close button; body padding 24, gap 24; footer `line` top border, padding 16/24, actions right. In 250ms, out 200ms | Bundles, staff, category, supplier edits |
 | Dialog | Max 480px (520 over a page), `surface-raised`, `lg` radius, `shadow-pop`. Header padding 12 12 0 24 (title + close); body padding 20 24 24, gap 20; footer `line` top border, actions right. Destructive: `danger` button and `role="alertdialog"`. Fade + scale from 0.96, in 200ms, out 150ms | Stock count/damage, claim, POS discount and release, courier return, deactivate staff |
 | Callout | `lg` radius, padding 16/20, gap 12, 20px icon. Tones: warning (`warning-soft`/`warning`), danger, success, quiet (`surface-sunken`/`ink-muted`). Optional small buttons; `role="alert"` or `status`. Error summary: danger tone with links to the fields | Expired/released orders, form errors, sign-in |
-| Progress steps | A 4px bar per step (`full` radius), `line` turning `primary` when done or current, label under it. Order status (4 steps): labels `caption`; the current step is a filled pill (`primary`/`on-primary`, 700 12/16 **(off-scale)**, 6px dot) with a 3px `primary-soft` ring on its bar; stopped (expired) pill is `ink-muted` on `surface-raised`. Flow steps (3): labels `body-sm` weight 500, current weight 600 `ink` | Order detail boards, Checkout, claims |
+| Progress steps | A 4px bar per step (`full` radius), `line` turning `primary` when done or current, label under it. Order status (staff screens only, 4 steps: Pending, Acknowledged, Confirmed, Completed; never "Paid", payment is its own badge): labels `caption`; the current step is a filled pill (`primary`/`on-primary`, `caption-strong`, 6px dot) with a 3px `primary-soft` ring on its bar; a stopped order keeps the step's name in an `ink-muted` pill on `surface-raised`, and its status badge says Expired or Cancelled. Flow steps (3): labels `body-sm` weight 500, current weight 600 `ink` | Order detail boards, Checkout, claims |
 | KHR total row | USD in `price-lg` (or `stat`), the riel directly under it in `khr-lg` `ink-muted`, labelled "In KHR" in `body-sm` `ink-muted` | Order boards, Telegram order, POS payment/discount/done/release |
 | Key–value list | Grid, gap 8/16, `body-sm`; terms `ink-muted`, values right-aligned and tabular | Totals and summaries |
-| Segmented control | `surface-sunken` with a `line` border, `md` radius, padding 4. Segments 36px, `sm` radius, `label` `ink-muted`; selected `surface-raised` + `ink` + a small shadow **(off-scale)**. `radiogroup`, arrow keys | POS discount ($ / %), staff role, claims, Telegram order |
+| Segmented control | `surface-sunken` with a `line` border, `md` radius, padding 4. Segments 36px, `sm` radius, `label` `ink-muted`; selected `surface-raised` + `ink` + `shadow-border`. `radiogroup`, arrow keys | POS discount ($ / %), staff role, claims, Telegram order |
 | Choice card | Padding 16, `md` radius, `shadow-border` or a `line-strong` border, 20px radio dot. Selected: 2px `primary` ring + `primary-soft`. Disabled: `surface-sunken`, `ink-muted` label | Telegram order (paid / hold), claims, courier return |
 | Method chip | Two-line chip, at least 128 × 56: label + fee in `caption`. `line` border, `md` radius; selected like a chip. Roving tabindex | Telegram order (delivery method), courier return |
-| Steppers | Quantity: 44px buttons around a 48px input. Count: 48 × 52 secondary buttons around a 72 × 52 input, number 700 24/32 **(off-scale)** | Telegram order, stock count/damage |
-| Compare tiles | 2 columns, padding 16, `md` radius, `shadow-border`; the tile being changed in `primary-soft`; number 800 32/40 **(off-scale)**. Result row `surface-sunken`, `md` radius, padding 12/16. Delta badge 28px, 800 16/20 **(off-scale)** | Stock count/damage, arrival detail |
-| Money input | Large (POS): 64px, 700 28/32 **(off-scale)**, `$` prefix in `ink-muted`. Inline (admin): 104–140px, `$` prefix, right-aligned, tabular | POS payment/discount; product, bundle, refund forms |
+| Steppers | Quantity: 44px buttons around a 48px input. Count: 48 × 52 secondary buttons around a 72 × 52 input, number in `number-md` | Telegram order, stock count/damage |
+| Compare tiles | 2 columns, padding 16, `md` radius, `shadow-border`; the tile being changed in `primary-soft`; number in `stat`. Result row `surface-sunken`, `md` radius, padding 12/16. Delta badge 28px, `price` | Stock count/damage, arrival detail |
+| Money input | Large (POS): 64px, `price-lg`, `$` prefix in `ink-muted`. Inline (admin): 104–140px, `$` prefix, right-aligned, tabular | POS payment/discount; product, bundle, refund forms |
 | Order-code chip | A `brand` badge that is a link, 28px, 14px icon; hover `primary` fill with `on-primary` text | Stock, claims, customers, arrivals |
 | Activity log | 6px `line-strong` dot, padding-left 16, gap 12; time `ink-muted`, tabular | Order and claim boards |
 | Fact list | 20px `ink-muted` icon + `body-sm` text, gap 10 | Courier return, POS release |
@@ -591,17 +613,16 @@ goes. Until then, ask before you build it; don't type the value.
 | Copy line | Text in a `surface-sunken` box + a Copy button that reads "Copied" for 2s (`aria-live`) | POS release, released order, temporary password |
 | Password checklist | Grid of rules, `body-sm` weight 500; unmet `ink-muted` circle, met `success` check (fade 150ms), announced politely | Add staff, choose password |
 | Auth card | Max 440px, padding 32, `lg` radius, `shadow-border`, centred on `surface-sunken`; password field with a Show toggle | Sign in, choose password |
-| Avatar | 36px initials, `md` radius, `shelf` ground, `primary` 700 14/20 (`label` at 700); deactivated `surface-sunken` + `ink-muted` | Staff boards |
+| Avatar | 36px initials, `md` radius, `shelf` ground, `primary` `label`; deactivated `surface-sunken` + `ink-muted` | Staff boards |
 | Settings row | A sentence in `body` weight 500 with inline inputs (96px, 700, tabular; time 112px); why-text `body-sm` `ink-muted`; who-set-it line `caption`. Unsaved: `primary-soft`, `primary` input border, "Not saved" badge. Sticky table of contents 184px, 44px items | Settings |
-| Photo tiles | Thumbnail tile: 2px `primary` outline + "Thumbnail" tag. Add tile: dashed `line-strong`. Option value pill: 32px, `line` border, `md` radius, 24px remove button. Empty drop zone: dashed, at least 160px | Product new/edit |
+| Photo tiles | Thumbnail tile: 2px `primary` outline + "Thumbnail" tag in `caption-strong`. Add tile: dashed `line-strong`. Option value pill: 32px, `line` border, `md` radius, 24px remove button. Empty drop zone: dashed, at least 160px | Product new/edit |
 | Empty state | 56px round `shelf` mark with an `ink-muted` icon, padding 56/24, centred | Customers |
-| Report parts | Legend swatches 12px; tooltip `shadow-border` + `shadow-pop`, `md` radius; share bar 8px `shelf-deep` track with a `primary` fill; rank badge 28px round on `shelf`; profit cell `primary-soft` | Reports, discounts |
+| Report parts | Legend swatches 12px, `sm` radius; tooltip `shadow-border` + `shadow-pop`, `md` radius; share bar 8px `shelf-deep` track with a `primary` fill, `full` radius; rank badge 28px round on `shelf`, `caption-strong`; totals and their signs in `number-md` (signs `ink-muted`); profit cell `primary-soft` | Reports, discounts |
 | Receipt | Max 400px, padding 24, `shadow-border` + `shadow-pop`, a `shelf` header band, dashed `line-strong` separators, tabular rows | POS done |
 | POS sales row | 64px rows, 44px time column in `body-sm` weight 500 `ink-muted`, press shows `shelf` | POS my sales |
 
-Large POS amounts (800 48/52 amount due, 700 40/44 my-sales total) and a few report numbers are
-also **(off-scale)** on the canvas. The 56/60 storefront hero is fine: it's `display` at 1024px
-and up.
+Large POS amounts: the amount due and the change to give in `amount-xl`, the my-sales total in
+`display`. The storefront hero is `display` 40/44 at every width.
 
 ### Iconography
 
