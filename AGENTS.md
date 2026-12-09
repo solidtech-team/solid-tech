@@ -12,7 +12,9 @@ Read before changing anything:
 - Database schema: `docs/database/solid-tech-store.dbml` (paste into dbdiagram.io for the ERD).
   It is behind the business rules until #99 merges; see "Schema changes not yet in the
   database" in `docs/business-flow.md`.
-- Skills for specific work, e.g. SQL and migrations: `docs/skills/README.md`
+- Skills for specific work (SQL and migrations, UI): `.agents/skills/README.md` says which skill
+  to load for which job. Most agents find them there on their own; Claude Code needs the local
+  link in README's "AI coding agents".
 
 ## Starting a task
 
@@ -31,6 +33,26 @@ Stop and ask the issue's owner or Sothcheat (don't guess) when:
 - the issue, `docs/business-flow.md`, the DBML or existing code disagree;
 - a case isn't covered by the guide or the acceptance criteria;
 - the work needs a new dependency, a new table or column, or a change outside the issue's module.
+
+## Project board
+
+The board is GitHub Project #1 (`solidtech-team`): every issue with its Status, Sprint,
+Priority, Module and Story points. Reading it needs the `project` scope once per machine:
+`gh auth refresh -s project` (read-only commands below; don't change other people's items).
+
+```bash
+# Your items in the current sprint (replace the login)
+gh project item-list 1 --owner solidtech-team --limit 300 --format json \
+  --jq '.items[] | select(.sprint.title=="Sprint 1" and ((.assignees//[]) | index("PhenSoPhorn"))) | "#\(.content.number) [\(.status)] \(.title)"'
+
+# What blocks an issue, and its fields on the board
+gh issue view <n> --json blockedBy --jq '.blockedBy.nodes[] | "#\(.number) \(.state) \(.title)"'
+gh project item-list 1 --owner solidtech-team --limit 300 --format json \
+  --jq '.items[] | select(.content.number==<n>) | {status, sprint: .sprint.title, priority, module}'
+```
+
+Status flow: Backlog → Ready → In progress (when you branch) → In review (PR open) → Done
+(merged). Move your own item on the board page; an agent only reads it.
 
 ## Scope
 
@@ -76,7 +98,8 @@ Short versions; the sections of `docs/business-flow.md` have the details and exa
 | `packages/api-client/` | Generated TanStack Query client + MSW mocks + Zod schemas | Orval (pnpm workspace) |
 | `contracts/openapi.yaml` | The one API contract | OpenAPI 3.1 |
 | `infra/` | Docker Compose: Oracle 23ai Free + PostgreSQL | Docker |
-| `docs/` | Business rules (`business-flow.md`), DBML schema (`database/`), skills (`skills/`) | Markdown, DBML |
+| `docs/` | Business rules (`business-flow.md`), DBML schema (`database/`) | Markdown, DBML |
+| `.agents/skills/` | Agent Skills for specific work, with a "which skill, when" table | Markdown |
 | `.github/` | CI workflow, issue forms, PR template, CODEOWNERS | GitHub Actions |
 
 ## Running things
