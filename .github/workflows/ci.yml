@@ -64,8 +64,11 @@ jobs:
       - name: Format, lint and type check
         run: pnpm check
 
-      - name: DESIGN.md is current and valid
+      - name: DESIGN.md and the theme are current and valid
         run: pnpm lint:design
+
+      - name: UI code uses design tokens only
+        run: pnpm lint:tokens
 
       - name: Build admin and storefront
         run: pnpm build:web

@@ -1,1 +1,1 @@
-export { cn } from "cn";
+export { cn } from "@solid-tech/ui/lib/utils";

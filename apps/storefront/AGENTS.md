@@ -50,7 +50,8 @@ src/
 Build every screen from its artboard on the [Design canvas](https://claude.ai/code/artifact/bb41dc4c-70cd-4f0d-9a54-917e88ee938c) and from the root
 `DESIGN.md`. Every colour, font size, weight, space, radius and shadow is a token: no hex values,
 no arbitrary Tailwind values (`p-[13px]`), no one-off font sizes. If the artboard shows something
-`DESIGN.md` doesn't cover, ask. The storefront is light only and phones first.
+`DESIGN.md` doesn't cover, ask. The storefront is light only and phones first. Components come from
+`@solid-tech/ui` (`packages/ui/AGENTS.md`).
 Before the PR: take phone and laptop screenshots, then do the details pass with the
 `make-interfaces-feel-better` and `unslop-ui` skills (`.agents/skills/README.md`).
 

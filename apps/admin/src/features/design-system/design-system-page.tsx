@@ -1,0 +1,331 @@
+import { Badge } from "@solid-tech/ui/components/badge";
+import { Button } from "@solid-tech/ui/components/button";
+import {
+  Card,
+  CardContent,
+  CardDescription,
+  CardFooter,
+  CardHeader,
+  CardTitle,
+} from "@solid-tech/ui/components/card";
+import {
+  Dialog,
+  DialogClose,
+  DialogContent,
+  DialogDescription,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+  DialogTrigger,
+} from "@solid-tech/ui/components/dialog";
+import {
+  Field,
+  FieldDescription,
+  FieldError,
+  FieldGroup,
+  FieldLabel,
+} from "@solid-tech/ui/components/field";
+import { Input } from "@solid-tech/ui/components/input";
+import { Separator } from "@solid-tech/ui/components/separator";
+import {
+  Sheet,
+  SheetContent,
+  SheetDescription,
+  SheetFooter,
+  SheetHeader,
+  SheetTitle,
+  SheetTrigger,
+} from "@solid-tech/ui/components/sheet";
+import {
+  Table,
+  TableBody,
+  TableCell,
+  TableHead,
+  TableHeader,
+  TableRow,
+} from "@solid-tech/ui/components/table";
+import { Tabs, TabsContent, TabsList, TabsTrigger } from "@solid-tech/ui/components/tabs";
+import { PlusIcon, TruckIcon } from "lucide-react";
+import type { ReactNode } from "react";
+import tokens from "../../../../../docs/design/tokens.json";
+
+// Every token and shared component in every state, to compare against the Design System
+// (DESIGN.md). Tokens are read from docs/design/tokens.json, so this page never drifts.
+export function DesignSystemPage() {
+  return (
+    <div className="flex max-w-content-max flex-col gap-12">
+      <header className="flex flex-col gap-2">
+        <h1 className="type-headline">Design system</h1>
+        <p className="type-body-sm text-ink-muted">
+          Tokens and shared components from DESIGN.md. Switch the theme in the sidebar to check
+          dark; the POS and the storefront stay light.
+        </p>
+      </header>
+
+      <Section title="Colours">
+        <div className="grid grid-cols-2 gap-3 md:grid-cols-4">
+          {tokens.color.tokens.map((token) => (
+            <div key={token.name} className="flex flex-col gap-2">
+              <div
+                className="h-16 rounded-md shadow-border"
+                style={{ background: `var(--color-${token.name})` }}
+              />
+              <div className="flex flex-col">
+                <span className="type-label">{token.name}</span>
+                <span className="type-caption text-ink-muted tabular-nums">
+                  {token.value.light} / {token.value.dark}
+                </span>
+              </div>
+            </div>
+          ))}
+        </div>
+      </Section>
+
+      <Section title="Type">
+        <div className="flex flex-col gap-4">
+          {tokens.type.groups.flatMap((group) =>
+            group.styles.map((style) => (
+              <div key={style.name} className="flex flex-col gap-1 border-b border-line pb-4">
+                <span className="type-caption text-ink-muted">
+                  {style.name} · {style.fontWeight} {style.fontSize}/{style.lineHeight}
+                </span>
+                <span className={`type-${style.name}`}>{style.sample}</span>
+              </div>
+            )),
+          )}
+        </div>
+      </Section>
+
+      <Section title="Space, radius and shadow">
+        <div className="flex flex-col gap-2">
+          {tokens.spacing.tokens.map((token) => (
+            <div key={token.name} className="flex items-center gap-4">
+              <span className="w-24 type-caption text-ink-muted">{token.name}</span>
+              <div className="h-4 rounded-sm bg-primary" style={{ width: token.value }} />
+              <span className="type-caption text-ink-muted">{token.value}</span>
+            </div>
+          ))}
+        </div>
+        <div className="flex flex-wrap gap-6">
+          {tokens.radius.tokens.map((token) => (
+            <Swatch key={token.name} label={`${token.name} ${token.value}`}>
+              <div
+                className="size-16 bg-primary-soft shadow-border"
+                style={{ borderRadius: `var(--${token.name})` }}
+              />
+            </Swatch>
+          ))}
+          {tokens.shadow.tokens.map((token) => (
+            <Swatch key={token.name} label={token.name}>
+              <div
+                className="size-16 rounded-md bg-surface-raised"
+                style={{ boxShadow: `var(--st-${token.name})` }}
+              />
+            </Swatch>
+          ))}
+        </div>
+      </Section>
+
+      <Section title="Button">
+        <div className="flex flex-wrap items-center gap-3">
+          <Button>Receive stock</Button>
+          <Button variant="secondary">Cancel</Button>
+          <Button variant="ghost">View history</Button>
+          <Button variant="danger">Cancel order</Button>
+          <Button variant="link">Open product page</Button>
+          <Button disabled>Out of stock</Button>
+        </div>
+        <div className="flex flex-wrap items-center gap-3">
+          <Button size="lg">Charge $80.00</Button>
+          <Button data-icon="inline-start">
+            <PlusIcon />
+            Add product
+          </Button>
+          <Button size="sm" variant="secondary">
+            Edit
+          </Button>
+          <Button size="icon" variant="secondary" aria-label="Add to cart">
+            <PlusIcon />
+          </Button>
+          <Button size="icon-sm" variant="ghost" aria-label="Delivery">
+            <TruckIcon />
+          </Button>
+        </div>
+      </Section>
+
+      <Section title="Badge">
+        <div className="flex flex-wrap items-center gap-2">
+          <Badge tone="success">In stock</Badge>
+          <Badge tone="warning">3 left</Badge>
+          <Badge tone="danger">Out of stock</Badge>
+          <Badge tone="brand">Acknowledged</Badge>
+          <Badge tone="neutral" plain>
+            Pickup
+          </Badge>
+          <Badge tone="deal">Bundle deal</Badge>
+        </div>
+      </Section>
+
+      <Section title="Field">
+        <FieldGroup className="max-w-md">
+          <Field>
+            <FieldLabel htmlFor="ds-name">Product name</FieldLabel>
+            <Input id="ds-name" placeholder="Aula F75" />
+            <FieldDescription>Brand first, as the maker writes it.</FieldDescription>
+          </Field>
+          <Field data-invalid>
+            <FieldLabel htmlFor="ds-qty">Quantity</FieldLabel>
+            <Input id="ds-qty" inputMode="numeric" defaultValue="0" aria-invalid />
+            <FieldError>Enter at least 1.</FieldError>
+          </Field>
+          <Field>
+            <FieldLabel htmlFor="ds-off">Supplier</FieldLabel>
+            <Input id="ds-off" defaultValue="Archived supplier" disabled />
+          </Field>
+        </FieldGroup>
+      </Section>
+
+      <Section title="Panel and table">
+        <Card>
+          <CardHeader>
+            <CardTitle>Low stock</CardTitle>
+            <CardDescription>Variants with 5 or fewer available.</CardDescription>
+          </CardHeader>
+          <Table>
+            <TableHeader>
+              <TableRow>
+                <TableHead>Variant</TableHead>
+                <TableHead>Status</TableHead>
+                <TableHead className="text-right">Available</TableHead>
+              </TableRow>
+            </TableHeader>
+            <TableBody>
+              <TableRow>
+                <TableCell>Aula F75 / Ice Blue, Reaper switch</TableCell>
+                <TableCell>
+                  <Badge tone="warning">3 left</Badge>
+                </TableCell>
+                <TableCell className="text-right tabular-nums">3</TableCell>
+              </TableRow>
+              <TableRow>
+                <TableCell>Kemove K87 / White</TableCell>
+                <TableCell>
+                  <Badge tone="danger">Out of stock</Badge>
+                </TableCell>
+                <TableCell className="text-right tabular-nums">0</TableCell>
+              </TableRow>
+            </TableBody>
+          </Table>
+          <CardFooter className="justify-between">
+            <span>Updated when stock moves.</span>
+            <Button size="sm" variant="secondary">
+              Receive stock
+            </Button>
+          </CardFooter>
+        </Card>
+        <Card className="max-w-sm">
+          <CardHeader>
+            <CardTitle>Sales today</CardTitle>
+          </CardHeader>
+          <CardContent className="flex flex-col gap-2">
+            <span className="type-stat">$412.50</span>
+            <span className="type-khr-lg text-ink-muted">1,691,300៛</span>
+          </CardContent>
+        </Card>
+      </Section>
+
+      <Section title="Tabs">
+        <Tabs defaultValue="details">
+          <TabsList>
+            <TabsTrigger value="details">Details</TabsTrigger>
+            <TabsTrigger value="variants">Variants</TabsTrigger>
+            <TabsTrigger value="history">Stock history</TabsTrigger>
+            <TabsTrigger value="archived" disabled>
+              Archived
+            </TabsTrigger>
+          </TabsList>
+          <TabsContent value="details" className="type-body-sm text-ink-muted">
+            Name, category, description and photos.
+          </TabsContent>
+          <TabsContent value="variants" className="type-body-sm text-ink-muted">
+            Options and the price of each variant.
+          </TabsContent>
+          <TabsContent value="history" className="type-body-sm text-ink-muted">
+            Every stock movement with its reason.
+          </TabsContent>
+        </Tabs>
+      </Section>
+
+      <Section title="Dialog and sheet">
+        <div className="flex flex-wrap gap-3">
+          <Dialog>
+            <DialogTrigger render={<Button variant="secondary" />}>Open a dialog</DialogTrigger>
+            <DialogContent>
+              <DialogHeader>
+                <DialogTitle>Cancel order ST-261209-0004?</DialogTitle>
+                <DialogDescription>
+                  Its stock comes back, and you record the refund in the method you pay back with.
+                </DialogDescription>
+              </DialogHeader>
+              <DialogFooter>
+                <DialogClose render={<Button variant="secondary" />}>Keep order</DialogClose>
+                <Button variant="danger">Cancel order</Button>
+              </DialogFooter>
+            </DialogContent>
+          </Dialog>
+          <Sheet>
+            <SheetTrigger render={<Button variant="secondary" />}>Open a side sheet</SheetTrigger>
+            <SheetContent>
+              <SheetHeader>
+                <SheetTitle>Add category</SheetTitle>
+                <SheetDescription>Customers see it on the storefront.</SheetDescription>
+              </SheetHeader>
+              <div className="flex flex-col gap-6 p-6">
+                <Field>
+                  <FieldLabel htmlFor="ds-cat">Name</FieldLabel>
+                  <Input id="ds-cat" placeholder="Monitor arms" />
+                </Field>
+              </div>
+              <SheetFooter>
+                <Button>Save category</Button>
+              </SheetFooter>
+            </SheetContent>
+          </Sheet>
+          <Sheet>
+            <SheetTrigger render={<Button variant="secondary" />}>Open a bottom sheet</SheetTrigger>
+            <SheetContent side="bottom">
+              <SheetHeader>
+                <SheetTitle>Aula F75</SheetTitle>
+                <SheetDescription>Choose a colour and switch.</SheetDescription>
+              </SheetHeader>
+              <div className="p-4">
+                <Button size="lg" className="w-full">
+                  Add to cart · $45
+                </Button>
+              </div>
+            </SheetContent>
+          </Sheet>
+        </div>
+      </Section>
+    </div>
+  );
+}
+
+function Section({ title, children }: { title: string; children: ReactNode }) {
+  return (
+    <section className="flex flex-col gap-6">
+      <h2 className="type-title">{title}</h2>
+      {children}
+      <Separator />
+    </section>
+  );
+}
+
+function Swatch({ label, children }: { label: string; children: ReactNode }) {
+  return (
+    <div className="flex flex-col items-start gap-2">
+      {children}
+      <span className="type-caption text-ink-muted">{label}</span>
+    </div>
+  );
+}

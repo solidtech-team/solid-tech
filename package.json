@@ -6,10 +6,11 @@
     "generate:api-client": "pnpm --filter @solid-tech/api-client generate",
     "dev:admin": "pnpm --filter @solid-tech/admin dev",
     "dev:storefront": "pnpm --filter @solid-tech/storefront dev",
-    "check": "pnpm --filter @solid-tech/admin --filter @solid-tech/storefront check",
+    "check": "pnpm --filter @solid-tech/ui --filter @solid-tech/admin --filter @solid-tech/storefront check",
     "build:web": "pnpm --filter @solid-tech/admin --filter @solid-tech/storefront build",
     "design:tokens": "node scripts/design-tokens.mjs",
-    "lint:design": "node scripts/design-tokens.mjs --check && design.md lint DESIGN.md"
+    "lint:design": "node scripts/design-tokens.mjs --check && design.md lint DESIGN.md",
+    "lint:tokens": "node scripts/lint-tokens.mjs"
   },
   "devDependencies": {
     "@google/design.md": "0.4.0"
