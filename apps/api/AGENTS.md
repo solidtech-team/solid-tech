@@ -60,8 +60,8 @@ methods belong to `settings`, order delivery belongs to `orders`.
   with the same table, column, constraint and index names. Update
   `../../docs/database/solid-tech-store.dbml` in the same PR. Never edit a migration that has
   been merged; add a new one.
-- Before writing SQL, read `../../docs/skills/supabase-postgres-best-practices/` and the project
-  notes in `../../docs/skills/README.md`.
+- Before writing SQL, read `../../.agents/skills/supabase-postgres-best-practices/` and the project
+  notes in `../../.agents/skills/README.md`.
 - Types (V1 set these; keep them):
 
   | Kind | PostgreSQL | Oracle | Java |

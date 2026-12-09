@@ -15,11 +15,19 @@ store, later), chosen by a Spring profile.
 Every agent follows [AGENTS.md](AGENTS.md), which points it to the business rules and the
 app-specific rules. Check that your tool reads it:
 
-| Tool | Setup |
-| --- | --- |
-| opencode, Codex, Cursor, Copilot | None: they read `AGENTS.md` automatically |
-| Gemini CLI | None: `.gemini/settings.json` in this repo makes it read `AGENTS.md` |
-| Claude Code | Create `CLAUDE.md` in the repo root containing the line `@AGENTS.md`, and keep it local (add `CLAUDE.md` to `.git/info/exclude`) |
+| Tool | Reads `AGENTS.md` | Finds the skills in `.agents/skills/` |
+| --- | --- | --- |
+| opencode | Automatically | Automatically |
+| Codex | Automatically | Automatically |
+| Antigravity | Automatically | Automatically |
+| Gemini CLI | Through `.gemini/settings.json` in this repo | Automatically |
+| Cursor, Copilot | Automatically | Not checked: if it doesn't, point the agent at `.agents/skills/README.md` when the task needs a skill |
+| Claude Code | Create `CLAUDE.md` in the repo root containing the line `@AGENTS.md` | Link the folder: `mkdir -p .claude && ln -s ../.agents/skills .claude/skills` |
+
+Claude Code's `CLAUDE.md` and `.claude/` stay local: add both to `.git/info/exclude`.
+
+To let your agent read the project board, run `gh auth refresh -s project` once (see
+"Project board" in `AGENTS.md`).
 
 Start each session with the issue: "Work on issue #42. Follow AGENTS.md." The agent then reads
 the issue, the business rules and the app's rules before it writes code. Turn off any setting
@@ -203,8 +211,9 @@ solid-tech/
 ├─ contracts/openapi.yaml  The API contract
 ├─ infra/                  Docker Compose for Oracle + PostgreSQL
 ├─ docs/
-│  ├─ database/            DBML schema (source for the migrations, ERD on dbdiagram.io)
-│  └─ skills/              Guides for specific work, e.g. Postgres best practices
+│  ├─ business-flow.md     How the store works: every business rule
+│  └─ database/            DBML schema (source for the migrations, ERD on dbdiagram.io)
+├─ .agents/skills/         Agent Skills for specific work, e.g. Postgres best practices
 ├─ .github/                CI workflow, issue forms, PR template, CODEOWNERS
 ├─ AGENTS.md               Rules for contributors and AI agents
 ├─ .env.example            Template for your local .env
