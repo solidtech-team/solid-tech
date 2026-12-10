@@ -17,6 +17,16 @@
 /* `dark:` applies inside .dark, but not inside a .light island (the POS) within it. */
 @custom-variant dark (&:is(.dark *):not(:is(.light *)));
 
+/* DESIGN.md "Details": hover styles only for a mouse or trackpad. Tailwind's own `hover:` checks
+   only (hover: hover), which some touch devices match, leaving hover colours stuck after a tap. */
+@custom-variant hover {
+  @media (hover: hover) and (pointer: fine) {
+    &:hover {
+      @slot;
+    }
+  }
+}
+
 @theme {
   --font-sans:
     "Manrope Variable", Manrope, ui-sans-serif, system-ui, -apple-system, "Segoe UI", sans-serif;
@@ -110,9 +120,10 @@
   }
 }
 
-/* Controls: colours ease over 150ms, the press scale over 100ms (DESIGN.md "Motion"). */
+/* Controls: colours ease over 150ms, the press scale over 100ms (DESIGN.md "Motion").
+   `scale`, not `transform`: Tailwind v4's scale-* set the `scale` property. */
 @utility transition-control {
-  transition-property: background-color, border-color, color, box-shadow, transform;
+  transition-property: background-color, border-color, color, box-shadow, scale;
   transition-duration: 150ms, 150ms, 150ms, 150ms, 100ms;
   transition-timing-function: var(--ease-out);
 }

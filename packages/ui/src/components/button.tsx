@@ -4,16 +4,19 @@ import { cn } from "cn";
 
 // DESIGN.md "Components > Button": one primary per screen; secondary, ghost or danger
 // otherwise. Heights are control tokens; press scales to 0.96.
+// Each variant sets its own border colour: a `border-transparent` in the base class would come
+// after `border-line-strong` in Tailwind's CSS and hide the secondary button's border.
 const buttonVariants = cva(
-  "group/button inline-flex shrink-0 cursor-pointer items-center justify-center gap-2 rounded-md border border-transparent type-label whitespace-nowrap transition-control select-none active:not-disabled:scale-96 disabled:cursor-not-allowed disabled:border-line disabled:bg-surface-sunken disabled:text-ink-faint [&_svg]:pointer-events-none [&_svg]:shrink-0 [&_svg:not([class*='size-'])]:size-5",
+  "group/button inline-flex shrink-0 cursor-pointer items-center justify-center gap-2 rounded-md border type-label whitespace-nowrap transition-control select-none active:not-disabled:scale-96 disabled:cursor-not-allowed disabled:border-line disabled:bg-surface-sunken disabled:text-ink-faint [&_svg]:pointer-events-none [&_svg]:shrink-0 [&_svg:not([class*='size-'])]:size-5",
   {
     variants: {
       variant: {
-        primary: "bg-primary text-on-primary hover:bg-primary-hover active:bg-primary-pressed",
+        primary:
+          "border-transparent bg-primary text-on-primary hover:bg-primary-hover active:bg-primary-pressed",
         secondary: "border-line-strong bg-surface-raised text-ink hover:bg-shelf",
-        ghost: "bg-transparent text-primary hover:bg-primary-soft",
-        danger: "bg-danger text-on-danger",
-        link: "h-auto! min-w-0! px-0! text-primary underline-offset-4 hover:underline",
+        ghost: "border-transparent bg-transparent text-primary hover:bg-primary-soft",
+        danger: "border-transparent bg-danger text-on-danger",
+        link: "h-auto! min-w-0! border-transparent px-0! text-primary underline-offset-4 hover:underline",
       },
       size: {
         default:
