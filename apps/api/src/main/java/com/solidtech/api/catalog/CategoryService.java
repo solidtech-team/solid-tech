@@ -1,6 +1,7 @@
 package com.solidtech.api.catalog;
 
 import com.solidtech.api.platform.web.ApiException;
+import jakarta.validation.constraints.NotBlank;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
@@ -8,9 +9,11 @@ import java.util.Map;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.validation.annotation.Validated;
 
 /** Public service for the catalog's categories; other modules talk through this service only. */
 @Service
+@Validated
 public class CategoryService {
 
     public record CategoryView(
@@ -72,18 +75,18 @@ public class CategoryService {
     }
 
     @Transactional
-    public CategoryView create(String rawName, Long parentId) {
-        String name = normalizeName(rawName);
+    public CategoryView create(@NotBlank String name, Long parentId) {
+        String trimmedName = name.trim();
         if (parentId != null) {
             validateParent(parentId);
         }
-        String slug = SlugGenerator.uniqueSlug(name, repository::existsBySlug);
-        Category saved = repository.save(new Category(name, slug, parentId));
+        String slug = SlugGenerator.uniqueSlug(trimmedName, repository::existsBySlug);
+        Category saved = repository.save(new Category(trimmedName, slug, parentId));
         return toView(saved, 0);
     }
 
     @Transactional
-    public CategoryView update(Long id, String rawName, Long parentId) {
+    public CategoryView update(Long id, @NotBlank String name, Long parentId) {
         Category category =
                 repository
                         .findById(id)
@@ -92,7 +95,7 @@ public class CategoryService {
                                         HttpStatus.NOT_FOUND,
                                         "NOT_FOUND",
                                         "Category " + id + " not found"));
-        String name = normalizeName(rawName);
+        String trimmedName = name.trim();
         if (parentId != null) {
             if (parentId.equals(id)) {
                 throw new ApiException(
@@ -108,7 +111,7 @@ public class CategoryService {
             }
             validateParent(parentId);
         }
-        category.setName(name);
+        category.setName(trimmedName);
         category.setParentId(parentId);
         Category saved = repository.save(category);
         int activeProducts =
@@ -126,9 +129,10 @@ public class CategoryService {
                                         HttpStatus.NOT_FOUND,
                                         "NOT_FOUND",
                                         "Category " + id + " not found"));
+        List<Category> children = repository.findByParentId(id);
         List<Long> branchIds = new ArrayList<>();
         branchIds.add(id);
-        for (Category child : repository.findByParentId(id)) {
+        for (Category child : children) {
             branchIds.add(child.getId());
         }
         if (repository.countActiveProductsInCategories(branchIds) > 0) {
@@ -136,6 +140,14 @@ public class CategoryService {
                     HttpStatus.CONFLICT,
                     "CATEGORY_IN_USE",
                     "Category " + id + " still has active products");
+        }
+        for (Category child : children) {
+            if (child.isActive()) {
+                child.setActive(false);
+            }
+        }
+        if (!children.isEmpty()) {
+            repository.saveAll(children);
         }
         category.setActive(false);
         Category saved = repository.save(category);
@@ -184,20 +196,18 @@ public class CategoryService {
                                         HttpStatus.NOT_FOUND,
                                         "CATEGORY_PARENT_NOT_FOUND",
                                         "Parent category " + parentId + " not found"));
-        if (!parent.isActive() || parent.getParentId() != null) {
+        if (parent.getParentId() != null) {
             throw new ApiException(
                     HttpStatus.CONFLICT,
                     "CATEGORY_NESTING_TOO_DEEP",
-                    "Parent category must be an active main category");
+                    "Parent category must be a main category");
         }
-    }
-
-    private String normalizeName(String rawName) {
-        if (rawName == null || rawName.isBlank()) {
+        if (!parent.isActive()) {
             throw new ApiException(
-                    HttpStatus.BAD_REQUEST, "VALIDATION_FAILED", "Category name is required");
+                    HttpStatus.CONFLICT,
+                    "CATEGORY_PARENT_ARCHIVED",
+                    "Parent category " + parentId + " is archived");
         }
-        return rawName.trim();
     }
 
     private Map<Long, Integer> activeProductCounts() {
