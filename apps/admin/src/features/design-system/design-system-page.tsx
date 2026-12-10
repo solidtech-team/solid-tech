@@ -1,4 +1,5 @@
 import { Badge } from "@solid-tech/ui/components/badge";
+import { BrandMark } from "@solid-tech/ui/components/brand-mark";
 import { Button } from "@solid-tech/ui/components/button";
 import {
   Card,
@@ -61,6 +62,19 @@ export function DesignSystemPage() {
           dark; the POS and the storefront stay light.
         </p>
       </header>
+
+      <Section title="Brand mark">
+        <div className="flex flex-wrap items-end gap-6">
+          <Swatch label="Admin sidebar tile (40px on shelf-deep)">
+            <BrandMark />
+          </Swatch>
+          <Swatch label="Top bar mark (32px on shelf-deep)">
+            <div className="flex h-topbar items-center rounded-md bg-shelf-deep px-4">
+              <BrandMark size="topbar" />
+            </div>
+          </Swatch>
+        </div>
+      </Section>
 
       <Section title="Colours">
         <div className="grid grid-cols-2 gap-3 md:grid-cols-4">

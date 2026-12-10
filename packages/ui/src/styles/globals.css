@@ -116,3 +116,13 @@
   transition-duration: 150ms, 150ms, 150ms, 150ms, 100ms;
   transition-timing-function: var(--ease-out);
 }
+
+/* Safe-area bottom padding for bars pinned to the bottom edge (DESIGN.md "Layout"). */
+@utility pb-safe {
+  padding-bottom: env(safe-area-inset-bottom);
+}
+
+/* Clears the fixed phone bottom tab bar (topbar height + gutter + safe area). */
+@utility pb-tabbar {
+  padding-bottom: calc(var(--spacing-topbar) + var(--spacing-6) + env(safe-area-inset-bottom));
+}
