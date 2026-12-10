@@ -10,7 +10,7 @@ import {
   TrendingUpIcon,
   UsersIcon,
 } from "lucide-react";
-import { useCallback, useSyncExternalStore } from "react";
+import { createContext, useCallback, useContext, useSyncExternalStore } from "react";
 
 export type StaffRole = "admin" | "employee";
 
@@ -37,6 +37,7 @@ export interface NavItem {
   adminOnly?: boolean;
   exact?: boolean;
   showOrderCount?: boolean;
+  matchPrefixes?: readonly string[];
 }
 
 // Matches the Key Screens artboards (#6 Admin Overview, #59 Categories, #67 Employee menu).
@@ -46,12 +47,32 @@ export const ADMIN_NAV_ITEMS: readonly NavItem[] = [
   { to: "/pos", label: "Sell", icon: ShoppingCartIcon },
   { to: "/orders", label: "Orders", icon: ClipboardListIcon, showOrderCount: true },
   { to: "/products", label: "Products", icon: PackageIcon },
-  { to: "/stock", label: "Stock", icon: BarChart2Icon },
+  { to: "/stock", label: "Stock", icon: BarChart2Icon, matchPrefixes: ["/receipts"] },
   { to: "/customers", label: "Customers", icon: UsersIcon },
   { to: "/returns", label: "Warranty", icon: ShieldIcon },
   { to: "/reports", label: "Reports", icon: TrendingUpIcon, adminOnly: true },
-  { to: "/settings", label: "Settings", icon: SlidersHorizontalIcon, adminOnly: true },
+  {
+    to: "/settings",
+    label: "Settings",
+    icon: SlidersHorizontalIcon,
+    adminOnly: true,
+    matchPrefixes: ["/staff"],
+  },
 ] as const;
+
+export function isNavItemActive(item: NavItem, pathname: string): boolean {
+  if (item.exact) {
+    return pathname === item.to;
+  }
+  if (pathname === item.to || pathname.startsWith(`${item.to}/`)) {
+    return true;
+  }
+  return (
+    item.matchPrefixes?.some(
+      (prefix) => pathname === prefix || pathname.startsWith(`${prefix}/`),
+    ) ?? false
+  );
+}
 
 export function getVisibleNavItems(role: StaffRole): readonly NavItem[] {
   return role === "admin" ? ADMIN_NAV_ITEMS : ADMIN_NAV_ITEMS.filter((item) => !item.adminOnly);
@@ -118,6 +139,15 @@ export function getAdminOnlySection(pathname: string): AdminOnlySection | null {
     }
   }
   return null;
+}
+
+export const StaffSessionContext = createContext<StaffSession>({
+  fullName: "Sothcheat",
+  role: "admin",
+});
+
+export function useStaffSession(): StaffSession {
+  return useContext(StaffSessionContext);
 }
 
 // Dev-only role switch until PLT-1 (#34) connects the real staff session.
