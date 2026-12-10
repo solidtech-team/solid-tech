@@ -67,7 +67,9 @@ you will check it. Then stop and wait for the plan to be approved.
 2. Build the slices in the approved order. After each one, run the checks in Running things.
 3. If the plan turns out wrong (a rule you missed, a slice that doesn't fit), stop and say so
    before changing course.
-4. Open a PR with `Closes #<n>` (or `Part of #<n>` for a slice of a large story). Put the
+4. Review your own branch with the `review-pr` skill (`.agents/skills/review-pr/`) and fix
+   every "Must fix" it finds.
+5. Open a PR with `Closes #<n>` (or `Part of #<n>` for a slice of a large story). Put the
    approved plan in its Plan section as a checklist, and list anything you were unsure about.
 
 Stop and ask the issue's owner or Sothcheat (don't guess) when:
