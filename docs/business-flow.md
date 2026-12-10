@@ -12,7 +12,7 @@ This guide explains how the store works, so we build the right thing before writ
 
 - Each section names its **owner**: the person who builds that module.
 - Every rule is decided. A case this guide doesn't cover is **not** yours to decide in code: ask Sothcheat, then add the answer here.
-- Names in `code` match the database schema (`docs/database/solid-tech-store.dbml`). A few changes decided here aren't in the schema yet; see [Schema changes](#schema-changes-not-yet-in-the-database).
+- Names in `code` match the database schema (`docs/database/solid-tech-store.dbml`). The DBML already has every rule here; the database catches up story by story, see [Schema changes](#schema-changes-not-yet-in-the-database).
 - User stories in the backlog are written from this guide. If a story and this guide disagree, ask Sothcheat.
 - Questions or corrections: message Sothcheat on Telegram.
 
@@ -443,20 +443,34 @@ Staff accounts and store-wide settings are managed by admins in the admin app.
 
 ## Schema changes not yet in the database
 
-The V1 migration was written before these rules were decided, so the DBML and `V1__initial_schema.sql` still have the old shape. Each change ships with the story that first uses the table (its issue lists the change), as a migration for both databases. Until then, **this list wins over the DBML**: don't write code that uses a column, status or method this list removes.
+`docs/database/solid-tech-store.dbml` is the **target schema**: it follows this guide. The V1 migration (`V1__initial_schema.sql`) was written before these rules were decided, so the database is behind the DBML. The story that first uses a table migrates it to the DBML's shape, as a migration for both databases, and its issue lists the change. Until then, don't write code against a V1 column, status or method that the DBML no longer has.
 
-- `product_variants`: remove `sku` and `barcode`.
-- `bundles` / `bundle_items`: remove the fixed `bundle_price`; add a per-unit `discount_amount` to each bundle item.
-- `payment_method`: keep `cash`, `aba`, `exchange_credit`; remove `acleda`, `wing`, `khqr`, `other` (the DBML's `warranty_credit` becomes `exchange_credit`).
-- `orders`: keep `discount_total`; add `discount_percent` (nullable), `discount_reason`, and `discount_decided_by` (an admin, FK to `staff`). No discount-requests table.
-- `order_items`: keep `discount_amount` (bundle lines only); remove `discount_reason` and `discount_approved_by`.
-- `staff`: add `must_change_password` (boolean).
-- `order_status`: remove `out_for_delivery` and `packed`.
-- `delivery_status`: keep `waiting`, `handed_to_courier`, `delivered`, `returned`; remove `returning` and `failed`.
-- `delivery_methods`: add a transit rule (transit days + same-day cutoff time); no J&T method (`JNT` removed, province is VET only).
-- `order_deliveries`: add expected delivery time (nullable; staff-entered for pickup) and delivered source (`auto`, `courier_cost`, `staff`).
-- Returns: the DBML's `warranty_claims` becomes the returns described in **Returns and exchanges**: types `defect` and `change_of_mind`, `credit_amount`, and `exchange_fee` (the $2 kept on a change-of-mind exchange).
-- New settings: returned-by-courier window (7 days), change-of-mind window (3 days), exchange fee ($2). The existing `cancel_reason` on orders records "returned by courier" or "released for a walk-in".
+| Change from V1 | Ships with |
+| --- | --- |
+| `categories`: add `is_active` (archive) | CAT-1 #41 |
+| `products`: CHECKs (`warranty_days`, `flat_delivery_fee` not negative) | CAT-2 #42 |
+| `product_variants`: remove `sku` and `barcode`; `avg_cost` to 4 decimals; CHECKs (price, average cost and `stock_on_hand` never below zero) | CAT-3 #43 |
+| `product_images`: `url` becomes `storage_key` (where the file is stored, never a full URL) | CAT-4 #44 |
+| `bundles` / `bundle_items`: remove the fixed `bundle_price`; add a per-unit `discount_amount`; `image_url` becomes `image_key`; CHECKs | CAT-9 #49 |
+| `stock_movements`: CHECKs (never a zero change, `stock_after` not negative, a note for `count_correction`, `damaged`, `gift`) | INV-1 #57 |
+| `stock_reservations`: add `order_item_id` (the line it holds); CHECK quantity > 0; index for the expiry job | INV-3 #59 |
+| `stock_reservations`: add `release_decided_by` and `release_reason`; remove `release_requested_by` and `release_requested_at` | INV-7 #63 |
+| `order_status`: remove `out_for_delivery` and `packed`. `orders`: add `idempotency_key` (unique); CHECKs; indexes `(status, business_date)` and `(status, created_at)`. `order_items`: `unit_cost` to 4 decimals; CHECKs. `order_bundles`: CHECKs. `order_events`: index `(order_id, created_at)` | ORD-1 #64 |
+| `orders`: add `pay_on_delivery` | ORD-3 #66 |
+| `cancel_reason` covers "released for a walk-in" as well as "returned by courier" | ORD-5 #68 |
+| `order_deliveries`: add `expected_delivered_at` (nullable; staff-entered for pickup); `address` nullable (pickup); CHECKs | ORD-6 #69 |
+| `delivery_status`: keep `waiting`, `handed_to_courier`, `delivered`, `returned`; remove `failed`. `order_deliveries`: add `delivered_source` (`auto`, `courier_cost`, `staff`), required once delivered; index for the hourly job | ORD-8 #71 |
+| Setting `courier_return_days` = 7 | ORD-9 #72 |
+| `orders`: keep `discount_total`; add `discount_percent` (nullable), `discount_reason`, `discount_decided_by` (an admin, FK to `staff`), with a CHECK that a discount has both. `order_items`: keep `discount_amount` (bundle lines only); remove `discount_reason` and `discount_approved_by`. No discount-requests table | ORD-10 #73 |
+| `payment_method`: keep `cash`, `aba`, `exchange_credit`; remove `acleda`, `wing`, `khqr`, `other`, `warranty_credit`. `payments`: CHECKs | PAY-1 #76 |
+| `stock_receipt_items`: costs to 4 decimals; CHECKs | RCV-2 #79 |
+| `warranty_claims` becomes `returns`: types `defect` and `change_of_mind`, `unit_condition`, `quantity`, `reason`, `exchange_fee`, `credit_amount`; `stock_movements.warranty_claim_id` becomes `return_id` | RET-1 #81 |
+| Settings `change_of_mind_days` = 3 and `exchange_fee` = 2.00 | RET-3 #83 |
+| `staff`: add `must_change_password` (boolean, default false) | SET-1 #89 |
+| `delivery_methods`: add `transit_days`, `same_day_cutoff` (`HH:MM` text) and `allows_pay_on_delivery`; no J&T (`JNT` removed, province is VET only); CHECKs | SET-3 #91 |
+
+- Keys stay `bigint` identity, as in V1.
+- A story that migrates a table also adds that table's CHECK constraints from the DBML, with the names written there.
 - The Telegram bot token and admin group chat id go in environment config, not the database.
 
 ## Not in v1

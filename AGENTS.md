@@ -10,8 +10,9 @@ Read before changing anything:
 - Folder-specific rules: `apps/api/AGENTS.md`, `apps/admin/AGENTS.md`, `apps/storefront/AGENTS.md`
   (read the one for the app you are changing).
 - Database schema: `docs/database/solid-tech-store.dbml` (paste into dbdiagram.io for the ERD).
-  It is behind the business rules: "Schema changes not yet in the database" in
-  `docs/business-flow.md` wins over it, and each change ships with the story that uses it.
+  It is the target schema and already follows the business rules; the database is behind it.
+  "Schema changes not yet in the database" in `docs/business-flow.md` lists each difference
+  and the story that migrates it.
 - UI work: `DESIGN.md` (tokens, components and rules for every screen) and the artboard for
   your screen on the [Design canvas](https://claude.ai/code/artifact/bb41dc4c-70cd-4f0d-9a54-917e88ee938c). Every colour, size and space comes from a
   token; when the artboard and `DESIGN.md` disagree, ask. Shared components and the theme are
@@ -168,7 +169,7 @@ Databases (`infra/`) and the API (`apps/api/`) have their own sections in `READM
    Postgres migration in `db/migration/postgresql/`, with the same file name and meaning. The
    version is the time you write it, `V<yyyyMMddHHmm>__<what>.sql` (for example
    `V202612101430__staff_must_change_password.sql`), so parallel branches never clash. The
-   story that first uses a table ships its change and updates the DBML.
+   story that first uses a table migrates it to the DBML's shape (the DBML is the target).
 3. **Money:** a decimal string in JSON (`"12.50"`), `BigDecimal` in Java, never a float.
    Only the server calculates money (totals, discounts, fees, costs); clients display it.
 4. **Employees never receive cost or profit fields.** Cost, average cost, margin and profit
