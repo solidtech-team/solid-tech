@@ -114,6 +114,26 @@ class CategoryApiTest {
                                 .contentType(MediaType.APPLICATION_JSON)
                                 .content(
                                         """
+                                        { "name": "   " }
+                                        """))
+                .hasStatus(HttpStatus.BAD_REQUEST)
+                .hasContentTypeCompatibleWith(MediaType.APPLICATION_PROBLEM_JSON)
+                .bodyJson()
+                .isLenientlyEqualTo(
+                        """
+                        {
+                          "code": "VALIDATION_FAILED",
+                          "errors": [{ "field": "name", "message": "Enter a name." }]
+                        }
+                        """);
+
+        assertThat(
+                        mvc.post()
+                                .uri("/api/v1/staff/categories")
+                                .with(csrf())
+                                .contentType(MediaType.APPLICATION_JSON)
+                                .content(
+                                        """
                                         { "name": "Gaming mice", "parentId": 999999 }
                                         """))
                 .hasStatus(HttpStatus.NOT_FOUND)
@@ -241,19 +261,39 @@ class CategoryApiTest {
                 .extractingPath("$.code")
                 .isEqualTo("CATEGORY_IN_USE");
 
-        // Once the product is archived, the category can be archived and keeps its product history.
+        // Once the product is archived, archiving the parent also archives its active sub-category
+        // so sub-categories are never left active under an archived parent.
         jdbc.sql("update products set is_active = false where slug = 'ugreen-2m-usb-c'").update();
 
-        assertThat(mvc.post().uri("/api/v1/staff/categories/{id}/archive", usbCId).with(csrf()))
-                .hasStatusOk()
-                .bodyJson()
-                .extractingPath("$.isActive")
-                .isEqualTo(false);
         assertThat(mvc.post().uri("/api/v1/staff/categories/{id}/archive", cablesId).with(csrf()))
                 .hasStatusOk()
                 .bodyJson()
                 .extractingPath("$.isActive")
                 .isEqualTo(false);
+
+        Boolean childActive =
+                jdbc.sql("select is_active from categories where id = :id")
+                        .param("id", usbCId)
+                        .query(Boolean.class)
+                        .single();
+        assertThat(childActive).isFalse();
+
+        // Adding a new sub-category under an archived parent returns CATEGORY_PARENT_ARCHIVED.
+        assertThat(
+                        mvc.post()
+                                .uri("/api/v1/staff/categories")
+                                .with(csrf())
+                                .contentType(MediaType.APPLICATION_JSON)
+                                .content(
+                                        """
+                                        { "name": "Lightning", "parentId": %d }
+                                        """
+                                                .formatted(cablesId)))
+                .hasStatus(HttpStatus.CONFLICT)
+                .hasContentTypeCompatibleWith(MediaType.APPLICATION_PROBLEM_JSON)
+                .bodyJson()
+                .extractingPath("$.code")
+                .isEqualTo("CATEGORY_PARENT_ARCHIVED");
 
         // Archived categories disappear from the storefront tree.
         assertThat(mvc.get().uri("/api/v1/public/categories"))

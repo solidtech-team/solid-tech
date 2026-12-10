@@ -314,8 +314,9 @@ export function CategorySheet({
           <DialogHeader>
             <DialogTitle>Archive {editingCategory?.name}?</DialogTitle>
             <DialogDescription>
-              It disappears from the website menu. Its past products keep their history, and you can
-              unarchive it any time.
+              {hasChildren
+                ? "It and any active sub-categories inside it disappear from the website menu. Past products keep their history, and you can unarchive them any time."
+                : "It disappears from the website menu. Its past products keep their history, and you can unarchive it any time."}
             </DialogDescription>
           </DialogHeader>
           <DialogFooter>
