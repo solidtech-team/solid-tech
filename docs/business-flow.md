@@ -166,7 +166,7 @@ The website never takes payment. It saves the order, then hands the customer to 
 
 **Decided:** `ST-YYMMDD-NNNN`, for example `ST-261128-0042`: store, date, then the order's number that day (back to 0001 each day).
 
-## Walk-in POS and Telegram-entered orders — owner: Sothcheat
+## Walk-in POS and Telegram-entered orders — owners: Sophorn (POS), Sothcheat (Telegram orders)
 
 A walk-in sale is finished in one go at the POS; a Telegram order is typed in by staff and then follows the normal order flow.
 
