@@ -10,8 +10,9 @@ Read before changing anything:
 - Folder-specific rules: `apps/api/AGENTS.md`, `apps/admin/AGENTS.md`, `apps/storefront/AGENTS.md`
   (read the one for the app you are changing).
 - Database schema: `docs/database/solid-tech-store.dbml` (paste into dbdiagram.io for the ERD).
-  It is behind the business rules: "Schema changes not yet in the database" in
-  `docs/business-flow.md` wins over it, and each change ships with the story that uses it.
+  It is the target schema and already follows the business rules; the database is behind it.
+  "Schema changes not yet in the database" in `docs/business-flow.md` lists each difference
+  and the story that migrates it.
 - UI work: `DESIGN.md` (tokens, components and rules for every screen) and the artboard for
   your screen on the [Design canvas](https://claude.ai/code/artifact/bb41dc4c-70cd-4f0d-9a54-917e88ee938c). Every colour, size and space comes from a
   token; when the artboard and `DESIGN.md` disagree, ask. Shared components and the theme are
@@ -168,7 +169,7 @@ Databases (`infra/`) and the API (`apps/api/`) have their own sections in `READM
    Postgres migration in `db/migration/postgresql/`, with the same file name and meaning. The
    version is the time you write it, `V<yyyyMMddHHmm>__<what>.sql` (for example
    `V202612101430__staff_must_change_password.sql`), so parallel branches never clash. The
-   story that first uses a table ships its change and updates the DBML.
+   story that first uses a table migrates it to the DBML's shape (the DBML is the target).
 3. **Money:** a decimal string in JSON (`"12.50"`), `BigDecimal` in Java, never a float.
    Only the server calculates money (totals, discounts, fees, costs); clients display it.
 4. **Employees never receive cost or profit fields.** Cost, average cost, margin and profit
@@ -208,6 +209,20 @@ Each kind of state has one home; don't add another state library.
 - Zod schemas for request bodies, params and responses are generated from the contract:
   `import { ... } from "@solid-tech/api-client/zod"`. Build form schemas on them with
   `.extend()` / `.pick()` for form-only rules instead of retyping the fields.
+- Show every API error by its `code`, never by the problem's `detail`:
+  - **A form:** the mutation's `onError` calls `applyFieldErrors(error, form.setError)` from
+    `@solid-tech/api-client`. If it set fields (400 `VALIDATION_FAILED`), each field's
+    `FieldError` shows its message and `<ErrorSummary items={...} />` at the top of the form links
+    to each one. Otherwise show `<ErrorSummary notice={problemNotice(error, "form")} />` there
+    (a "Try again" button goes in as its child).
+  - **An action with no form** (a row button, a menu item): `toastNotice(problemNotice(error))`,
+    with `toastNotice` from `@solid-tech/ui/components/sonner`. Every toast uses that Sonner
+    toaster.
+  - Both pick the look from the notice: danger, or a warning with a Wi-Fi icon when the API
+    couldn't be reached.
+  - Field messages come from the API's `ValidationMessages.properties`; every other message
+    comes from the code table in `packages/api-client/src/problem-messages.ts`. A story that adds
+    an error code adds its message there in the same PR.
 - Never copy server data into Zustand. The cart and the POS ticket hold only variant ids and
   quantities; names, prices and stock always come from TanStack Query (prices only from the
   server).

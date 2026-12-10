@@ -56,7 +56,9 @@ function SheetContent({
           [
             // DESIGN.md: sheets slide in over 250ms and out over 200ms; side sheets are 520px
             // with shadow-pop, bottom sheets have lg top corners and shadow-sheet.
-            "fixed z-50 flex flex-col bg-surface-raised text-ink transition-[transform,opacity] duration-250 ease-out data-ending-style:duration-200",
+            // Tailwind v4's translate-* set the `translate` property, not `transform`, so that is
+            // the one to transition (listing `transform` made the sheet jump in without sliding).
+            "fixed z-50 flex flex-col bg-surface-raised text-ink transition-[translate] duration-250 ease-out data-ending-style:duration-200",
             "data-[side=right]:inset-y-0 data-[side=right]:right-0 data-[side=right]:h-full data-[side=right]:w-full data-[side=right]:max-w-130 data-[side=right]:shadow-pop data-[side=right]:data-starting-style:translate-x-full data-[side=right]:data-ending-style:translate-x-full",
             "data-[side=left]:inset-y-0 data-[side=left]:left-0 data-[side=left]:h-full data-[side=left]:w-3/4 data-[side=left]:max-w-sm data-[side=left]:shadow-pop data-[side=left]:data-starting-style:-translate-x-full data-[side=left]:data-ending-style:-translate-x-full",
             "data-[side=bottom]:inset-x-0 data-[side=bottom]:bottom-0 data-[side=bottom]:max-h-[90dvh] data-[side=bottom]:rounded-t-lg data-[side=bottom]:pb-[env(safe-area-inset-bottom)] data-[side=bottom]:shadow-sheet data-[side=bottom]:data-starting-style:translate-y-full data-[side=bottom]:data-ending-style:translate-y-full",

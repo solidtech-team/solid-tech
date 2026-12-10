@@ -2,6 +2,12 @@ import { Badge } from "@solid-tech/ui/components/badge";
 import { BrandMark } from "@solid-tech/ui/components/brand-mark";
 import { Button } from "@solid-tech/ui/components/button";
 import {
+  Callout,
+  CalloutActions,
+  CalloutDescription,
+  CalloutTitle,
+} from "@solid-tech/ui/components/callout";
+import {
   Card,
   CardContent,
   CardDescription,
@@ -46,9 +52,18 @@ import {
   TableRow,
 } from "@solid-tech/ui/components/table";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@solid-tech/ui/components/tabs";
-import { PlusIcon, TruckIcon } from "lucide-react";
+import {
+  CircleAlertIcon,
+  CircleCheckIcon,
+  ClockAlertIcon,
+  InfoIcon,
+  PlusIcon,
+  TruckIcon,
+} from "lucide-react";
 import type { ReactNode } from "react";
 import tokens from "../../../../../docs/design/tokens.json";
+import { FormErrorsSample } from "./form-errors-sample";
+import { ToastSample } from "./toast-sample";
 
 // Every token and shared component in every state, to compare against the Design System
 // (DESIGN.md). Tokens are read from docs/design/tokens.json, so this page never drifts.
@@ -197,6 +212,58 @@ export function DesignSystemPage() {
             <Input id="ds-off" defaultValue="Archived supplier" disabled />
           </Field>
         </FieldGroup>
+      </Section>
+
+      <Section title="Callout">
+        <div className="flex max-w-xl flex-col gap-4">
+          <Callout tone="warning">
+            <ClockAlertIcon aria-hidden />
+            <CalloutTitle>Order ST-261209-0004 expired</CalloutTitle>
+            <CalloutDescription>
+              Its 30 minutes ran out, so the stock went back on sale. Ask the customer to order
+              again.
+            </CalloutDescription>
+          </Callout>
+          <Callout tone="danger">
+            <CircleAlertIcon aria-hidden />
+            <CalloutTitle>Not enough stock</CalloutTitle>
+            <CalloutDescription>
+              Only 2 of Aula F75 / Ice Blue are available. Lower the quantity, then try again.
+            </CalloutDescription>
+          </Callout>
+          <Callout tone="success">
+            <CircleCheckIcon aria-hidden />
+            <CalloutTitle>Stock received</CalloutTitle>
+            <CalloutDescription>12 items from Receipt R-0031 are now on hand.</CalloutDescription>
+          </Callout>
+          <Callout tone="quiet">
+            <InfoIcon aria-hidden />
+            <CalloutTitle>Pickup only</CalloutTitle>
+            <CalloutDescription>This order has no delivery fee.</CalloutDescription>
+            <CalloutActions>
+              <Button size="sm" variant="secondary">
+                Change to delivery
+              </Button>
+            </CalloutActions>
+          </Callout>
+        </div>
+      </Section>
+
+      <Section title="Form errors">
+        <p className="max-w-xl type-body-sm text-ink-muted">
+          Save product sends a sample VALIDATION_FAILED problem: each wrong field shows its own
+          message, and the summary takes focus and links to it. Save with too little stock sends
+          INSUFFICIENT_STOCK, which isn't about a field, so the summary shows its notice. Save while
+          offline shows the warning with a Try again button.
+        </p>
+        <FormErrorsSample />
+      </Section>
+
+      <Section title="Toast">
+        <p className="max-w-xl type-body-sm text-ink-muted">
+          For actions with no form to show an error in. Each button sends a sample answer.
+        </p>
+        <ToastSample />
       </Section>
 
       <Section title="Panel and table">

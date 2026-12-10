@@ -48,8 +48,14 @@ methods belong to `settings`, order delivery belongs to `orders`.
 
 - Every error is RFC 9457 Problem Details (`application/problem+json`) with a stable `code`.
 - From a module, throw `ApiException(HttpStatus, "CODE", "human detail")`, e.g.
-  `new ApiException(HttpStatus.CONFLICT, "OUT_OF_STOCK", "Only 2 left")`. Codes are
+  `new ApiException(HttpStatus.CONFLICT, "INSUFFICIENT_STOCK", "Only 2 left")`. Codes are
   UPPER_SNAKE_CASE and never change once clients use them.
+- A new code gets its on-screen message in `../../packages/api-client/src/problem-messages.ts`
+  (and a test line) in the same PR. Screens never show `detail`: it is for logs and for people
+  testing the API by hand.
+- Validation failures answer 400 `VALIDATION_FAILED` with `errors: [{ field, message }]`; the
+  messages come from `src/main/resources/ValidationMessages.properties` ("Enter a {field}."),
+  so don't write a `message` on a constraint unless that field needs its own wording.
 - `GlobalExceptionHandler` adds `code` to Spring's own errors (400, 404, 405, ...); security
   writes 401 `UNAUTHENTICATED` and 403 `FORBIDDEN`. Don't catch and swallow exceptions.
 
@@ -58,9 +64,11 @@ methods belong to `settings`, order delivery belongs to `orders`.
 - Schema changes go through Flyway only (`ddl-auto=validate`). Every change ships twice, same
   file name: `db/migration/oracle/V202612101430__add_x.sql` and
   `db/migration/postgresql/V202612101430__add_x.sql` (the version is the time you write it,
-  `yyyyMMddHHmm`), with the same table, column, constraint and index names. Update
-  `../../docs/database/solid-tech-store.dbml` in the same PR. Never edit a migration that has
-  been merged; add a new one.
+  `yyyyMMddHHmm`), with the same table, column, constraint and index names. The DBML
+  (`../../docs/database/solid-tech-store.dbml`) is the target: migrate a table to its shape,
+  including its CHECK constraints by the names written there. A change the DBML doesn't have
+  needs Sothcheat's OK and a DBML update in the same PR. Never edit a migration that has been
+  merged; add a new one.
 - Before writing SQL, read `../../.agents/skills/supabase-postgres-best-practices/` and the project
   notes in `../../.agents/skills/README.md`.
 - Types (V1 set these; keep them):

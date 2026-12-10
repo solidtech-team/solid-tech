@@ -1,0 +1,124 @@
+import { describe, expect, it, vi } from "vite-plus/test";
+import { ApiError } from "./fetcher";
+import { applyFieldErrors, fieldErrors, problemNotice, problemOf, toFormPath } from "./problem";
+import {
+  offlineNotice,
+  problemMessages,
+  unexpectedFormNotice,
+  unexpectedNotice,
+} from "./problem-messages";
+
+const validationFailed = new ApiError(400, {
+  title: "Bad Request",
+  status: 400,
+  code: "VALIDATION_FAILED",
+  errors: [
+    { field: "name", message: "Enter a name." },
+    { field: "name", message: "Enter a name of 2 to 80 characters." },
+    { field: "variants[1].price", message: "Enter a price above 0." },
+  ],
+});
+
+describe("toFormPath", () => {
+  it("turns list indexes into React Hook Form dots", () => {
+    expect(toFormPath("name")).toBe("name");
+    expect(toFormPath("variants[1].price")).toBe("variants.1.price");
+    expect(toFormPath("bundles[0].items[2].quantity")).toBe("bundles.0.items.2.quantity");
+  });
+});
+
+describe("problemOf", () => {
+  it("reads the problem from an ApiError", () => {
+    expect(problemOf(validationFailed)?.code).toBe("VALIDATION_FAILED");
+  });
+
+  it("is undefined for anything that isn't a problem", () => {
+    expect(problemOf(new TypeError("Failed to fetch"))).toBeUndefined();
+    expect(problemOf(new ApiError(502, "<html>Bad gateway</html>"))).toBeUndefined();
+    expect(problemOf(new ApiError(500, { message: "no code" }))).toBeUndefined();
+  });
+});
+
+describe("fieldErrors", () => {
+  it("keeps the first message per field, with form paths", () => {
+    expect(fieldErrors(validationFailed)).toEqual([
+      { name: "name", message: "Enter a name." },
+      { name: "variants.1.price", message: "Enter a price above 0." },
+    ]);
+  });
+
+  it("is empty without field messages", () => {
+    const notFound = new ApiError(404, { title: "Not Found", status: 404, code: "NOT_FOUND" });
+    expect(fieldErrors(notFound)).toEqual([]);
+    expect(fieldErrors(new Error("offline"))).toEqual([]);
+  });
+
+  it("skips malformed entries", () => {
+    const odd = new ApiError(400, {
+      code: "VALIDATION_FAILED",
+      errors: [null, { field: "name" }, { field: "phone", message: "Too short." }],
+    });
+    expect(fieldErrors(odd)).toEqual([{ name: "phone", message: "Too short." }]);
+  });
+});
+
+describe("applyFieldErrors", () => {
+  it("sets each message on its field and returns them", () => {
+    const setError = vi.fn();
+    const applied = applyFieldErrors(validationFailed, setError);
+    expect(setError.mock.calls).toEqual([
+      ["name", { type: "server", message: "Enter a name." }],
+      ["variants.1.price", { type: "server", message: "Enter a price above 0." }],
+    ]);
+    expect(applied).toHaveLength(2);
+  });
+
+  it("sets nothing for an error without field messages", () => {
+    const setError = vi.fn();
+    expect(applyFieldErrors(new ApiError(409, { code: "INSUFFICIENT_STOCK" }), setError)).toEqual(
+      [],
+    );
+    expect(setError).not.toHaveBeenCalled();
+  });
+});
+
+describe("problemNotice", () => {
+  const problem = (code: string, status = 409) => new ApiError(status, { status, code });
+
+  it("says the message for each known code", () => {
+    for (const [code, message] of Object.entries(problemMessages)) {
+      if (code === "INTERNAL_ERROR") continue;
+      expect(problemNotice(problem(code))).toEqual({ kind: "problem", ...message });
+    }
+    expect(problemNotice(problem("INSUFFICIENT_STOCK"))).toEqual({
+      kind: "problem",
+      title: "Not enough stock.",
+      description: "Lower the quantity or take it off the sale.",
+    });
+  });
+
+  it("never shows the server's detail", () => {
+    const withDetail = new ApiError(409, { code: "INSUFFICIENT_STOCK", detail: "Only 2 left" });
+    expect(JSON.stringify(problemNotice(withDetail))).not.toContain("Only 2 left");
+  });
+
+  it("says the offline notice when the API never answered", () => {
+    expect(problemNotice(new TypeError("Failed to fetch"))).toBe(offlineNotice);
+    expect(problemNotice(new ApiError(502, "Bad gateway"))).toBe(offlineNotice);
+    expect(problemNotice(new ApiError(504, undefined), "form")).toBe(offlineNotice);
+  });
+
+  it("falls back for INTERNAL_ERROR, unknown codes and anything else", () => {
+    expect(problemNotice(problem("INTERNAL_ERROR", 500))).toBe(unexpectedNotice);
+    expect(problemNotice(problem("SOMETHING_NEW"))).toBe(unexpectedNotice);
+    expect(problemNotice(problem("constructor"))).toBe(unexpectedNotice);
+    expect(problemNotice(new ApiError(500, "<html>"))).toBe(unexpectedNotice);
+    expect(problemNotice(new Error("boom"))).toBe(unexpectedNotice);
+    expect(problemNotice(undefined)).toBe(unexpectedNotice);
+  });
+
+  it('leads with "That didn\'t save." on a form', () => {
+    expect(problemNotice(problem("INTERNAL_ERROR", 500), "form")).toBe(unexpectedFormNotice);
+    expect(unexpectedFormNotice.title).toBe("That didn't save.");
+  });
+});
