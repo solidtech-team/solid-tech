@@ -106,15 +106,18 @@ export function AppShell({
                   activeProps={{ className: "bg-primary-soft text-primary" }}
                   inactiveProps={{ className: "text-ink hover:bg-surface-sunken" }}
                 >
-                  <Icon className="size-5 shrink-0" strokeWidth={2} aria-hidden="true" />
+                  <Icon className="size-6 shrink-0" strokeWidth={2} aria-hidden="true" />
                   <span className="truncate">{item.label}</span>
                   {showCount && (
-                    <span
-                      aria-label={`${pendingOrdersCount} to handle`}
-                      className="ml-auto inline-grid min-w-5 place-items-center rounded-full bg-primary px-1 type-caption-strong text-on-primary tabular-nums"
-                    >
-                      {pendingOrdersCount}
-                    </span>
+                    <>
+                      <span
+                        aria-hidden="true"
+                        className="ml-auto inline-grid min-w-5 place-items-center rounded-full bg-primary px-1 type-caption-strong text-on-primary tabular-nums"
+                      >
+                        {pendingOrdersCount}
+                      </span>
+                      <span className="sr-only">{pendingOrdersCount} orders to handle</span>
+                    </>
                   )}
                 </Link>
               </li>
@@ -148,17 +151,17 @@ export function AppShell({
               <span className="truncate type-label text-ink">{session.fullName}</span>
               <span className="truncate type-caption text-ink-muted">{roleLabel}</span>
             </span>
-            <Button
-              type="button"
-              variant="ghost"
-              size="icon"
-              aria-label="Sign out"
-              onClick={onSignOut}
-              disabled={!onSignOut}
-              className="disabled:border-transparent disabled:bg-transparent"
-            >
-              <LogOutIcon strokeWidth={2} />
-            </Button>
+            {onSignOut && (
+              <Button
+                type="button"
+                variant="ghost"
+                size="icon"
+                aria-label="Sign out"
+                onClick={onSignOut}
+              >
+                <LogOutIcon strokeWidth={2} />
+              </Button>
+            )}
           </div>
         </div>
       </nav>
@@ -180,7 +183,7 @@ export function AppShell({
       {/* Phone bottom tab bar (max 5 items: 4 primary + More sheet) */}
       <nav
         aria-label={shellSubtitle}
-        className="fixed inset-x-0 bottom-0 z-30 border-t border-line bg-surface shadow-sheet pb-safe md:hidden"
+        className="fixed inset-x-0 bottom-0 z-30 border-t border-line bg-surface pb-safe md:hidden"
       >
         <ul className="grid grid-cols-5">
           {phoneTabs.map((item) => {
@@ -199,7 +202,7 @@ export function AppShell({
                     <Icon className="size-5" strokeWidth={2} aria-hidden="true" />
                     {showCount && (
                       <span
-                        aria-label={`${pendingOrdersCount} to handle`}
+                        aria-hidden="true"
                         className="absolute -top-2 -right-3 inline-grid min-w-5 place-items-center rounded-full bg-primary px-1 type-caption-strong text-on-primary tabular-nums"
                       >
                         {pendingOrdersCount}
@@ -207,6 +210,9 @@ export function AppShell({
                     )}
                   </span>
                   <span className="truncate">{item.label}</span>
+                  {showCount && (
+                    <span className="sr-only">{pendingOrdersCount} orders to handle</span>
+                  )}
                 </Link>
               </li>
             );
@@ -241,7 +247,7 @@ export function AppShell({
             </div>
           </SheetHeader>
 
-          <div className="flex flex-col gap-4 overflow-y-auto p-4">
+          <div className="flex flex-col gap-4 overflow-y-auto overscroll-contain p-4">
             <ul className="flex flex-col gap-1">
               {phoneOverflow.map((item) => {
                 const Icon = item.icon;
@@ -254,7 +260,7 @@ export function AppShell({
                       activeProps={{ className: "bg-primary-soft text-primary" }}
                       inactiveProps={{ className: "text-ink hover:bg-surface-sunken" }}
                     >
-                      <Icon className="size-5 shrink-0" strokeWidth={2} aria-hidden="true" />
+                      <Icon className="size-6 shrink-0" strokeWidth={2} aria-hidden="true" />
                       <span>{item.label}</span>
                     </Link>
                   </li>
@@ -297,17 +303,17 @@ export function AppShell({
               >
                 {theme === "dark" ? <SunIcon strokeWidth={2} /> : <MoonIcon strokeWidth={2} />}
               </Button>
-              <Button
-                type="button"
-                variant="ghost"
-                size="icon"
-                aria-label="Sign out"
-                onClick={onSignOut}
-                disabled={!onSignOut}
-                className="disabled:border-transparent disabled:bg-transparent"
-              >
-                <LogOutIcon strokeWidth={2} />
-              </Button>
+              {onSignOut && (
+                <Button
+                  type="button"
+                  variant="ghost"
+                  size="icon"
+                  aria-label="Sign out"
+                  onClick={onSignOut}
+                >
+                  <LogOutIcon strokeWidth={2} />
+                </Button>
+              )}
             </div>
           </div>
         </SheetContent>

@@ -16,6 +16,8 @@ export function BrandMark({
         src={markSrc}
         alt=""
         aria-hidden="true"
+        width={240}
+        height={256}
         className={cn("h-8 w-auto select-none", className)}
       />
     );
@@ -29,7 +31,7 @@ export function BrandMark({
         className,
       )}
     >
-      <img src={markSrc} alt="" className="h-6.5 w-auto" />
+      <img src={markSrc} alt="" width={240} height={256} className="h-6.5 w-auto" />
     </span>
   );
 }

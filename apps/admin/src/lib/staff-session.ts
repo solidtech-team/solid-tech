@@ -92,21 +92,21 @@ const ADMIN_ONLY_ROUTES: ReadonlyArray<{ prefix: string; section: AdminOnlySecti
     prefix: "/reports",
     section: {
       title: "Reports",
-      detail: "Ask Sothcheat or Chanthy if you need a sales or profit report.",
+      detail: "Ask an admin if you need a sales or profit report.",
     },
   },
   {
     prefix: "/settings",
     section: {
       title: "Settings",
-      detail: "Ask Sothcheat or Chanthy if a store rule or a staff account needs changing.",
+      detail: "Ask an admin if a store rule or a staff account needs changing.",
     },
   },
   {
     prefix: "/staff",
     section: {
       title: "Staff",
-      detail: "Ask Sothcheat or Chanthy if a staff account needs adding or updating.",
+      detail: "Ask an admin if a staff account needs adding or updating.",
     },
   },
 ];
