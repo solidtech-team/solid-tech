@@ -17,19 +17,19 @@ const sampleProblem = new ApiError(400, {
   status: 400,
   code: "VALIDATION_FAILED",
   errors: [
-    { field: "name", message: "Fill this in." },
-    { field: "variants[0].price", message: "Enter more than 0." },
+    { field: "name", message: "Enter a name." },
+    { field: "variants[0].price", message: "Enter a price above 0." },
   ],
 });
 
-// Form path → the input's id and label, so the summary can link to each field.
-const fields: Record<string, { id: string; label: string }> = {
-  name: { id: "sample-name", label: "Product name" },
-  "variants.0.price": { id: "sample-price", label: "Price" },
+// Form path → the input's id, so the summary can link to each field.
+const inputIds: Record<string, string> = {
+  name: "sample-name",
+  "variants.0.price": "sample-price",
 };
 
 const toSummary = (errors: FormFieldError[]): ErrorSummaryItem[] =>
-  errors.map(({ name, message }) => ({ ...(fields[name] ?? { label: name }), message }));
+  errors.map(({ name, message }) => ({ id: inputIds[name], message }));
 
 // A real form wired the way every form handles a VALIDATION_FAILED problem: the mutation's
 // onError calls applyFieldErrors, and the summary lists what it set. Saving here "sends" the

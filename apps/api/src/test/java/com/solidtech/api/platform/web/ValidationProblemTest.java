@@ -55,7 +55,7 @@ class ValidationProblemTest {
                                 .contentType(MediaType.APPLICATION_JSON)
                                 .content(
                                         """
-                                        {"name": " ", "note": "too long", "variants": [{"price": "5.00"}, {"price": "0"}]}
+                                        {"name": " ", "note": "too long", "itemCount": 0, "variants": [{"price": "5.00"}, {"price": "0"}]}
                                         """))
                 .hasStatus(HttpStatus.BAD_REQUEST)
                 .hasContentTypeCompatibleWith(MediaType.APPLICATION_PROBLEM_JSON)
@@ -69,9 +69,10 @@ class ValidationProblemTest {
                           "instance": "/api/v1/public/test-validation",
                           "code": "VALIDATION_FAILED",
                           "errors": [
-                            {"field": "name", "message": "Fill this in."},
-                            {"field": "note", "message": "Use 5 characters or fewer."},
-                            {"field": "variants[1].price", "message": "Enter more than 0."}
+                            {"field": "itemCount", "message": "Enter an item count of 1 or more."},
+                            {"field": "name", "message": "Enter a name."},
+                            {"field": "note", "message": "Enter a note of up to 5 characters."},
+                            {"field": "variants[1].price", "message": "Enter a price above 0."}
                           ]
                         }
                         """);
@@ -84,7 +85,7 @@ class ValidationProblemTest {
                 .bodyJson()
                 .isLenientlyEqualTo(
                         """
-                        {"code": "VALIDATION_FAILED", "errors": [{"field": "page", "message": "Enter 1 or more."}]}
+                        {"code": "VALIDATION_FAILED", "errors": [{"field": "page", "message": "Enter a page of 1 or more."}]}
                         """);
     }
 
@@ -106,7 +107,7 @@ class ValidationProblemTest {
                         {
                           "code": "VALIDATION_FAILED",
                           "instance": "/api/v1/public/test-validation/service",
-                          "errors": [{"field": "variants[0].price", "message": "Fill this in."}]
+                          "errors": [{"field": "variants[0].price", "message": "Enter a price."}]
                         }
                         """);
     }
@@ -114,7 +115,10 @@ class ValidationProblemTest {
     record Variant(@NotNull @DecimalMin(value = "0", inclusive = false) BigDecimal price) {}
 
     record Product(
-            @NotBlank String name, @Size(max = 5) String note, List<@Valid Variant> variants) {}
+            @NotBlank String name,
+            @Size(max = 5) String note,
+            @Min(1) Integer itemCount,
+            List<@Valid Variant> variants) {}
 
     @RestController
     @TestComponent

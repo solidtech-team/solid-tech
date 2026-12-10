@@ -7,9 +7,9 @@ const validationFailed = new ApiError(400, {
   status: 400,
   code: "VALIDATION_FAILED",
   errors: [
-    { field: "name", message: "Fill this in." },
-    { field: "name", message: "Use 2 to 80 characters." },
-    { field: "variants[1].price", message: "Enter more than 0." },
+    { field: "name", message: "Enter a name." },
+    { field: "name", message: "Enter a name of 2 to 80 characters." },
+    { field: "variants[1].price", message: "Enter a price above 0." },
   ],
 });
 
@@ -36,8 +36,8 @@ describe("problemOf", () => {
 describe("fieldErrors", () => {
   it("keeps the first message per field, with form paths", () => {
     expect(fieldErrors(validationFailed)).toEqual([
-      { name: "name", message: "Fill this in." },
-      { name: "variants.1.price", message: "Enter more than 0." },
+      { name: "name", message: "Enter a name." },
+      { name: "variants.1.price", message: "Enter a price above 0." },
     ]);
   });
 
@@ -61,8 +61,8 @@ describe("applyFieldErrors", () => {
     const setError = vi.fn();
     const applied = applyFieldErrors(validationFailed, setError);
     expect(setError.mock.calls).toEqual([
-      ["name", { type: "server", message: "Fill this in." }],
-      ["variants.1.price", { type: "server", message: "Enter more than 0." }],
+      ["name", { type: "server", message: "Enter a name." }],
+      ["variants.1.price", { type: "server", message: "Enter a price above 0." }],
     ]);
     expect(applied).toHaveLength(2);
   });

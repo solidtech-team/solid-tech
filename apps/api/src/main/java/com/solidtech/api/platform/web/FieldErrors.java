@@ -4,6 +4,8 @@ import jakarta.validation.ElementKind;
 import jakarta.validation.Path;
 import java.util.Comparator;
 import java.util.List;
+import java.util.Locale;
+import java.util.regex.Pattern;
 import java.util.stream.Stream;
 import org.springframework.core.MethodParameter;
 import org.springframework.validation.BindingResult;
@@ -17,7 +19,7 @@ import org.springframework.web.method.annotation.HandlerMethodValidationExceptio
  * Turns Bean Validation failures into the {@code errors} list of a VALIDATION_FAILED problem: one
  * {@code { field, message }} per wrong field, where {@code field} is the JSON path a client knows
  * ({@code name}, {@code variants[0].price}) and {@code message} comes from
- * ValidationMessages.properties.
+ * ValidationMessages.properties, with {@code {field}} filled in ("Enter a price above 0.").
  */
 final class FieldErrors {
 
@@ -35,9 +37,31 @@ final class FieldErrors {
         return sorted(ex.getParameterValidationResults().stream().flatMap(FieldErrors::entries));
     }
 
+    /** Names the field in each message and sorts by field, so responses are stable. */
     static List<Entry> sorted(Stream<Entry> entries) {
-        return entries.sorted(Comparator.comparing(Entry::field).thenComparing(Entry::message))
+        return entries.map(e -> new Entry(e.field(), named(e.message(), e.field())))
+                .sorted(Comparator.comparing(Entry::field).thenComparing(Entry::message))
                 .toList();
+    }
+
+    private static final Pattern WORD_BREAK = Pattern.compile("(?<=[a-z0-9])(?=[A-Z])");
+
+    /**
+     * Fills {@code {field}} with the last name in the path, in words: {@code variants[0].price}
+     * becomes "price", {@code itemCount} "item count". "a {field}" becomes "an" before a vowel.
+     */
+    static String named(String message, String field) {
+        if (message == null || !message.contains("{field}")) {
+            return message;
+        }
+        String last = field.replaceAll("\\[[^]]*]", "");
+        last = last.substring(last.lastIndexOf('.') + 1);
+        String words = WORD_BREAK.matcher(last).replaceAll(" ").toLowerCase(Locale.ROOT);
+        if (words.isBlank()) {
+            words = "value";
+        }
+        String article = "aeio".indexOf(words.charAt(0)) >= 0 ? "an " : "a ";
+        return message.replace("a {field}", article + words).replace("{field}", words);
     }
 
     private static Stream<Entry> entries(ParameterValidationResult result) {

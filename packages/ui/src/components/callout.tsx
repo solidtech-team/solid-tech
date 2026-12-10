@@ -5,8 +5,10 @@ import { cn } from "cn";
 // DESIGN.md "Screen patterns > Callout" (shadcn `alert`, restyled): a message inside the page,
 // not over it. Lead with a 20px lucide icon; the title says what happened, the description what
 // to do next. Danger is announced at once (role="alert"); the other tones politely ("status").
+// The icon sits in the title's row. Its 20px box matches the title's 20px line, but Manrope's
+// line box centre is ~1px above the middle of its letters, so the icon moves down 1px to line up.
 const calloutVariants = cva(
-  "group/callout grid w-full gap-x-3 gap-y-1 rounded-lg px-5 py-4 text-left has-[>svg]:grid-cols-[auto_1fr] *:[svg]:row-span-3 *:[svg]:size-5 *:[svg]:shrink-0",
+  "group/callout grid w-full gap-x-3 gap-y-1 rounded-lg px-5 py-4 text-left has-[>svg]:grid-cols-[auto_1fr] *:[svg]:size-5 *:[svg]:shrink-0 *:[svg]:translate-y-px",
   {
     variants: {
       tone: {

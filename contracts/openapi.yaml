@@ -85,4 +85,4 @@ components:
         message:
           type: string
           description: What is wrong and what to do, in plain English, ready to show under the field.
-          examples: ["Fill this in."]
+          examples: ["Enter a price above 0."]
