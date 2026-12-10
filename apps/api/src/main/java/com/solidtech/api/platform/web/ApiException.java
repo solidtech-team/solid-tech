@@ -4,7 +4,7 @@ import org.springframework.http.HttpStatus;
 
 /**
  * Throw from any module to answer with an RFC 9457 problem: the HTTP status, a stable
- * machine-readable {@code code} (e.g. {@code OUT_OF_STOCK}) and a human-readable detail.
+ * machine-readable {@code code} (e.g. {@code INSUFFICIENT_STOCK}) and a human-readable detail.
  */
 public class ApiException extends RuntimeException {
 

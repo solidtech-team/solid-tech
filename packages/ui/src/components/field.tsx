@@ -1,5 +1,6 @@
 import { useMemo } from "react";
 import { cva, type VariantProps } from "class-variance-authority";
+import { CircleAlertIcon } from "lucide-react";
 import { cn } from "cn";
 
 import { Label } from "@solid-tech/ui/components/label";
@@ -200,10 +201,12 @@ function FieldError({
     <div
       role="alert"
       data-slot="field-error"
-      className={cn("type-caption text-danger", className)}
+      className={cn("flex items-start gap-1 type-caption text-danger", className)}
       {...props}
     >
-      {content}
+      {/* "When something fails" artboard: a 16px icon before the message, on its 16px line. */}
+      <CircleAlertIcon aria-hidden strokeWidth={1.5} className="size-4 shrink-0" />
+      <div className="min-w-0">{content}</div>
     </div>
   );
 }

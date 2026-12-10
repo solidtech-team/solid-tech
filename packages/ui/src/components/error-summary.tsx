@@ -1,7 +1,15 @@
 import * as React from "react";
 import { CircleAlertIcon } from "lucide-react";
 
-import { Callout, CalloutDescription, CalloutTitle } from "@solid-tech/ui/components/callout";
+import {
+  Callout,
+  CalloutActions,
+  CalloutDescription,
+  CalloutTitle,
+  NoticeIcon,
+  noticeTone,
+  type Notice,
+} from "@solid-tech/ui/components/callout";
 
 interface ErrorSummaryItem {
   /** The input's id: the message links to it. Without one the message is plain text. */
@@ -11,32 +19,48 @@ interface ErrorSummaryItem {
 }
 
 /**
- * DESIGN.md Callout "Error summary": a danger Callout at the top of a form after a failed submit,
- * one link per wrong field (each field also shows its own `FieldError`).
- *
- * Accessibility (Web Interface Guidelines): it sits in a polite live region, so screen readers
- * read it once it appears, and focus moves to the first wrong field in the form, so the user can
- * fix it straight away.
+ * DESIGN.md Callout "Error summary", at the top of a form after a failed save ("When something
+ * fails" artboard).
+ * - `items`: one link per wrong field (each field also shows its own `FieldError`), from
+ *   `applyFieldErrors`. The summary takes focus, so a screen reader reads the list and the
+ *   person follows a link to the field.
+ * - `notice`: when the problem isn't about a field, `problemNotice(error, "form")`: danger, or a
+ *   warning with a Wi-Fi icon when the API couldn't be reached. It sits in a polite live region
+ *   (DESIGN.md "Details") and leaves focus on the button that was pressed. `children` are its
+ *   optional small buttons ("Try again").
  */
 function ErrorSummary({
-  items,
+  items = noItems,
+  notice,
   title = "Check these fields, then save again.",
+  children,
   className,
 }: {
-  items: ErrorSummaryItem[];
+  items?: ErrorSummaryItem[];
+  notice?: Notice;
   title?: string;
+  children?: React.ReactNode;
   className?: string;
 }) {
   const titleId = React.useId();
+  const summary = React.useRef<HTMLDivElement>(null);
 
   React.useEffect(() => {
-    firstInPage(items.map((item) => (item.id ? document.getElementById(item.id) : null)))?.focus();
+    if (items.length > 0) summary.current?.focus();
   }, [items]);
 
   return (
-    <div aria-live="polite" className={className}>
+    <div className={className}>
       {items.length > 0 && (
-        <Callout tone="danger" role="group" aria-labelledby={titleId} data-slot="error-summary">
+        <Callout
+          ref={summary}
+          tabIndex={-1}
+          tone="danger"
+          role="group"
+          aria-labelledby={titleId}
+          data-slot="error-summary"
+          className="focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus-ring"
+        >
           <CircleAlertIcon aria-hidden />
           <CalloutTitle id={titleId}>{title}</CalloutTitle>
           <CalloutDescription>
@@ -56,16 +80,26 @@ function ErrorSummary({
           </CalloutDescription>
         </Callout>
       )}
+      <div aria-live="polite">
+        {items.length === 0 && notice && (
+          <Callout
+            tone={noticeTone(notice.kind)}
+            role="group"
+            aria-labelledby={titleId}
+            data-slot="error-summary"
+          >
+            <NoticeIcon kind={notice.kind} />
+            <CalloutTitle id={titleId}>{notice.title}</CalloutTitle>
+            <CalloutDescription>{notice.description}</CalloutDescription>
+            {children && <CalloutActions>{children}</CalloutActions>}
+          </Callout>
+        )}
+      </div>
     </div>
   );
 }
 
-// The element that comes first in the page, whatever order the server listed the fields in.
-function firstInPage(elements: (HTMLElement | null)[]) {
-  return elements
-    .filter((element) => element !== null)
-    .sort((a, b) => (a.compareDocumentPosition(b) & Node.DOCUMENT_POSITION_FOLLOWING ? -1 : 1))[0];
-}
+const noItems: ErrorSummaryItem[] = [];
 
 // A link to an input only scrolls to it; move focus there too, so the user can type at once.
 function focusField(event: React.MouseEvent, id: string | undefined) {

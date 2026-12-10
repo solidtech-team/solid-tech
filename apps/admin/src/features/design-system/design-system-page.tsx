@@ -61,7 +61,8 @@ import {
 } from "lucide-react";
 import type { ReactNode } from "react";
 import tokens from "../../../../../docs/design/tokens.json";
-import { FieldErrorsSample } from "./field-errors-sample";
+import { FormErrorsSample } from "./form-errors-sample";
+import { ToastSample } from "./toast-sample";
 
 // Every token and shared component in every state, to compare against the Design System
 // (DESIGN.md). Tokens are read from docs/design/tokens.json, so this page never drifts.
@@ -236,10 +237,19 @@ export function DesignSystemPage() {
 
       <Section title="Form errors">
         <p className="max-w-xl type-body-sm text-ink-muted">
-          Save sends a sample VALIDATION_FAILED problem: each wrong field shows its own message, and
-          the summary links to it.
+          Save product sends a sample VALIDATION_FAILED problem: each wrong field shows its own
+          message, and the summary takes focus and links to it. Save with too little stock sends
+          INSUFFICIENT_STOCK, which isn't about a field, so the summary shows its notice. Save while
+          offline shows the warning with a Try again button.
         </p>
-        <FieldErrorsSample />
+        <FormErrorsSample />
+      </Section>
+
+      <Section title="Toast">
+        <p className="max-w-xl type-body-sm text-ink-muted">
+          For actions with no form to show an error in. Each button sends a sample answer.
+        </p>
+        <ToastSample />
       </Section>
 
       <Section title="Panel and table">

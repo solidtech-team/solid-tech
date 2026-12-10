@@ -1,4 +1,10 @@
-import { ApiError, applyFieldErrors, type FormFieldError } from "@solid-tech/api-client";
+import {
+  ApiError,
+  applyFieldErrors,
+  problemNotice,
+  type FormFieldError,
+  type ProblemNotice,
+} from "@solid-tech/api-client";
 import { Button } from "@solid-tech/ui/components/button";
 import { ErrorSummary, type ErrorSummaryItem } from "@solid-tech/ui/components/error-summary";
 import { Field, FieldError, FieldGroup, FieldLabel } from "@solid-tech/ui/components/field";
@@ -12,7 +18,7 @@ interface SampleProduct {
 }
 
 // What the API answers for an invalid body (see ValidationProblemTest in apps/api).
-const sampleProblem = new ApiError(400, {
+const invalidBody = new ApiError(400, {
   title: "Bad Request",
   status: 400,
   code: "VALIDATION_FAILED",
@@ -21,6 +27,17 @@ const sampleProblem = new ApiError(400, {
     { field: "variants[0].price", message: "Enter a price above 0." },
   ],
 });
+
+// What the API answers when a variant runs short (see BusinessProblemTest in apps/api).
+const shortStock = new ApiError(409, {
+  title: "Conflict",
+  status: 409,
+  code: "INSUFFICIENT_STOCK",
+  detail: "Only 2 left",
+});
+
+// What fetch() throws when the API can't be reached.
+const offline = new TypeError("Failed to fetch");
 
 // Form path → the input's id, so the summary can link to each field.
 const inputIds: Record<string, string> = {
@@ -31,29 +48,44 @@ const inputIds: Record<string, string> = {
 const toSummary = (errors: FormFieldError[]): ErrorSummaryItem[] =>
   errors.map(({ name, message }) => ({ id: inputIds[name], message }));
 
-// A real form wired the way every form handles a VALIDATION_FAILED problem: the mutation's
-// onError calls applyFieldErrors, and the summary lists what it set. Saving here "sends" the
-// sample problem instead of calling the API.
-export function FieldErrorsSample() {
+// A real form wired the way every form handles a failed save: the mutation's onError puts field
+// messages on their fields and lists them in the summary; any other problem shows its notice
+// from the code table. The buttons here "send" a sample problem instead of calling the API.
+export function FormErrorsSample() {
   const form = useForm<SampleProduct>({
     defaultValues: { name: "", variants: [{ price: "0" }] },
   });
-  const [summary, setSummary] = useState<ErrorSummaryItem[]>([]);
+  const [summary, setSummary] = useState<{ items?: ErrorSummaryItem[]; notice?: ProblemNotice }>(
+    {},
+  );
   const { errors } = form.formState;
 
-  const onSubmit = () => setSummary(toSummary(applyFieldErrors(sampleProblem, form.setError)));
+  // The same handler a mutation's onError would be.
+  const showProblem = (error: unknown) => {
+    form.clearErrors();
+    const fields = applyFieldErrors(error, form.setError);
+    setSummary(
+      fields.length > 0 ? { items: toSummary(fields) } : { notice: problemNotice(error, "form") },
+    );
+  };
   const clear = () => {
     form.reset();
-    setSummary([]);
+    setSummary({});
   };
 
   return (
     <form
       noValidate
-      onSubmit={form.handleSubmit(onSubmit)}
+      onSubmit={form.handleSubmit(() => showProblem(invalidBody))}
       className="flex max-w-md flex-col gap-6"
     >
-      <ErrorSummary items={summary} />
+      <ErrorSummary {...summary}>
+        {summary.notice?.kind === "offline" && (
+          <Button type="button" variant="secondary" size="sm" onClick={() => showProblem(offline)}>
+            Try again
+          </Button>
+        )}
+      </ErrorSummary>
       <FieldGroup>
         <Field data-invalid={!!errors.name}>
           <FieldLabel htmlFor="sample-name">Product name</FieldLabel>
@@ -78,7 +110,13 @@ export function FieldErrorsSample() {
       </FieldGroup>
       <div className="flex flex-wrap gap-3">
         <Button type="submit">Save product</Button>
-        <Button type="button" variant="secondary" onClick={clear}>
+        <Button type="button" variant="secondary" onClick={() => showProblem(shortStock)}>
+          Save with too little stock
+        </Button>
+        <Button type="button" variant="secondary" onClick={() => showProblem(offline)}>
+          Save while offline
+        </Button>
+        <Button type="button" variant="ghost" onClick={clear}>
           Clear errors
         </Button>
       </div>

@@ -48,8 +48,14 @@ methods belong to `settings`, order delivery belongs to `orders`.
 
 - Every error is RFC 9457 Problem Details (`application/problem+json`) with a stable `code`.
 - From a module, throw `ApiException(HttpStatus, "CODE", "human detail")`, e.g.
-  `new ApiException(HttpStatus.CONFLICT, "OUT_OF_STOCK", "Only 2 left")`. Codes are
+  `new ApiException(HttpStatus.CONFLICT, "INSUFFICIENT_STOCK", "Only 2 left")`. Codes are
   UPPER_SNAKE_CASE and never change once clients use them.
+- A new code gets its on-screen message in `../../packages/api-client/src/problem-messages.ts`
+  (and a test line) in the same PR. Screens never show `detail`: it is for logs and for people
+  testing the API by hand.
+- Validation failures answer 400 `VALIDATION_FAILED` with `errors: [{ field, message }]`; the
+  messages come from `src/main/resources/ValidationMessages.properties` ("Enter a {field}."),
+  so don't write a `message` on a constraint unless that field needs its own wording.
 - `GlobalExceptionHandler` adds `code` to Spring's own errors (400, 404, 405, ...); security
   writes 401 `UNAUTHENTICATED` and 403 `FORBIDDEN`. Don't catch and swallow exceptions.
 

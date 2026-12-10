@@ -136,6 +136,28 @@ Then open:
 Port 8080 taken by another app? Add `-Dspring-boot.run.arguments=--server.port=8081`.
 Everything else answers 401 until the staff login story.
 
+### Test the API by hand (Yaak, Postman or curl)
+
+With a database and the API running as above, send these requests. Every error comes back as
+`application/problem+json` with a `code`; that code, never `detail`, is what the screens show.
+
+| Request | Answer |
+| --- | --- |
+| `GET http://localhost:8080/api/v1/public/ping` | 200 `{"status":"ok"}` |
+| `GET http://localhost:8080/api/v1/public/does-not-exist` | 404, `"code": "NOT_FOUND"` |
+| `POST http://localhost:8080/api/v1/public/ping` | 405, `"code": "METHOD_NOT_ALLOWED"` |
+| `GET http://localhost:8080/api/v1/staff/anything` (no session) | 401, `"code": "UNAUTHENTICATED"` |
+
+With curl, `-i` shows the status and headers:
+
+```bash
+curl -i http://localhost:8080/api/v1/public/does-not-exist
+```
+
+A body with wrong fields answers 400 `VALIDATION_FAILED` with one `errors` entry per field
+(`{"field": "name", "message": "Enter a name."}`). The first endpoint that takes a body is
+CAT-1's create category; until it lands, `ValidationProblemTest` in `apps/api` shows the answer.
+
 ## Run the frontends
 
 Both apps are Vite+ projects in the pnpm workspace. Start the API first; each dev server
