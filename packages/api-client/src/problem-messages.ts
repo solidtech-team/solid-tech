@@ -43,6 +43,14 @@ export const problemMessages: Record<string, Message> = {
     title: "Not enough stock.",
     description: "Lower the quantity or take it off the sale.",
   },
+  INVALID_PHONE: {
+    title: "That phone number doesn't look right.",
+    description: "Use 9 or 10 local digits like 012 345 678, or an international number starting with +.",
+  },
+  INVALID_TELEGRAM: {
+    title: "That Telegram username doesn't look right.",
+    description: "Use 5 to 32 letters, numbers or underscores, or paste a t.me link.",
+  },
   INTERNAL_ERROR: unexpected,
 };
 

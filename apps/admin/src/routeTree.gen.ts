@@ -22,7 +22,8 @@ import { Route as AppReportsRouteImport } from './routes/_app/reports'
 import { Route as AppReturnsRouteImport } from './routes/_app/returns'
 import { Route as AppSettingsRouteImport } from './routes/_app/settings'
 import { Route as AppStaffRouteImport } from './routes/_app/staff'
-import { Route as AppStockRouteImport } from './routes/_app/stock'
+import { Route as AppStockIndexRouteImport } from './routes/_app/stock/index'
+import { Route as AppStockSuppliersRouteImport } from './routes/_app/stock/suppliers'
 
 const AppRoute = AppRouteImport.update({
   id: '/_app',
@@ -88,9 +89,14 @@ const AppStaffRoute = AppStaffRouteImport.update({
   path: '/staff',
   getParentRoute: () => AppRoute,
 } as any)
-const AppStockRoute = AppStockRouteImport.update({
-  id: '/stock',
-  path: '/stock',
+const AppStockIndexRoute = AppStockIndexRouteImport.update({
+  id: '/stock/',
+  path: '/stock/',
+  getParentRoute: () => AppRoute,
+} as any)
+const AppStockSuppliersRoute = AppStockSuppliersRouteImport.update({
+  id: '/stock/suppliers',
+  path: '/stock/suppliers',
   getParentRoute: () => AppRoute,
 } as any)
 
@@ -107,7 +113,8 @@ export interface FileRoutesByFullPath {
   '/returns': typeof AppReturnsRoute
   '/settings': typeof AppSettingsRoute
   '/staff': typeof AppStaffRoute
-  '/stock': typeof AppStockRoute
+  '/stock/suppliers': typeof AppStockSuppliersRoute
+  '/stock/': typeof AppStockIndexRoute
 }
 export interface FileRoutesByTo {
   '/login': typeof LoginRoute
@@ -121,8 +128,9 @@ export interface FileRoutesByTo {
   '/returns': typeof AppReturnsRoute
   '/settings': typeof AppSettingsRoute
   '/staff': typeof AppStaffRoute
-  '/stock': typeof AppStockRoute
   '/': typeof AppIndexRoute
+  '/stock/suppliers': typeof AppStockSuppliersRoute
+  '/stock': typeof AppStockIndexRoute
 }
 export interface FileRoutesById {
   __root__: typeof rootRouteImport
@@ -138,8 +146,9 @@ export interface FileRoutesById {
   '/_app/returns': typeof AppReturnsRoute
   '/_app/settings': typeof AppSettingsRoute
   '/_app/staff': typeof AppStaffRoute
-  '/_app/stock': typeof AppStockRoute
   '/_app/': typeof AppIndexRoute
+  '/_app/stock/suppliers': typeof AppStockSuppliersRoute
+  '/_app/stock/': typeof AppStockIndexRoute
 }
 export interface FileRouteTypes {
   fileRoutesByFullPath: FileRoutesByFullPath
@@ -156,7 +165,8 @@ export interface FileRouteTypes {
     | '/returns'
     | '/settings'
     | '/staff'
-    | '/stock'
+    | '/stock/suppliers'
+    | '/stock/'
   fileRoutesByTo: FileRoutesByTo
   to:
     | '/login'
@@ -170,8 +180,9 @@ export interface FileRouteTypes {
     | '/returns'
     | '/settings'
     | '/staff'
-    | '/stock'
     | '/'
+    | '/stock/suppliers'
+    | '/stock'
   id:
     | '__root__'
     | '/_app'
@@ -186,8 +197,9 @@ export interface FileRouteTypes {
     | '/_app/returns'
     | '/_app/settings'
     | '/_app/staff'
-    | '/_app/stock'
     | '/_app/'
+    | '/_app/stock/suppliers'
+    | '/_app/stock/'
   fileRoutesById: FileRoutesById
 }
 export interface RootRouteChildren {
@@ -288,11 +300,18 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AppStaffRouteImport
       parentRoute: typeof AppRoute
     }
-    '/_app/stock': {
-      id: '/_app/stock'
+    '/_app/stock/': {
+      id: '/_app/stock/'
       path: '/stock'
-      fullPath: '/stock'
-      preLoaderRoute: typeof AppStockRouteImport
+      fullPath: '/stock/'
+      preLoaderRoute: typeof AppStockIndexRouteImport
+      parentRoute: typeof AppRoute
+    }
+    '/_app/stock/suppliers': {
+      id: '/_app/stock/suppliers'
+      path: '/stock/suppliers'
+      fullPath: '/stock/suppliers'
+      preLoaderRoute: typeof AppStockSuppliersRouteImport
       parentRoute: typeof AppRoute
     }
   }
@@ -309,8 +328,9 @@ interface AppRouteChildren {
   AppReturnsRoute: typeof AppReturnsRoute
   AppSettingsRoute: typeof AppSettingsRoute
   AppStaffRoute: typeof AppStaffRoute
-  AppStockRoute: typeof AppStockRoute
   AppIndexRoute: typeof AppIndexRoute
+  AppStockSuppliersRoute: typeof AppStockSuppliersRoute
+  AppStockIndexRoute: typeof AppStockIndexRoute
 }
 
 const AppRouteChildren: AppRouteChildren = {
@@ -324,8 +344,9 @@ const AppRouteChildren: AppRouteChildren = {
   AppReturnsRoute: AppReturnsRoute,
   AppSettingsRoute: AppSettingsRoute,
   AppStaffRoute: AppStaffRoute,
-  AppStockRoute: AppStockRoute,
   AppIndexRoute: AppIndexRoute,
+  AppStockSuppliersRoute: AppStockSuppliersRoute,
+  AppStockIndexRoute: AppStockIndexRoute,
 }
 
 const AppRouteWithChildren = AppRoute._addFileChildren(AppRouteChildren)
