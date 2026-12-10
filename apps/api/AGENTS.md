@@ -58,9 +58,11 @@ methods belong to `settings`, order delivery belongs to `orders`.
 - Schema changes go through Flyway only (`ddl-auto=validate`). Every change ships twice, same
   file name: `db/migration/oracle/V202612101430__add_x.sql` and
   `db/migration/postgresql/V202612101430__add_x.sql` (the version is the time you write it,
-  `yyyyMMddHHmm`), with the same table, column, constraint and index names. Update
-  `../../docs/database/solid-tech-store.dbml` in the same PR. Never edit a migration that has
-  been merged; add a new one.
+  `yyyyMMddHHmm`), with the same table, column, constraint and index names. The DBML
+  (`../../docs/database/solid-tech-store.dbml`) is the target: migrate a table to its shape,
+  including its CHECK constraints by the names written there. A change the DBML doesn't have
+  needs Sothcheat's OK and a DBML update in the same PR. Never edit a migration that has been
+  merged; add a new one.
 - Before writing SQL, read `../../.agents/skills/supabase-postgres-best-practices/` and the project
   notes in `../../.agents/skills/README.md`.
 - Types (V1 set these; keep them):
