@@ -14,6 +14,7 @@ skill. Where a skill suggests a different colour, font, radius, spacing or motio
 
 | Skill | Use it when | Source |
 | --- | --- | --- |
+| [`review-pr`](review-pr/SKILL.md) | Reviewing a PR or your own branch before opening one: plan and criteria, our rules, bugs, checks | Ours |
 | [`supabase-postgres-best-practices`](supabase-postgres-best-practices/SKILL.md) | Writing or changing SQL, migrations, indexes or queries | [supabase/agent-skills](https://github.com/supabase/agent-skills) v0.1.9, MIT |
 | [`shadcn`](shadcn/SKILL.md) | Adding, composing or theming a shadcn component in `packages/ui` or an app | [shadcn-ui/ui](https://github.com/shadcn-ui/ui/tree/4233ed1/skills/shadcn) `4233ed1`, MIT |
 | [`emil-design-eng`](emil-design-eng/SKILL.md) | Building a component's interactions: press and hover states, popover origin, tooltip timing | [emilkowalski/skills](https://github.com/emilkowalski/skills/tree/0f2e23b) `0f2e23b`, MIT |

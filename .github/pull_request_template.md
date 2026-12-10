@@ -30,5 +30,6 @@ contract, migrations, API, screen). Tick what this PR delivers. -->
 
 - [ ] Linked issue above with "Closes #"
 - [ ] CI is green (API on both databases + Web)
+- [ ] Self-review with the `review-pr` skill done; every "Must fix" fixed
 - [ ] If the schema changed: migrations for **both** Oracle and PostgreSQL, timestamp version, DBML updated
 - [ ] If the UI changed: matches its artboard on the Design canvas and `DESIGN.md` (tokens only, no arbitrary values); phone and laptop screenshots above; details pass with `make-interfaces-feel-better` and `unslop-ui` done
