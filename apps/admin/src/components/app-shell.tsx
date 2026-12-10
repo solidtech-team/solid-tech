@@ -103,7 +103,8 @@ export function AppShell({
                 <li key={item.to}>
                   <Link
                     to={item.to}
-                    aria-current={active ? "page" : undefined}
+                    activeOptions={item.exact ? { exact: true } : undefined}
+                    inactiveProps={active ? { "aria-current": "page" } : undefined}
                     className={cn(
                       "flex min-h-tap-target items-center gap-3 rounded-md px-3 type-label no-underline transition-control",
                       active ? "bg-primary-soft text-primary" : "text-ink hover:bg-surface-sunken",
@@ -173,7 +174,7 @@ export function AppShell({
           id="main-content"
           className={cn(
             "flex min-w-0 flex-1 flex-col p-4 pb-tabbar md:p-8",
-            isPos && "light bg-surface text-ink",
+            isPos && "light bg-surface-sunken text-ink",
           )}
         >
           {blockedSection ? (
@@ -197,7 +198,8 @@ export function AppShell({
                 <li key={item.to}>
                   <Link
                     to={item.to}
-                    aria-current={active ? "page" : undefined}
+                    activeOptions={item.exact ? { exact: true } : undefined}
+                    inactiveProps={active ? { "aria-current": "page" } : undefined}
                     className={cn(
                       "relative flex min-h-topbar flex-col items-center justify-center gap-1 px-1 py-2 type-caption no-underline transition-control active:scale-96",
                       active ? "font-semibold text-primary" : "text-ink-muted hover:text-ink",
@@ -262,7 +264,8 @@ export function AppShell({
                       <Link
                         to={item.to}
                         onClick={() => setMoreOpen(false)}
-                        aria-current={active ? "page" : undefined}
+                        activeOptions={item.exact ? { exact: true } : undefined}
+                        inactiveProps={active ? { "aria-current": "page" } : undefined}
                         className={cn(
                           "flex min-h-tap-target items-center gap-3 rounded-md px-3 type-label no-underline transition-control",
                           active
