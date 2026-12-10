@@ -14,12 +14,25 @@ interface SupplierRepository extends JpaRepository<Supplier, Long> {
             """
             select s
             from Supplier s
-            where lower(s.name) like :pattern
-               or lower(coalesce(s.phone, '')) like :pattern
-               or lower(coalesce(s.telegram, '')) like :pattern
+            where lower(s.name) like :pattern escape '\\'
+               or (s.phone is not null and lower(s.phone) like :pattern escape '\\')
+               or (s.telegram is not null and lower(s.telegram) like :pattern escape '\\')
             order by s.name asc, s.id asc
             """)
     List<Supplier> search(@Param("pattern") String pattern);
+
+    @Query(
+            """
+            select s
+            from Supplier s
+            where lower(s.name) like :pattern escape '\\'
+               or (s.phone is not null and lower(s.phone) like :pattern escape '\\')
+               or (s.phone is not null and s.phone like :phonePattern escape '\\')
+               or (s.telegram is not null and lower(s.telegram) like :pattern escape '\\')
+            order by s.name asc, s.id asc
+            """)
+    List<Supplier> searchWithPhone(
+            @Param("pattern") String pattern, @Param("phonePattern") String phonePattern);
 
     @Query(
             """

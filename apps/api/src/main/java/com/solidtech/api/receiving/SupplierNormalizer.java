@@ -16,14 +16,6 @@ final class SupplierNormalizer {
 
     private SupplierNormalizer() {}
 
-    static String normalizeName(String raw) {
-        if (raw == null || raw.isBlank()) {
-            throw new ApiException(
-                    HttpStatus.BAD_REQUEST, "VALIDATION_FAILED", "Supplier name is required");
-        }
-        return raw.trim();
-    }
-
     static String normalizePhone(String raw) {
         if (raw == null || raw.isBlank()) {
             return null;

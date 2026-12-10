@@ -1,18 +1,24 @@
 package com.solidtech.api.receiving;
 
 import com.solidtech.api.platform.web.ApiException;
+import jakarta.validation.constraints.NotBlank;
 import java.time.Instant;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
+import java.util.regex.Pattern;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.validation.annotation.Validated;
 
 /** Public service for suppliers; other modules (e.g. catalog) talk through this service only. */
 @Service
+@Validated
 public class SupplierService {
+
+    private static final Pattern PHONE_SEARCH_CHARS = Pattern.compile("^[+0-9\\s()-]+$");
 
     public record SupplierView(
             Long id,
@@ -32,10 +38,17 @@ public class SupplierService {
 
     @Transactional(readOnly = true)
     public List<SupplierView> list(String query) {
-        List<Supplier> suppliers =
-                (query == null || query.isBlank())
-                        ? repository.findAllByOrderByNameAscIdAsc()
-                        : repository.search(likePattern(query));
+        List<Supplier> suppliers;
+        if (query == null || query.isBlank()) {
+            suppliers = repository.findAllByOrderByNameAscIdAsc();
+        } else {
+            String pattern = likePattern(query);
+            String phonePattern = phoneLikePattern(query);
+            suppliers =
+                    phonePattern == null
+                            ? repository.search(pattern)
+                            : repository.searchWithPhone(pattern, phonePattern);
+        }
         Map<Long, SupplierRepository.SupplierArrivalStats> statsById = arrivalStatsMap();
         return suppliers.stream().map(s -> toView(s, statsById.get(s.getId()))).toList();
     }
@@ -55,18 +68,18 @@ public class SupplierService {
 
     @Transactional
     public SupplierView create(
-            String rawName, String rawPhone, String rawTelegram, String rawNote) {
-        String name = SupplierNormalizer.normalizeName(rawName);
+            @NotBlank String name, String rawPhone, String rawTelegram, String rawNote) {
+        String trimmedName = name.trim();
         String phone = SupplierNormalizer.normalizePhone(rawPhone);
         String telegram = SupplierNormalizer.normalizeTelegram(rawTelegram);
         String note = SupplierNormalizer.normalizeNote(rawNote);
-        Supplier saved = repository.save(new Supplier(name, phone, telegram, note));
+        Supplier saved = repository.save(new Supplier(trimmedName, phone, telegram, note));
         return toView(saved, null);
     }
 
     @Transactional
     public SupplierView update(
-            Long id, String rawName, String rawPhone, String rawTelegram, String rawNote) {
+            Long id, @NotBlank String name, String rawPhone, String rawTelegram, String rawNote) {
         Supplier supplier =
                 repository
                         .findById(id)
@@ -75,7 +88,7 @@ public class SupplierService {
                                         HttpStatus.NOT_FOUND,
                                         "NOT_FOUND",
                                         "Supplier " + id + " not found"));
-        supplier.setName(SupplierNormalizer.normalizeName(rawName));
+        supplier.setName(name.trim());
         supplier.setPhone(SupplierNormalizer.normalizePhone(rawPhone));
         supplier.setTelegram(SupplierNormalizer.normalizeTelegram(rawTelegram));
         supplier.setNote(SupplierNormalizer.normalizeNote(rawNote));
@@ -88,7 +101,26 @@ public class SupplierService {
         if (trimmed.startsWith("@") && trimmed.length() > 1) {
             trimmed = trimmed.substring(1);
         }
-        return "%" + trimmed + "%";
+        return "%" + escapeLike(trimmed) + "%";
+    }
+
+    private static String phoneLikePattern(String query) {
+        String trimmed = query.trim();
+        if (!PHONE_SEARCH_CHARS.matcher(trimmed).matches()) {
+            return null;
+        }
+        String compact = trimmed.replaceAll("[\\s()-]", "");
+        if (compact.isEmpty() || compact.equals("+")) {
+            return null;
+        }
+        if (compact.startsWith("0") && compact.length() > 1) {
+            compact = "+855" + compact.substring(1);
+        }
+        return "%" + escapeLike(compact) + "%";
+    }
+
+    private static String escapeLike(String value) {
+        return value.replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_");
     }
 
     private Map<Long, SupplierRepository.SupplierArrivalStats> arrivalStatsMap() {
