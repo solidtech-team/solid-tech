@@ -1,6 +1,12 @@
 import { describe, expect, it, vi } from "vite-plus/test";
 import { ApiError } from "./fetcher";
-import { applyFieldErrors, fieldErrors, problemOf, toFormPath } from "./problem";
+import { applyFieldErrors, fieldErrors, problemNotice, problemOf, toFormPath } from "./problem";
+import {
+  offlineNotice,
+  problemMessages,
+  unexpectedFormNotice,
+  unexpectedNotice,
+} from "./problem-messages";
 
 const validationFailed = new ApiError(400, {
   title: "Bad Request",
@@ -73,5 +79,46 @@ describe("applyFieldErrors", () => {
       [],
     );
     expect(setError).not.toHaveBeenCalled();
+  });
+});
+
+describe("problemNotice", () => {
+  const problem = (code: string, status = 409) => new ApiError(status, { status, code });
+
+  it("says the message for each known code", () => {
+    for (const [code, message] of Object.entries(problemMessages)) {
+      if (code === "INTERNAL_ERROR") continue;
+      expect(problemNotice(problem(code))).toEqual({ kind: "problem", ...message });
+    }
+    expect(problemNotice(problem("INSUFFICIENT_STOCK"))).toEqual({
+      kind: "problem",
+      title: "Not enough stock.",
+      description: "Lower the quantity or take it off the sale.",
+    });
+  });
+
+  it("never shows the server's detail", () => {
+    const withDetail = new ApiError(409, { code: "INSUFFICIENT_STOCK", detail: "Only 2 left" });
+    expect(JSON.stringify(problemNotice(withDetail))).not.toContain("Only 2 left");
+  });
+
+  it("says the offline notice when the API never answered", () => {
+    expect(problemNotice(new TypeError("Failed to fetch"))).toBe(offlineNotice);
+    expect(problemNotice(new ApiError(502, "Bad gateway"))).toBe(offlineNotice);
+    expect(problemNotice(new ApiError(504, undefined), "form")).toBe(offlineNotice);
+  });
+
+  it("falls back for INTERNAL_ERROR, unknown codes and anything else", () => {
+    expect(problemNotice(problem("INTERNAL_ERROR", 500))).toBe(unexpectedNotice);
+    expect(problemNotice(problem("SOMETHING_NEW"))).toBe(unexpectedNotice);
+    expect(problemNotice(problem("constructor"))).toBe(unexpectedNotice);
+    expect(problemNotice(new ApiError(500, "<html>"))).toBe(unexpectedNotice);
+    expect(problemNotice(new Error("boom"))).toBe(unexpectedNotice);
+    expect(problemNotice(undefined)).toBe(unexpectedNotice);
+  });
+
+  it('leads with "That didn\'t save." on a form', () => {
+    expect(problemNotice(problem("INTERNAL_ERROR", 500), "form")).toBe(unexpectedFormNotice);
+    expect(unexpectedFormNotice.title).toBe("That didn't save.");
   });
 });

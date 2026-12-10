@@ -46,6 +46,9 @@ steps outside the scale. shadcn role classes (`bg-muted`, `text-muted-foreground
 4. `pnpm check`, `pnpm lint:tokens`, `pnpm build:web`.
 
 Added so far: button, badge, input, label, field, card (the DESIGN.md "Panel"), table, tabs,
-separator, dialog, sheet, callout (shadcn `alert`; tones warning, danger, success, quiet) and
-error-summary (a danger callout linking to each wrong field of a form; see "Frontend state and
-validation" in the root `AGENTS.md`). Everything else gets added by the first issue that needs it.
+separator, dialog, sheet, callout (shadcn `alert`; tones warning, danger, success, quiet),
+error-summary (the callout at the top of a form: links to each wrong field and takes focus, or
+one notice) and sonner (the `Toaster`, mounted once per app with its theme, `toast` and
+`toastNotice`). How
+screens show API errors: "Frontend state and validation" in the root `AGENTS.md`. Everything else
+gets added by the first issue that needs it.

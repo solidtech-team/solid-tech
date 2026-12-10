@@ -1,5 +1,6 @@
 import * as React from "react";
 import { cva, type VariantProps } from "class-variance-authority";
+import { CircleAlertIcon, WifiIcon } from "lucide-react";
 import { cn } from "cn";
 
 // DESIGN.md "Screen patterns > Callout" (shadcn `alert`, restyled): a message inside the page,
@@ -80,11 +81,37 @@ function CalloutActions({ className, ...props }: React.ComponentProps<"div">) {
   );
 }
 
+/**
+ * A failed request, as `problemNotice` from `@solid-tech/api-client` gives it: `ErrorSummary` shows
+ * it on a form, `toastNotice` anywhere else. "When something fails" artboard: `offline` (the API
+ * never answered) is a warning with a Wi-Fi icon; every other `problem` is danger.
+ */
+interface Notice {
+  kind: "problem" | "offline";
+  title: string;
+  description: string;
+}
+
+function noticeTone(kind: Notice["kind"]): CalloutTone {
+  return kind === "offline" ? "warning" : "danger";
+}
+
+function NoticeIcon({ kind, ...props }: { kind: Notice["kind"] } & React.ComponentProps<"svg">) {
+  return kind === "offline" ? (
+    <WifiIcon aria-hidden {...props} />
+  ) : (
+    <CircleAlertIcon aria-hidden {...props} />
+  );
+}
+
 export {
   Callout,
   CalloutTitle,
   CalloutDescription,
   CalloutActions,
   calloutVariants,
+  NoticeIcon,
+  noticeTone,
   type CalloutTone,
+  type Notice,
 };

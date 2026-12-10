@@ -208,11 +208,20 @@ Each kind of state has one home; don't add another state library.
 - Zod schemas for request bodies, params and responses are generated from the contract:
   `import { ... } from "@solid-tech/api-client/zod"`. Build form schemas on them with
   `.extend()` / `.pick()` for form-only rules instead of retyping the fields.
-- When the server rejects a form (400 `VALIDATION_FAILED`), the mutation's `onError` calls
-  `applyFieldErrors(error, form.setError)` from `@solid-tech/api-client`: each field's
-  `FieldError` shows its own message, and the `ErrorSummary` (`@solid-tech/ui`) at the top of the
-  form links to each wrong field. The field messages come from the API's
-  `ValidationMessages.properties`; never show a problem's `detail` on screen.
+- Show every API error by its `code`, never by the problem's `detail`:
+  - **A form:** the mutation's `onError` calls `applyFieldErrors(error, form.setError)` from
+    `@solid-tech/api-client`. If it set fields (400 `VALIDATION_FAILED`), each field's
+    `FieldError` shows its message and `<ErrorSummary items={...} />` at the top of the form links
+    to each one. Otherwise show `<ErrorSummary notice={problemNotice(error, "form")} />` there
+    (a "Try again" button goes in as its child).
+  - **An action with no form** (a row button, a menu item): `toastNotice(problemNotice(error))`,
+    with `toastNotice` from `@solid-tech/ui/components/sonner`. Every toast uses that Sonner
+    toaster.
+  - Both pick the look from the notice: danger, or a warning with a Wi-Fi icon when the API
+    couldn't be reached.
+  - Field messages come from the API's `ValidationMessages.properties`; every other message
+    comes from the code table in `packages/api-client/src/problem-messages.ts`. A story that adds
+    an error code adds its message there in the same PR.
 - Never copy server data into Zustand. The cart and the POS ticket hold only variant ids and
   quantities; names, prices and stock always come from TanStack Query (prices only from the
   server).

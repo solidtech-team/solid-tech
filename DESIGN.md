@@ -559,8 +559,8 @@ components in `packages/ui`.
   optional count (POS and admin) in `ink-muted`. Rows scroll sideways on phones.
 - **Field.** Label above the input (`label` style), never only a placeholder. Inputs are 44px,
   1px `line-strong` border, `body` text; the border turns `primary` on focus and `danger` when
-  invalid (`aria-invalid="true"`). Help text and errors in `caption` under the input; errors say
-  what to do ("Enter at least 1."). Optional fields say "Optional" in the label; required is the
+  invalid (`aria-invalid="true"`). Help text and errors in `caption` under the input; an error
+  starts with a 16px alert icon (gap 4) and says what to do ("Enter a price above 0."). Optional fields say "Optional" in the label; required is the
   default. Use the right keyboard: `inputmode="tel"`, `numeric`, `decimal` (admin money only).
 - **Price.** USD in `price` / `price-lg`; the old price above, the riel line below, per Money.
 - **Product card.** Photo tile on `shelf` (square, `md` corners, `photo-edge` outline) with the
@@ -596,7 +596,8 @@ Every size in these patterns is a type style; the social posts use the post temp
 | Tabs | 44px, `label` in `ink-muted`; selected `ink` with a 2px `primary` underline; counts weight 500 `ink-muted`. Page tabs look the same and use links with `aria-current` | Settings, Products, order boards |
 | Side sheet | From the right, 520px, `surface-raised`, `shadow-pop`, over `scrim`. Header 64px with a `line` bottom border and a close button; body padding 24, gap 24; footer `line` top border, padding 16/24, actions right. In 250ms, out 200ms | Bundles, staff, category, supplier edits |
 | Dialog | Max 480px (520 over a page), `surface-raised`, `lg` radius, `shadow-pop`. Header padding 12 12 0 24 (title + close); body padding 20 24 24, gap 20; footer `line` top border, actions right. Destructive: `danger` button and `role="alertdialog"`. Fade + scale from 0.96, in 200ms, out 150ms | Stock count/damage, claim, POS discount and release, courier return, deactivate staff |
-| Callout | `lg` radius, padding 16/20, gap 12, 20px icon. Tones: warning (`warning-soft`/`warning`), danger, success, quiet (`surface-sunken`/`ink-muted`). Optional small buttons; `role="alert"` or `status`. Error summary: danger tone with links to the fields | Expired/released orders, form errors, sign-in |
+| Callout | `lg` radius, padding 16/20, gap 12, 20px icon. Tones: warning (`warning-soft`/`warning`), danger, success, quiet (`surface-sunken`/`ink-muted`). Optional small buttons; `role="alert"` or `status`. Error summary: danger tone with links to the fields, and it takes focus; any other failure shows one notice (bold what happened, then what to do), in the warning tone with a Wi-Fi icon when the API can't be reached | Expired/released orders, form errors, sign-in |
+| Toast | Top centre, `surface-raised`, `lg` radius, `shadow-pop`, padding 16/20, gap 12, 20px icon in the tone's colour, `label` title and `body-sm` `ink-muted` description, optional small text button. In a polite live region. Only for an action with no form to show its result in; a form shows a Callout | Failed row and menu actions, "Stock received" |
 | Progress steps | A 4px bar per step (`full` radius), `line` turning `primary` when done or current, label under it. Order status (staff screens only, 4 steps: Pending, Acknowledged, Confirmed, Completed; never "Paid", payment is its own badge): labels `caption`; the current step is a filled pill (`primary`/`on-primary`, `caption-strong`, 6px dot) with a 3px `primary-soft` ring on its bar; a stopped order keeps the step's name in an `ink-muted` pill on `surface-raised`, and its status badge says Expired or Cancelled. Flow steps (3): labels `body-sm` weight 500, current weight 600 `ink` | Order detail boards, Checkout, claims |
 | KHR total row | USD in `price-lg` (or `stat`), the riel directly under it in `khr-lg` `ink-muted`, labelled "In KHR" in `body-sm` `ink-muted` | Order boards, Telegram order, POS payment/discount/done/release |
 | Key–value list | Grid, gap 8/16, `body-sm`; terms `ink-muted`, values right-aligned and tabular | Totals and summaries |
