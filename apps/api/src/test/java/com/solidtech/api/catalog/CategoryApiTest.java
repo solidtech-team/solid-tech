@@ -1,0 +1,315 @@
+package com.solidtech.api.catalog;
+
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.csrf;
+
+import com.solidtech.api.TestDatabase;
+import org.junit.jupiter.api.AfterEach;
+import org.junit.jupiter.api.Test;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
+import org.springframework.context.annotation.Import;
+import org.springframework.http.HttpStatus;
+import org.springframework.http.MediaType;
+import org.springframework.jdbc.core.simple.JdbcClient;
+import org.springframework.security.test.context.support.WithMockUser;
+import org.springframework.test.web.servlet.assertj.MockMvcTester;
+
+@SpringBootTest
+@AutoConfigureMockMvc
+@Import(TestDatabase.class)
+class CategoryApiTest {
+
+    @Autowired MockMvcTester mvc;
+    @Autowired JdbcClient jdbc;
+
+    @AfterEach
+    void cleanUp() {
+        jdbc.sql("delete from products").update();
+        jdbc.sql("update categories set parent_id = null").update();
+        jdbc.sql("delete from categories").update();
+    }
+
+    @Test
+    void staffEndpointsRequireAuthentication() {
+        assertThat(mvc.get().uri("/api/v1/staff/categories"))
+                .hasStatus(HttpStatus.UNAUTHORIZED)
+                .hasContentTypeCompatibleWith(MediaType.APPLICATION_PROBLEM_JSON)
+                .bodyJson()
+                .extractingPath("$.code")
+                .isEqualTo("UNAUTHENTICATED");
+    }
+
+    @Test
+    @WithMockUser(roles = "ADMIN")
+    void createAndListCategoriesGeneratesUniqueSlugs() {
+        var first =
+                mvc.post()
+                        .uri("/api/v1/staff/categories")
+                        .with(csrf())
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(
+                                """
+                                { "name": "Keyboards" }
+                                """);
+        assertThat(first)
+                .hasStatus(HttpStatus.CREATED)
+                .bodyJson()
+                .isLenientlyEqualTo(
+                        """
+                        {
+                          "name": "Keyboards",
+                          "slug": "keyboards",
+                          "parentId": null,
+                          "isActive": true,
+                          "activeProductCount": 0
+                        }
+                        """);
+
+        var duplicate =
+                mvc.post()
+                        .uri("/api/v1/staff/categories")
+                        .with(csrf())
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(
+                                """
+                                { "name": "Keyboards" }
+                                """);
+        assertThat(duplicate)
+                .hasStatus(HttpStatus.CREATED)
+                .bodyJson()
+                .extractingPath("$.slug")
+                .isEqualTo("keyboards-2");
+
+        assertThat(mvc.get().uri("/api/v1/staff/categories"))
+                .hasStatusOk()
+                .bodyJson()
+                .extractingPath("$.length()")
+                .isEqualTo(2);
+    }
+
+    @Test
+    @WithMockUser(roles = "ADMIN")
+    void createRejectsInvalidNameAndMissingParent() {
+        assertThat(
+                        mvc.post()
+                                .uri("/api/v1/staff/categories")
+                                .with(csrf())
+                                .contentType(MediaType.APPLICATION_JSON)
+                                .content(
+                                        """
+                                        { "name": "" }
+                                        """))
+                .hasStatus(HttpStatus.BAD_REQUEST)
+                .hasContentTypeCompatibleWith(MediaType.APPLICATION_PROBLEM_JSON)
+                .bodyJson()
+                .extractingPath("$.code")
+                .isEqualTo("VALIDATION_FAILED");
+
+        assertThat(
+                        mvc.post()
+                                .uri("/api/v1/staff/categories")
+                                .with(csrf())
+                                .contentType(MediaType.APPLICATION_JSON)
+                                .content(
+                                        """
+                                        { "name": "Gaming mice", "parentId": 999999 }
+                                        """))
+                .hasStatus(HttpStatus.NOT_FOUND)
+                .hasContentTypeCompatibleWith(MediaType.APPLICATION_PROBLEM_JSON)
+                .bodyJson()
+                .extractingPath("$.code")
+                .isEqualTo("CATEGORY_PARENT_NOT_FOUND");
+    }
+
+    @Test
+    @WithMockUser(roles = "ADMIN")
+    void subCategoryNestsInsideParentOnPublicEndpointAndRejectsTwoLevels() {
+        long miceId = createCategoryId("Mice", null);
+        long gamingMiceId = createCategoryId("Gaming mice", miceId);
+
+        assertThat(
+                        mvc.post()
+                                .uri("/api/v1/staff/categories")
+                                .with(csrf())
+                                .contentType(MediaType.APPLICATION_JSON)
+                                .content(
+                                        """
+                                        { "name": "Wireless gaming mice", "parentId": %d }
+                                        """
+                                                .formatted(gamingMiceId)))
+                .hasStatus(HttpStatus.CONFLICT)
+                .hasContentTypeCompatibleWith(MediaType.APPLICATION_PROBLEM_JSON)
+                .bodyJson()
+                .extractingPath("$.code")
+                .isEqualTo("CATEGORY_NESTING_TOO_DEEP");
+
+        assertThat(mvc.get().uri("/api/v1/public/categories"))
+                .hasStatusOk()
+                .bodyJson()
+                .isLenientlyEqualTo(
+                        """
+                        [
+                          {
+                            "name": "Mice",
+                            "slug": "mice",
+                            "children": [
+                              {
+                                "name": "Gaming mice",
+                                "slug": "gaming-mice"
+                              }
+                            ]
+                          }
+                        ]
+                        """);
+    }
+
+    @Test
+    @WithMockUser(roles = "ADMIN")
+    void renameKeepsSlugFixedAndReparentEnforcesDepth() {
+        long audioId = createCategoryId("Audio", null);
+        long headphonesId = createCategoryId("Headphones", audioId);
+        long accessoriesId = createCategoryId("Accessories", null);
+
+        assertThat(
+                        mvc.patch()
+                                .uri("/api/v1/staff/categories/{id}", headphonesId)
+                                .with(csrf())
+                                .contentType(MediaType.APPLICATION_JSON)
+                                .content(
+                                        """
+                                        { "name": "Gaming headsets", "parentId": %d }
+                                        """
+                                                .formatted(accessoriesId)))
+                .hasStatusOk()
+                .bodyJson()
+                .isLenientlyEqualTo(
+                        """
+                        {
+                          "name": "Gaming headsets",
+                          "slug": "headphones",
+                          "parentId": %d,
+                          "isActive": true
+                        }
+                        """
+                                .formatted(accessoriesId));
+
+        assertThat(
+                        mvc.patch()
+                                .uri("/api/v1/staff/categories/{id}", accessoriesId)
+                                .with(csrf())
+                                .contentType(MediaType.APPLICATION_JSON)
+                                .content(
+                                        """
+                                        { "name": "Accessories", "parentId": %d }
+                                        """
+                                                .formatted(audioId)))
+                .hasStatus(HttpStatus.CONFLICT)
+                .hasContentTypeCompatibleWith(MediaType.APPLICATION_PROBLEM_JSON)
+                .bodyJson()
+                .extractingPath("$.code")
+                .isEqualTo("CATEGORY_HAS_CHILDREN");
+    }
+
+    @Test
+    @WithMockUser(roles = "ADMIN")
+    void archiveHidesFromStorefrontKeepsProductHistoryAndBlocksWhileActiveProductsExist() {
+        long cablesId = createCategoryId("Cables", null);
+        long usbCId = createCategoryId("USB-C", cablesId);
+
+        jdbc.sql(
+                        """
+                        insert into products (category_id, name, slug, is_active)
+                        values (:categoryId, :name, :slug, :isActive)
+                        """)
+                .param("categoryId", usbCId)
+                .param("name", "Ugreen 2m USB-C")
+                .param("slug", "ugreen-2m-usb-c")
+                .param("isActive", true)
+                .update();
+
+        // Both child and parent refuse archiving while an active product sits in the sub-category.
+        assertThat(mvc.post().uri("/api/v1/staff/categories/{id}/archive", usbCId).with(csrf()))
+                .hasStatus(HttpStatus.CONFLICT)
+                .bodyJson()
+                .extractingPath("$.code")
+                .isEqualTo("CATEGORY_IN_USE");
+        assertThat(mvc.post().uri("/api/v1/staff/categories/{id}/archive", cablesId).with(csrf()))
+                .hasStatus(HttpStatus.CONFLICT)
+                .bodyJson()
+                .extractingPath("$.code")
+                .isEqualTo("CATEGORY_IN_USE");
+
+        // Once the product is archived, the category can be archived and keeps its product history.
+        jdbc.sql("update products set is_active = false where slug = 'ugreen-2m-usb-c'").update();
+
+        assertThat(mvc.post().uri("/api/v1/staff/categories/{id}/archive", usbCId).with(csrf()))
+                .hasStatusOk()
+                .bodyJson()
+                .extractingPath("$.isActive")
+                .isEqualTo(false);
+        assertThat(mvc.post().uri("/api/v1/staff/categories/{id}/archive", cablesId).with(csrf()))
+                .hasStatusOk()
+                .bodyJson()
+                .extractingPath("$.isActive")
+                .isEqualTo(false);
+
+        // Archived categories disappear from the storefront tree.
+        assertThat(mvc.get().uri("/api/v1/public/categories"))
+                .hasStatusOk()
+                .bodyJson()
+                .extractingPath("$.length()")
+                .isEqualTo(0);
+
+        // The product row still points to its category for order/sales history.
+        Long productCategoryId =
+                jdbc.sql("select category_id from products where slug = 'ugreen-2m-usb-c'")
+                        .query(Long.class)
+                        .single();
+        assertThat(productCategoryId).isEqualTo(usbCId);
+
+        // Unarchiving a child while its parent is still archived is refused.
+        assertThat(mvc.post().uri("/api/v1/staff/categories/{id}/unarchive", usbCId).with(csrf()))
+                .hasStatus(HttpStatus.CONFLICT)
+                .bodyJson()
+                .extractingPath("$.code")
+                .isEqualTo("CATEGORY_PARENT_ARCHIVED");
+
+        // Unarchiving parent then child brings both back to the storefront.
+        assertThat(mvc.post().uri("/api/v1/staff/categories/{id}/unarchive", cablesId).with(csrf()))
+                .hasStatusOk();
+        assertThat(mvc.post().uri("/api/v1/staff/categories/{id}/unarchive", usbCId).with(csrf()))
+                .hasStatusOk();
+        assertThat(mvc.get().uri("/api/v1/public/categories"))
+                .hasStatusOk()
+                .bodyJson()
+                .extractingPath("$[0].children[0].slug")
+                .isEqualTo("usb-c");
+    }
+
+    private long createCategoryId(String name, Long parentId) {
+        String body =
+                parentId == null
+                        ? """
+                        { "name": "%s" }
+                        """
+                                .formatted(name)
+                        : """
+                        { "name": "%s", "parentId": %d }
+                        """
+                                .formatted(name, parentId);
+        var result =
+                mvc.post()
+                        .uri("/api/v1/staff/categories")
+                        .with(csrf())
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(body);
+        assertThat(result).hasStatus(HttpStatus.CREATED);
+        return jdbc.sql("select id from categories where name = :name order by id desc")
+                .param("name", name)
+                .query(Long.class)
+                .list()
+                .getFirst();
+    }
+}

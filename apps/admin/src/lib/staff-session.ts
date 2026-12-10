@@ -10,7 +10,7 @@ import {
   TrendingUpIcon,
   UsersIcon,
 } from "lucide-react";
-import { useCallback, useSyncExternalStore } from "react";
+import { createContext, useCallback, useContext, useSyncExternalStore } from "react";
 
 export type StaffRole = "admin" | "employee";
 
@@ -89,6 +89,13 @@ export interface AdminOnlySection {
 
 const ADMIN_ONLY_ROUTES: ReadonlyArray<{ prefix: string; section: AdminOnlySection }> = [
   {
+    prefix: "/products/categories",
+    section: {
+      title: "Categories",
+      detail: "Ask an admin if a category needs adding, renaming or archiving.",
+    },
+  },
+  {
     prefix: "/reports",
     section: {
       title: "Reports",
@@ -118,6 +125,15 @@ export function getAdminOnlySection(pathname: string): AdminOnlySection | null {
     }
   }
   return null;
+}
+
+export const StaffSessionContext = createContext<StaffSession>({
+  fullName: "Sothcheat",
+  role: "admin",
+});
+
+export function useStaffSession(): StaffSession {
+  return useContext(StaffSessionContext);
 }
 
 // Dev-only role switch until PLT-1 (#34) connects the real staff session.
