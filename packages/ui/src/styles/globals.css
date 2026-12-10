@@ -6,8 +6,47 @@
 @import "tailwindcss";
 @import "tw-animate-css";
 @import "shadcn/tailwind.css";
-@import "@fontsource-variable/manrope";
 @import "./tokens.css";
+
+/*
+ * Manrope, Latin only (the apps are English), from @fontsource-variable/manrope with its
+ * vertical metrics balanced. Its ascender (1.066em) is far taller than its descender (0.3em), so
+ * in any box the letters sat about 1px below the centre: buttons, inputs, badges and tabs all
+ * looked low. These overrides keep the same total height (1.366em) but put the line box's centre
+ * 0.315em above the baseline, halfway between the middle of lowercase and of capital letters, so
+ * centring a box centres its text. Metrics read from the font file: ascender 2132, descender 600,
+ * x-height 1080, cap height 1440, units per em 2000.
+ */
+@font-face {
+  font-family: "Manrope Variable";
+  font-style: normal;
+  font-display: swap;
+  font-weight: 200 800;
+  src: url("../../node_modules/@fontsource-variable/manrope/files/manrope-latin-wght-normal.woff2")
+    format("woff2-variations");
+  unicode-range:
+    U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+0304, U+0308, U+0329,
+    U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD;
+  ascent-override: 99.8%;
+  descent-override: 36.8%;
+  line-gap-override: 0%;
+}
+
+@font-face {
+  font-family: "Manrope Variable";
+  font-style: normal;
+  font-display: swap;
+  font-weight: 200 800;
+  src: url("../../node_modules/@fontsource-variable/manrope/files/manrope-latin-ext-wght-normal.woff2")
+    format("woff2-variations");
+  unicode-range:
+    U+0100-02BA, U+02BD-02C5, U+02C7-02CC, U+02CE-02D7, U+02DD-02FF, U+0304, U+0308, U+0329,
+    U+1D00-1DBF, U+1E00-1E9F, U+1EF2-1EFF, U+2020, U+20A0-20AB, U+20AD-20C0, U+2113, U+2C60-2C7F,
+    U+A720-A7FF;
+  ascent-override: 99.8%;
+  descent-override: 36.8%;
+  line-gap-override: 0%;
+}
 
 /* Tailwind scans the shared components and both apps. */
 @source "../components";
@@ -16,6 +55,16 @@
 
 /* `dark:` applies inside .dark, but not inside a .light island (the POS) within it. */
 @custom-variant dark (&:is(.dark *):not(:is(.light *)));
+
+/* DESIGN.md "Details": hover styles only for a mouse or trackpad. Tailwind's own `hover:` checks
+   only (hover: hover), which some touch devices match, leaving hover colours stuck after a tap. */
+@custom-variant hover {
+  @media (hover: hover) and (pointer: fine) {
+    &:hover {
+      @slot;
+    }
+  }
+}
 
 @theme {
   --font-sans:
@@ -110,9 +159,10 @@
   }
 }
 
-/* Controls: colours ease over 150ms, the press scale over 100ms (DESIGN.md "Motion"). */
+/* Controls: colours ease over 150ms, the press scale over 100ms (DESIGN.md "Motion").
+   `scale`, not `transform`: Tailwind v4's scale-* set the `scale` property. */
 @utility transition-control {
-  transition-property: background-color, border-color, color, box-shadow, transform;
+  transition-property: background-color, border-color, color, box-shadow, scale;
   transition-duration: 150ms, 150ms, 150ms, 150ms, 100ms;
   transition-timing-function: var(--ease-out);
 }
