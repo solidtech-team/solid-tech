@@ -10,7 +10,7 @@ The store's business rules: what the system must do and why. Every rule here is 
 
 This guide explains how the store works, so we build the right thing before writing code. Read **Big picture** first, then your own sections, then any section your module touches.
 
-- Each section names its **owner**: the person who builds that module.
+- Each section names who builds its stories. One person builds each story end to end (API and screen); the **Owner** line on the issue decides.
 - Every rule is decided. A case this guide doesn't cover is **not** yours to decide in code: ask Sothcheat, then add the answer here.
 - Names in `code` match the database schema (`docs/database/solid-tech-store.dbml`). The DBML already has every rule here; the database catches up story by story, see [Schema changes](#schema-changes-not-yet-in-the-database).
 - User stories in the backlog are written from this guide. If a story and this guide disagree, ask Sothcheat.
@@ -44,7 +44,7 @@ Solid Tech sells tech accessories in Phnom Penh: monitor arms, mice, keyboards, 
 2. `walk_in`: a customer buys in the shop at the POS.
 3. `telegram`: a customer orders by chatting in Telegram without the website; staff type the order in once it's paid.
 
-## Catalog — owner: Sophorn (API), Koemseng (admin screens)
+## Catalog — owners: Sophorn, Koemseng and Sothcheat (one per story)
 
 Every item we sell is a **variant**. Price and stock live on the variant, not on the product.
 
@@ -147,7 +147,7 @@ A website order holds its items for 30 minutes, so nobody else can buy the same 
 - A customer who pays within the hold goes straight to `confirmed`, at any hour. Most customers shop at night.
 - If nobody replies in time (say a 1:00 order while we sleep), the order expires. When the customer messages again with the order code, staff click **Reactivate**, which reserves the stock again if it's still available.
 
-## Website orders and the Telegram handoff — owners: Sophorn (storefront), Sothcheat (orders API)
+## Website orders and the Telegram handoff — owners: Sothcheat (checkout), Sophorn (cart)
 
 The website never takes payment. It saves the order, then hands the customer to Telegram to finish.
 

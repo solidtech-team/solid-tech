@@ -10,6 +10,18 @@ body:
       value: "As a <role>, I want <goal>, so that <benefit>."
     validations:
       required: true
+  - type: dropdown
+    id: builds
+    attributes:
+      label: Builds
+      description: The parts this story makes. One owner builds all of them.
+      multiple: true
+      options:
+        - API
+        - Admin app
+        - Storefront
+    validations:
+      required: true
   - type: textarea
     id: acceptance
     attributes:

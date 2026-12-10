@@ -29,13 +29,15 @@ plan, build**. Don't skip ahead, even when the issue looks small.
 
 ### 1. Restate (no code, no plan yet)
 
-1. `gh issue view <n>`: read the story, its acceptance criteria and the **Owner** line. If it
-   is blocked by an open issue (`gh issue view <n> --json blockedBy` or the issue page), stop
+1. `gh issue view <n>`: read the story, its acceptance criteria, and the **Builds** and
+   **Owner** lines. Builds says which parts the story makes: the API, the admin app, the
+   storefront, or a mix. If it is blocked by an open issue (`gh issue view <n> --json blockedBy` or the issue page), stop
    and say so.
-2. Read the sections of `docs/business-flow.md` for the module, the app's `AGENTS.md`, and for
-   UI work `DESIGN.md` and the screen's artboard.
+2. Read the sections of `docs/business-flow.md` for the module, the `AGENTS.md` of every app
+   in Builds, and for UI work `DESIGN.md` and the screen's artboard.
 3. Reply with, in your own words and briefly:
-   - **Goal:** what the story is for, in one or two sentences.
+   - **Goal:** what the story is for, and which app(s) and screen(s) it builds (from Builds
+     and the artboard), in one or two sentences.
    - **Criteria:** each acceptance criterion and how you will meet it.
    - **Rules used:** the `docs/business-flow.md` sections you relied on, by name.
    - **Out of scope:** what you will not build.
