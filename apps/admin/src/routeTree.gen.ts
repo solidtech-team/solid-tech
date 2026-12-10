@@ -16,13 +16,14 @@ import { Route as AppCustomersRouteImport } from './routes/_app/customers'
 import { Route as AppDesignSystemRouteImport } from './routes/_app/design-system'
 import { Route as AppOrdersRouteImport } from './routes/_app/orders'
 import { Route as AppPosRouteImport } from './routes/_app/pos'
-import { Route as AppProductsRouteImport } from './routes/_app/products'
 import { Route as AppReceiptsRouteImport } from './routes/_app/receipts'
 import { Route as AppReportsRouteImport } from './routes/_app/reports'
 import { Route as AppReturnsRouteImport } from './routes/_app/returns'
 import { Route as AppSettingsRouteImport } from './routes/_app/settings'
 import { Route as AppStaffRouteImport } from './routes/_app/staff'
 import { Route as AppStockRouteImport } from './routes/_app/stock'
+import { Route as AppProductsIndexRouteImport } from './routes/_app/products/index'
+import { Route as AppProductsCategoriesRouteImport } from './routes/_app/products/categories'
 
 const AppRoute = AppRouteImport.update({
   id: '/_app',
@@ -58,11 +59,6 @@ const AppPosRoute = AppPosRouteImport.update({
   path: '/pos',
   getParentRoute: () => AppRoute,
 } as any)
-const AppProductsRoute = AppProductsRouteImport.update({
-  id: '/products',
-  path: '/products',
-  getParentRoute: () => AppRoute,
-} as any)
 const AppReceiptsRoute = AppReceiptsRouteImport.update({
   id: '/receipts',
   path: '/receipts',
@@ -93,6 +89,16 @@ const AppStockRoute = AppStockRouteImport.update({
   path: '/stock',
   getParentRoute: () => AppRoute,
 } as any)
+const AppProductsIndexRoute = AppProductsIndexRouteImport.update({
+  id: '/products/',
+  path: '/products/',
+  getParentRoute: () => AppRoute,
+} as any)
+const AppProductsCategoriesRoute = AppProductsCategoriesRouteImport.update({
+  id: '/products/categories',
+  path: '/products/categories',
+  getParentRoute: () => AppRoute,
+} as any)
 
 export interface FileRoutesByFullPath {
   '/': typeof AppIndexRoute
@@ -101,13 +107,14 @@ export interface FileRoutesByFullPath {
   '/design-system': typeof AppDesignSystemRoute
   '/orders': typeof AppOrdersRoute
   '/pos': typeof AppPosRoute
-  '/products': typeof AppProductsRoute
   '/receipts': typeof AppReceiptsRoute
   '/reports': typeof AppReportsRoute
   '/returns': typeof AppReturnsRoute
   '/settings': typeof AppSettingsRoute
   '/staff': typeof AppStaffRoute
   '/stock': typeof AppStockRoute
+  '/products/categories': typeof AppProductsCategoriesRoute
+  '/products/': typeof AppProductsIndexRoute
 }
 export interface FileRoutesByTo {
   '/login': typeof LoginRoute
@@ -115,7 +122,6 @@ export interface FileRoutesByTo {
   '/design-system': typeof AppDesignSystemRoute
   '/orders': typeof AppOrdersRoute
   '/pos': typeof AppPosRoute
-  '/products': typeof AppProductsRoute
   '/receipts': typeof AppReceiptsRoute
   '/reports': typeof AppReportsRoute
   '/returns': typeof AppReturnsRoute
@@ -123,6 +129,8 @@ export interface FileRoutesByTo {
   '/staff': typeof AppStaffRoute
   '/stock': typeof AppStockRoute
   '/': typeof AppIndexRoute
+  '/products/categories': typeof AppProductsCategoriesRoute
+  '/products': typeof AppProductsIndexRoute
 }
 export interface FileRoutesById {
   __root__: typeof rootRouteImport
@@ -132,7 +140,6 @@ export interface FileRoutesById {
   '/_app/design-system': typeof AppDesignSystemRoute
   '/_app/orders': typeof AppOrdersRoute
   '/_app/pos': typeof AppPosRoute
-  '/_app/products': typeof AppProductsRoute
   '/_app/receipts': typeof AppReceiptsRoute
   '/_app/reports': typeof AppReportsRoute
   '/_app/returns': typeof AppReturnsRoute
@@ -140,6 +147,8 @@ export interface FileRoutesById {
   '/_app/staff': typeof AppStaffRoute
   '/_app/stock': typeof AppStockRoute
   '/_app/': typeof AppIndexRoute
+  '/_app/products/categories': typeof AppProductsCategoriesRoute
+  '/_app/products/': typeof AppProductsIndexRoute
 }
 export interface FileRouteTypes {
   fileRoutesByFullPath: FileRoutesByFullPath
@@ -150,13 +159,14 @@ export interface FileRouteTypes {
     | '/design-system'
     | '/orders'
     | '/pos'
-    | '/products'
     | '/receipts'
     | '/reports'
     | '/returns'
     | '/settings'
     | '/staff'
     | '/stock'
+    | '/products/categories'
+    | '/products/'
   fileRoutesByTo: FileRoutesByTo
   to:
     | '/login'
@@ -164,7 +174,6 @@ export interface FileRouteTypes {
     | '/design-system'
     | '/orders'
     | '/pos'
-    | '/products'
     | '/receipts'
     | '/reports'
     | '/returns'
@@ -172,6 +181,8 @@ export interface FileRouteTypes {
     | '/staff'
     | '/stock'
     | '/'
+    | '/products/categories'
+    | '/products'
   id:
     | '__root__'
     | '/_app'
@@ -180,7 +191,6 @@ export interface FileRouteTypes {
     | '/_app/design-system'
     | '/_app/orders'
     | '/_app/pos'
-    | '/_app/products'
     | '/_app/receipts'
     | '/_app/reports'
     | '/_app/returns'
@@ -188,6 +198,8 @@ export interface FileRouteTypes {
     | '/_app/staff'
     | '/_app/stock'
     | '/_app/'
+    | '/_app/products/categories'
+    | '/_app/products/'
   fileRoutesById: FileRoutesById
 }
 export interface RootRouteChildren {
@@ -246,13 +258,6 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AppPosRouteImport
       parentRoute: typeof AppRoute
     }
-    '/_app/products': {
-      id: '/_app/products'
-      path: '/products'
-      fullPath: '/products'
-      preLoaderRoute: typeof AppProductsRouteImport
-      parentRoute: typeof AppRoute
-    }
     '/_app/receipts': {
       id: '/_app/receipts'
       path: '/receipts'
@@ -295,6 +300,20 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AppStockRouteImport
       parentRoute: typeof AppRoute
     }
+    '/_app/products/': {
+      id: '/_app/products/'
+      path: '/products'
+      fullPath: '/products/'
+      preLoaderRoute: typeof AppProductsIndexRouteImport
+      parentRoute: typeof AppRoute
+    }
+    '/_app/products/categories': {
+      id: '/_app/products/categories'
+      path: '/products/categories'
+      fullPath: '/products/categories'
+      preLoaderRoute: typeof AppProductsCategoriesRouteImport
+      parentRoute: typeof AppRoute
+    }
   }
 }
 
@@ -303,7 +322,6 @@ interface AppRouteChildren {
   AppDesignSystemRoute: typeof AppDesignSystemRoute
   AppOrdersRoute: typeof AppOrdersRoute
   AppPosRoute: typeof AppPosRoute
-  AppProductsRoute: typeof AppProductsRoute
   AppReceiptsRoute: typeof AppReceiptsRoute
   AppReportsRoute: typeof AppReportsRoute
   AppReturnsRoute: typeof AppReturnsRoute
@@ -311,6 +329,8 @@ interface AppRouteChildren {
   AppStaffRoute: typeof AppStaffRoute
   AppStockRoute: typeof AppStockRoute
   AppIndexRoute: typeof AppIndexRoute
+  AppProductsCategoriesRoute: typeof AppProductsCategoriesRoute
+  AppProductsIndexRoute: typeof AppProductsIndexRoute
 }
 
 const AppRouteChildren: AppRouteChildren = {
@@ -318,7 +338,6 @@ const AppRouteChildren: AppRouteChildren = {
   AppDesignSystemRoute: AppDesignSystemRoute,
   AppOrdersRoute: AppOrdersRoute,
   AppPosRoute: AppPosRoute,
-  AppProductsRoute: AppProductsRoute,
   AppReceiptsRoute: AppReceiptsRoute,
   AppReportsRoute: AppReportsRoute,
   AppReturnsRoute: AppReturnsRoute,
@@ -326,6 +345,8 @@ const AppRouteChildren: AppRouteChildren = {
   AppStaffRoute: AppStaffRoute,
   AppStockRoute: AppStockRoute,
   AppIndexRoute: AppIndexRoute,
+  AppProductsCategoriesRoute: AppProductsCategoriesRoute,
+  AppProductsIndexRoute: AppProductsIndexRoute,
 }
 
 const AppRouteWithChildren = AppRoute._addFileChildren(AppRouteChildren)

@@ -43,6 +43,26 @@ export const problemMessages: Record<string, Message> = {
     title: "Not enough stock.",
     description: "Lower the quantity or take it off the sale.",
   },
+  CATEGORY_PARENT_NOT_FOUND: {
+    title: "That parent category doesn't exist.",
+    description: "Refresh the page and pick another main category.",
+  },
+  CATEGORY_NESTING_TOO_DEEP: {
+    title: "Sub-categories can't have their own sub-categories.",
+    description: "Pick a main category under Show it inside.",
+  },
+  CATEGORY_HAS_CHILDREN: {
+    title: "This category already has sub-categories.",
+    description: "Move its sub-categories out before placing it inside another category.",
+  },
+  CATEGORY_IN_USE: {
+    title: "This category still has products on sale.",
+    description: "Move or archive those products before archiving the category.",
+  },
+  CATEGORY_PARENT_ARCHIVED: {
+    title: "Its main category is archived.",
+    description: "Unarchive the main category first.",
+  },
   INTERNAL_ERROR: unexpected,
 };
 
