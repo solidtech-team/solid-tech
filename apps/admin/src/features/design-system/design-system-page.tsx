@@ -34,6 +34,7 @@ import {
 } from "@solid-tech/ui/components/field";
 import { Input } from "@solid-tech/ui/components/input";
 import { Separator } from "@solid-tech/ui/components/separator";
+import { Textarea } from "@solid-tech/ui/components/textarea";
 import {
   Sheet,
   SheetContent,
@@ -210,6 +211,12 @@ export function DesignSystemPage() {
           <Field>
             <FieldLabel htmlFor="ds-off">Supplier</FieldLabel>
             <Input id="ds-off" defaultValue="Archived supplier" disabled />
+          </Field>
+          <Field>
+            <FieldLabel htmlFor="ds-note">
+              Note <span className="font-normal text-ink-muted">Optional</span>
+            </FieldLabel>
+            <Textarea id="ds-note" placeholder="What they sell, delivery days" />
           </Field>
         </FieldGroup>
       </Section>

@@ -12,6 +12,8 @@ servers:
 tags:
   - name: platform
     description: Health and cross-cutting endpoints
+  - name: receiving
+    description: Suppliers, stock arrivals and costing
 paths:
   /api/v1/public/ping:
     get:
@@ -25,6 +27,106 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/Ping"
+  /api/v1/staff/suppliers:
+    get:
+      tags: [receiving]
+      operationId: listSuppliers
+      summary: List suppliers, optionally filtered by name, phone or Telegram
+      parameters:
+        - name: q
+          in: query
+          required: false
+          description: Case-insensitive search across name, phone and Telegram username.
+          schema:
+            type: string
+            maxLength: 100
+      responses:
+        "200":
+          description: Matching suppliers with usage counts.
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/Supplier"
+        "401":
+          description: Not signed in.
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+    post:
+      tags: [receiving]
+      operationId: createSupplier
+      summary: Create a supplier
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/CreateSupplierRequest"
+      responses:
+        "201":
+          description: Supplier created.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Supplier"
+        "400":
+          description: Invalid fields.
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+        "401":
+          description: Not signed in.
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+  /api/v1/staff/suppliers/{id}:
+    patch:
+      tags: [receiving]
+      operationId: updateSupplier
+      summary: Update a supplier's details
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: integer
+            format: int64
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/UpdateSupplierRequest"
+      responses:
+        "200":
+          description: Supplier updated.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Supplier"
+        "400":
+          description: Invalid fields.
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+        "401":
+          description: Not signed in.
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+        "404":
+          description: Supplier not found.
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
 components:
   schemas:
     Ping:
@@ -35,6 +137,81 @@ components:
           type: string
           description: Always "ok" when the API answers.
           examples: [ok]
+    Supplier:
+      type: object
+      required: [id, name, defaultProductCount, arrivalCount]
+      properties:
+        id:
+          type: integer
+          format: int64
+        name:
+          type: string
+          examples: [Sun Tech Supply]
+        phone:
+          type: [string, "null"]
+          description: Normalised international phone number, e.g. +85512345678.
+          examples: ["+85512345678"]
+        telegram:
+          type: [string, "null"]
+          description: Telegram username without leading @.
+          examples: [suntechsupply]
+        note:
+          type: [string, "null"]
+          examples: [Cables, mice and accessories. Delivers Tuesday and Friday.]
+        defaultProductCount:
+          type: integer
+          format: int32
+          description: Number of products using this supplier as their default supplier.
+        arrivalCount:
+          type: integer
+          format: int32
+          description: Number of stock arrivals recorded from this supplier.
+        lastArrivalAt:
+          type: [string, "null"]
+          format: date-time
+          description: UTC timestamp of the most recent stock arrival from this supplier.
+    CreateSupplierRequest:
+      type: object
+      required: [name]
+      properties:
+        name:
+          type: string
+          minLength: 1
+          maxLength: 100
+          examples: [Sun Tech Supply]
+        phone:
+          type: [string, "null"]
+          maxLength: 30
+          examples: ["012 345 678"]
+        telegram:
+          type: [string, "null"]
+          maxLength: 120
+          examples: [suntechsupply]
+        note:
+          type: [string, "null"]
+          maxLength: 2000
+          examples: [Cables, mice and accessories. Delivers Tuesday and Friday.]
+    UpdateSupplierRequest:
+      type: object
+      required: [name]
+      properties:
+        name:
+          type: string
+          minLength: 1
+          maxLength: 100
+          examples: [Sun Tech Supply]
+        phone:
+          type: [string, "null"]
+          maxLength: 30
+          examples: ["012 345 678"]
+        telegram:
+          type: [string, "null"]
+          maxLength: 120
+          examples: [suntechsupply]
+        note:
+          type: [string, "null"]
+          maxLength: 2000
+          examples: [Cables, mice and accessories. Delivers Tuesday and Friday.]
     ProblemDetail:
       type: object
       description: |

@@ -95,6 +95,17 @@ describe("problemNotice", () => {
       title: "Not enough stock.",
       description: "Lower the quantity or take it off the sale.",
     });
+    expect(problemNotice(problem("INVALID_PHONE", 400))).toEqual({
+      kind: "problem",
+      title: "That phone number doesn't look right.",
+      description:
+        "Use 9 or 10 local digits like 012 345 678, or an international number starting with +.",
+    });
+    expect(problemNotice(problem("INVALID_TELEGRAM", 400))).toEqual({
+      kind: "problem",
+      title: "That Telegram username doesn't look right.",
+      description: "Use 5 to 32 letters, numbers or underscores, or paste a t.me link.",
+    });
   });
 
   it("never shows the server's detail", () => {
