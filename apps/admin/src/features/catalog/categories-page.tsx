@@ -189,13 +189,13 @@ export function CategoriesPage({ tab }: { tab: CategoryTab }) {
               <TabsList>
                 <TabsTrigger value="active">
                   In use{" "}
-                  <span className="ml-1 font-normal text-ink-muted tabular-nums">
+                  <span className="ml-1 font-medium text-ink-muted tabular-nums">
                     {activeCount}
                   </span>
                 </TabsTrigger>
                 <TabsTrigger value="archived">
                   Archived{" "}
-                  <span className="ml-1 font-normal text-ink-muted tabular-nums">
+                  <span className="ml-1 font-medium text-ink-muted tabular-nums">
                     {archivedRows.length}
                   </span>
                 </TabsTrigger>
@@ -237,7 +237,7 @@ export function CategoriesPage({ tab }: { tab: CategoryTab }) {
           )}
 
           <CardFooter className="justify-start">
-            <p className="type-body-sm text-ink-muted">
+            <p className="type-body-sm text-pretty text-ink-muted">
               Sub-categories show inside their parent in the website menu. Archive a category from
               Edit, once nothing on sale is in it.
             </p>
@@ -363,7 +363,7 @@ function EmptyCategories({ tab, onAdd }: { tab: CategoryTab; onAdd: () => void }
           : "Categories you archive appear here and can be brought back any time."}
       </p>
       {tab === "active" && (
-        <Button onClick={onAdd} className="mt-2">
+        <Button type="button" variant="secondary" onClick={onAdd} className="mt-2">
           <PlusIcon strokeWidth={2} aria-hidden="true" data-icon="inline-start" />
           Add category
         </Button>

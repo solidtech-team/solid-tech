@@ -28,15 +28,15 @@ export function ProductsHeader({
         {actions && <div className="flex flex-wrap gap-2">{actions}</div>}
       </div>
 
-      <nav
-        aria-label="Products pages"
-        className="flex gap-1 overflow-x-auto overflow-y-hidden border-b border-line"
-      >
-        <PageTab to="/products" label="Products" count={productsCount} exact />
-        {isAdmin && (
+      {isAdmin && (
+        <nav
+          aria-label="Products pages"
+          className="flex gap-1 overflow-x-auto overflow-y-hidden border-b border-line"
+        >
+          <PageTab to="/products" label="Products" count={productsCount} exact />
           <PageTab to="/products/categories" label="Categories" count={categoriesCount} />
-        )}
-      </nav>
+        </nav>
+      )}
     </header>
   );
 }
@@ -57,18 +57,19 @@ function PageTab({
       to={to}
       activeOptions={exact ? { exact: true } : undefined}
       className={cn(
-        "relative inline-flex h-tap-target shrink-0 items-center gap-1 border-b-2 px-3 type-label no-underline transition-control",
+        "relative inline-flex h-tap-target shrink-0 items-center gap-1 px-3 type-label whitespace-nowrap no-underline transition-control",
+        "after:absolute after:inset-x-0 after:bottom-0 after:h-0.5 after:rounded-full after:bg-primary after:transition-opacity",
       )}
       activeProps={{
-        className: "border-primary text-ink",
+        className: "text-ink after:opacity-100",
       }}
       inactiveProps={{
-        className: "border-transparent text-ink-muted hover:text-ink",
+        className: "text-ink-muted hover:text-ink after:opacity-0",
       }}
     >
       <span>{label}</span>
       {count !== undefined && (
-        <span className="font-normal text-ink-muted tabular-nums">{count}</span>
+        <span className="font-medium text-ink-muted tabular-nums">{count}</span>
       )}
     </Link>
   );
