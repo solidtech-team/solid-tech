@@ -33,6 +33,7 @@ import {
   FieldLabel,
 } from "@solid-tech/ui/components/field";
 import { Input } from "@solid-tech/ui/components/input";
+import { Select } from "@solid-tech/ui/components/select";
 import { Separator } from "@solid-tech/ui/components/separator";
 import {
   Sheet,
@@ -210,6 +211,20 @@ export function DesignSystemPage() {
           <Field>
             <FieldLabel htmlFor="ds-off">Supplier</FieldLabel>
             <Input id="ds-off" defaultValue="Archived supplier" disabled />
+          </Field>
+          <Field>
+            <FieldLabel htmlFor="ds-select">Show it inside</FieldLabel>
+            <Select id="ds-select" defaultValue="accessories">
+              <option value="">Nothing: it’s a main category</option>
+              <option value="keyboards">Keyboards</option>
+              <option value="accessories">Accessories</option>
+            </Select>
+          </Field>
+          <Field data-disabled>
+            <FieldLabel htmlFor="ds-select-off">Disabled select</FieldLabel>
+            <Select id="ds-select-off" defaultValue="" disabled>
+              <option value="">Nothing: it’s a main category</option>
+            </Select>
           </Field>
         </FieldGroup>
       </Section>

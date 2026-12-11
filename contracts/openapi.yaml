@@ -12,6 +12,8 @@ servers:
 tags:
   - name: platform
     description: Health and cross-cutting endpoints
+  - name: catalog
+    description: Categories, products, variants and bundles
 paths:
   /api/v1/public/ping:
     get:
@@ -25,6 +27,204 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/Ping"
+  /api/v1/public/categories:
+    get:
+      tags: [catalog]
+      operationId: listPublicCategories
+      summary: List active categories nested under their parent for the storefront
+      responses:
+        "200":
+          description: Active main categories with their active sub-categories.
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/PublicCategory"
+  /api/v1/staff/categories:
+    get:
+      tags: [catalog]
+      operationId: listStaffCategories
+      summary: List all categories (active and archived) for staff
+      responses:
+        "200":
+          description: All categories with direct active product counts.
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/Category"
+        "401":
+          description: Not signed in.
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+    post:
+      tags: [catalog]
+      operationId: createCategory
+      summary: Create a category or sub-category
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/CreateCategoryRequest"
+      responses:
+        "201":
+          description: Category created with a unique slug.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Category"
+        "400":
+          description: Invalid fields.
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+        "401":
+          description: Not signed in.
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+        "404":
+          description: Parent category not found.
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+        "409":
+          description: Parent category cannot hold sub-categories.
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+  /api/v1/staff/categories/{id}:
+    patch:
+      tags: [catalog]
+      operationId: updateCategory
+      summary: Rename or reparent a category without changing its slug
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: integer
+            format: int64
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/UpdateCategoryRequest"
+      responses:
+        "200":
+          description: Category updated.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Category"
+        "400":
+          description: Invalid fields.
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+        "401":
+          description: Not signed in.
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+        "404":
+          description: Category or parent category not found.
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+        "409":
+          description: Nesting rule violated.
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+  /api/v1/staff/categories/{id}/archive:
+    post:
+      tags: [catalog]
+      operationId: archiveCategory
+      summary: Archive a category once no active products are in it
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: integer
+            format: int64
+      responses:
+        "200":
+          description: Category archived.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Category"
+        "401":
+          description: Not signed in.
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+        "404":
+          description: Category not found.
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+        "409":
+          description: Category still has products on sale.
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+  /api/v1/staff/categories/{id}/unarchive:
+    post:
+      tags: [catalog]
+      operationId: unarchiveCategory
+      summary: Restore an archived category
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: integer
+            format: int64
+      responses:
+        "200":
+          description: Category restored.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Category"
+        "401":
+          description: Not signed in.
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+        "404":
+          description: Category not found.
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+        "409":
+          description: Parent category is still archived.
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
 components:
   schemas:
     Ping:
@@ -35,6 +235,85 @@ components:
           type: string
           description: Always "ok" when the API answers.
           examples: [ok]
+    Category:
+      type: object
+      required: [id, name, slug, isActive, activeProductCount]
+      properties:
+        id:
+          type: integer
+          format: int64
+        parentId:
+          type: [integer, "null"]
+          format: int64
+          description: Parent category id for a sub-category, or null for a main category.
+        name:
+          type: string
+          examples: [Gaming mice]
+        slug:
+          type: string
+          examples: [gaming-mice]
+        isActive:
+          type: boolean
+        activeProductCount:
+          type: integer
+          format: int32
+          description: Number of active products directly in this category.
+    CreateCategoryRequest:
+      type: object
+      required: [name]
+      properties:
+        name:
+          type: string
+          minLength: 1
+          maxLength: 100
+          examples: [Light bars]
+        parentId:
+          type: [integer, "null"]
+          format: int64
+          description: Active main category id, or null for a main category.
+    UpdateCategoryRequest:
+      type: object
+      required: [name]
+      properties:
+        name:
+          type: string
+          minLength: 1
+          maxLength: 100
+          examples: [Mechanical keyboards]
+        parentId:
+          type: [integer, "null"]
+          format: int64
+          description: Active main category id, or null for a main category.
+    PublicCategoryChild:
+      type: object
+      required: [id, name, slug]
+      properties:
+        id:
+          type: integer
+          format: int64
+        name:
+          type: string
+          examples: [Gaming mice]
+        slug:
+          type: string
+          examples: [gaming-mice]
+    PublicCategory:
+      type: object
+      required: [id, name, slug, children]
+      properties:
+        id:
+          type: integer
+          format: int64
+        name:
+          type: string
+          examples: [Mice]
+        slug:
+          type: string
+          examples: [mice]
+        children:
+          type: array
+          items:
+            $ref: "#/components/schemas/PublicCategoryChild"
     ProblemDetail:
       type: object
       description: |

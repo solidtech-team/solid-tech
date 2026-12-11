@@ -95,6 +95,31 @@ describe("problemNotice", () => {
       title: "Not enough stock.",
       description: "Lower the quantity or take it off the sale.",
     });
+    expect(problemNotice(problem("CATEGORY_PARENT_NOT_FOUND", 404))).toEqual({
+      kind: "problem",
+      title: "That parent category doesn't exist.",
+      description: "Refresh the page and pick another main category.",
+    });
+    expect(problemNotice(problem("CATEGORY_NESTING_TOO_DEEP"))).toEqual({
+      kind: "problem",
+      title: "Sub-categories can't have their own sub-categories.",
+      description: "Pick a main category under Show it inside.",
+    });
+    expect(problemNotice(problem("CATEGORY_HAS_CHILDREN"))).toEqual({
+      kind: "problem",
+      title: "This category already has sub-categories.",
+      description: "Move its sub-categories out before placing it inside another category.",
+    });
+    expect(problemNotice(problem("CATEGORY_IN_USE"))).toEqual({
+      kind: "problem",
+      title: "This category still has products on sale.",
+      description: "Move or archive those products before archiving the category.",
+    });
+    expect(problemNotice(problem("CATEGORY_PARENT_ARCHIVED"))).toEqual({
+      kind: "problem",
+      title: "Its main category is archived.",
+      description: "Unarchive the main category first.",
+    });
   });
 
   it("never shows the server's detail", () => {
