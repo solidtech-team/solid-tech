@@ -27,15 +27,15 @@ Solid Tech sells tech accessories in Phnom Penh: monitor arms, mice, keyboards, 
 | Part | Used by | What it does |
 | --- | --- | --- |
 | Storefront (website) | Customers | Browse products, prices and live stock; build a cart; check out, then finish in Telegram |
-| Admin app | Admins and the employee | Products, stock, POS for walk-in sales, orders, stock arrivals, returns, reports |
+| Admin app | Admins and the employee | Products, stock, POS for walk-in sales, orders, China orders and batches, returns, reports |
 | API + database | Both apps | Holds every rule: stock, prices, money, who may see what |
 
 **People and what they can do:**
 
 | Role | Who | Can | Can't |
 | --- | --- | --- | --- |
-| Admin | Sothcheat and his sister | Everything: products, cost and sale price, suppliers, stock, orders, discount approval, staff, profit reports. Admins also sell. | — |
-| Employee | 1 account today | Chat with customers, handle orders, POS sales, pack orders, record stock arrivals (quantities only), correct counts with a reason, see own sales totals | See cost or profit anywhere |
+| Admin | Sothcheat and his sister | Everything: products, cost and sale price, product links, CNY top-ups, China orders and batches, stock, orders, discount approval, staff, profit reports. Admins also sell. | — |
+| Employee | 1 account today | Chat with customers, handle orders, POS sales, pack orders, receive batches (boxes, sizes and quantities, never prices), see which products are on the way, correct counts with a reason, see own sales totals | See cost or profit anywhere |
 | Customer | No account | Shop on the website; identified by phone number | Log in |
 
 **Three ways an order arrives**, all stored in the same `orders` table with a `channel`:
@@ -94,7 +94,7 @@ Each movement records: the variant, the change (+ in, − out), the stock after 
 
 | Reason | When it happens | Change | Linked to |
 | --- | --- | --- | --- |
-| `received` | A stock arrival is recorded | + | receipt line |
+| `received` | A box from a batch is received | + | box line |
 | `sale` | An order is confirmed, or a walk-in sale completes | − | order line |
 | `sale_cancelled` | A cancelled order's goods come back, including a parcel returned mid-delivery | + | order line |
 | `return_restock` | A change-of-mind return that is complete and undamaged | + | return |
@@ -307,29 +307,136 @@ There is no fixed spend rule; each case is decided in the chat. The bot steps ar
 
 ## Receiving and costing — owner: Koemseng
 
-A stock arrival is recorded in two steps by two people, because the employee knows the quantities but only admins know the costs.
+Everything we sell is bought in China on **Pinduoduo, Taobao or 1688**. There are no suppliers to keep: a product keeps the links we buy it from.
 
-1. **The employee records the arrival.** A `stock_receipts` row with status `pending_cost`, one line per variant with quantity and supplier. Stock goes up right away (`received` movement), so it can be sold the same day. The current stock and average cost are captured on each line (`stock_before`, `avg_cost_before`).
-2. **An admin costs it later.** They enter each line's unit cost and the delivery cost for that batch line. The receipt becomes `costed`, and the system works out the landed cost and the new average cost.
+1. An admin buys CNY with USD (a **top-up**) into Alipay, then spends that balance over several orders.
+2. Each **China order** comes from one store and is priced in CNY. The store ships it inside China to the **forwarder** (LODA or CTT today) and gives a **China tracking number**.
+3. The forwarder waits for our other orders and combines them into one **batch** (sometimes just one order), then ships it to Phnom Penh. It charges **one fee for the whole batch**, always in USD.
+4. The employee receives the boxes, counts what is inside and measures them. Stock goes up then.
+5. An admin enters the batch fee. The system splits it over the boxes and works out each unit's landed cost and the new average cost.
 
-**Landed unit cost** = unit cost + (delivery cost ÷ quantity)
+Only admins see top-ups, China orders, links, prices and fees. The employee sees the batch code, the forwarder's name and the boxes they record.
+
+### 1. Product links (admin)
+
+A product has one or more links (`product_links`): the platform and the URL, and a variant when the link is for one variant only (rare). We don't keep store names, because they are in Chinese. When we switch stores (out of stock, price up), the admin adds the new link and marks the old one not current; old links stay as history.
+
+### 2. Top-ups and the average rate (admin)
+
+A top-up (`cny_topups`) records the USD exchanged and the CNY received. The CNY balance and its USD value work like stock and average cost:
+
+- **CNY balance** = all top-ups − all China orders that aren't cancelled (in CNY).
+- **USD value of the balance** = the same, in USD (each order at its own rate).
+- **Average rate** = CNY balance ÷ USD value.
+
+A new China order saves the average rate at that moment (`cny_per_usd`) and keeps it; later top-ups never change it.
+
+**Example:** top-up $500 at 6.56 = ¥3,280. Orders spend ¥3,000, leaving ¥280 worth $42.68. Top-up $300 at 6.90 = ¥2,070. The balance is now ¥2,350, worth $342.68, so the average rate is 6.857651. The next order of ¥1,000 costs $145.82.
+
+The balance is store money only. If an admin spends Alipay money on something else, they keep track of it themselves; the system doesn't.
+
+### 3. China orders (admin)
+
+When an admin places an order on a platform, they enter it (`china_orders`, `china_order_items`): the platform, the platform's order number, the date, and each line's variant, quantity and CNY unit price (optionally the link it was bought from). China shipping is optional: most stores include it in the price. When the store ships, the admin adds the China tracking number.
+
+From then until it arrives, the order's variants show **On the way** (see below). An order cancelled and refunded on the platform becomes `cancelled`, and its CNY is back in the balance.
+
+### 4. Forwarders and batches (admin)
+
+Forwarders (`forwarders`) are a list admins can add to. Each one says how it charges: **LODA by weight** (small orders) and **CTT by volume** (big orders, such as 50 monitor arms).
+
+When the forwarder combines orders, the admin creates the batch (`batches`):
+
+- **Our batch code** `B-YYMMDD-NN` (numbering restarts daily), which everyone uses. The forwarder's own tracking code is kept as text, in whatever format it gives.
+- The forwarder, and how this batch is charged: weight or volume, pre-filled from the forwarder, which the admin can change.
+- The China orders in it (`batch_parcels`). Each parcel can have its weight from the forwarder app, if the app shows it. The batch's total weight is optional too.
+- The date it was sent. When it leaves, the admin marks it `sent`, and the employee can receive it.
+
+An order is rarely split across two batches. When it is, it is a parcel in each batch.
+
+### 5. Receiving the boxes (employee)
+
+The employee opens a `sent` batch and records each box (`batch_boxes`, `batch_box_items`):
+
+- **What's inside:** each variant and how many. This is what counts as received.
+- **The China tracking number**, if the label can be seen. It's optional: when the forwarder's label covers it, skip it. The admin matches the box to its China order when costing.
+- **The size** (length × width × height in cm), for a batch charged by volume. For a weight batch the weights come from the forwarder app, so there's nothing to measure.
+
+Saving a box adds a `received` movement for each line: stock goes up right away and can be sold the same day. Each line captures the current stock and average cost (`stock_before`, `avg_cost_before`). The batch becomes `receiving`, and the day of its first box is its arrival date. Boxes of one batch may come on different days, and one delivery may bring more than one batch: each box goes into its own batch.
+
+### 6. Costing the batch (admin)
+
+When all the boxes are in and the fee is known, the admin costs the batch:
+
+1. Enter the fee (USD). Match any box that has no China order yet.
+2. The system **suggests each parcel's share** of the fee:
+   - weight batch: fee × parcel weight ÷ total parcel weight;
+   - volume batch: fee × the parcel's box volume ÷ total box volume;
+   - if any parcel is missing its weight (or a box its size), there is no suggestion and the admin types the shares.
+3. Each line gets its share of its parcel's fee, plus the order's China shipping (CNY ÷ rate). A parcel with one product gives it the whole amount. A parcel with several products has no rule: the admin types each line's share, and they must add up to the parcel's amount.
+
+The admin can change any share. The parcel shares must add up exactly to the fee: a $5.00 batch with parcels of 2.0 kg and 0.5 kg gets $4.00 + $1.00.
+4. Confirm. Each line gets its cost, the variants get their new average cost, sales made before costing are recalculated, the batch becomes `costed`, and its China orders become `arrived`. If an order still has boxes coming in another batch, the admin leaves it `ordered`.
+
+**Unit cost** = the China order line's CNY price ÷ that order's rate (`cny_per_usd`)
+
+**Landed unit cost** = unit cost + (the line's shipping share ÷ quantity)
 
 **New average cost** (the variant's `avg_cost`) = (stock_before × avg_cost_before + quantity × landed unit cost) ÷ (stock_before + quantity)
 
-**Worked example:** 5 mice on hand at an average of $10.00. 10 arrive at $11.00 each, with $5.00 delivery for the batch.
+**Worked example:** batch B-261213-01 at CTT (volume), fee $30.00, both orders at a rate of 6.50.
 
-- Landed unit cost = $11.00 + $5.00 ÷ 10 = $11.50
-- New average = (5 × $10.00 + 10 × $11.50) ÷ 15 = $11.00
+| China order | Received | CNY price | Unit cost | Box | Volume | Fee share | Landed unit cost |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| A | 10 monitor arms | ¥130.00 | $20.00 | 60 × 40 × 30 cm | 72,000 cm³ | $22.50 | $20.00 + $22.50 ÷ 10 = $22.25 |
+| B | 20 mice | ¥39.00 | $6.00 | 40 × 30 × 20 cm | 24,000 cm³ | $7.50 | $6.00 + $7.50 ÷ 20 = $6.375 |
 
-**Provisional costs:** a sale made between arrival and costing uses the old average, and its line is marked `cost_is_provisional`. Once the receipt is costed, those lines' costs are recalculated so profit is right.
+- A's share = $30.00 × 72,000 ÷ 96,000 = $22.50; B's share = $30.00 × 24,000 ÷ 96,000 = $7.50.
+- 5 monitor arms were on hand at an average of $21.00. New average = (5 × $21.00 + 10 × $22.25) ÷ 15 = $21.8333.
+- At LODA (weight), parcels of 2.0 kg and 0.5 kg with a $10.00 fee get $8.00 and $2.00.
+
+**Numbers and rounding:**
+
+| What | Kept to | Why |
+| --- | --- | --- |
+| Money that was paid: fees, top-ups, prices (USD and CNY), fee and line shares | 2 decimals (cents, fen) | It is real money; shares must add back to the cent |
+| Rates (`cny_per_usd`) | 6 decimals | A rate rounded to 4 decimals is off by up to $0.01 per $1,000 |
+| Unit cost, landed unit cost, average cost | 4 decimals | So the average doesn't drift over many arrivals; shown rounded to cents |
+| Weight | 3 decimals (kg, so grams) | Forwarder apps show grams |
+| Box sides | 1 decimal (cm) | A tape measure |
+
+Each result is rounded once, half up, at the end of its calculation, never in between. When shares don't divide to the cent, each is rounded down and the leftover cents go, one each, to the shares that lost the most to rounding (on a tie, the one listed first): $5.00 over 3 equal parcels is $1.67 + $1.67 + $1.66.
+
+**Provisional costs:** a sale made between receiving and costing uses the old average, and its line is marked `cost_is_provisional`. Once the batch is costed, those lines' costs are recalculated so profit is right.
 
 **Rules:**
 
-- The employee never sees cost: not on this screen, not in any API response.
-- Suppliers (`suppliers`): name, phone, Telegram, note. Each product has a default supplier that pre-fills receipts; the real supplier is chosen per receipt line.
-- Each receipt has a code, who received it and when, and who costed it and when.
+- The employee never sees cost: no price, fee, rate, China order, link or top-up, on any screen or in any API response.
+- Costing shows, per China order, how many of each variant were ordered and received. For a missing unit, the admin claims it from the store using the China tracking number (see [Open questions](#open-questions)).
+- Each batch records who costed it and when; each box records who received it and when.
+- **Known limit:** if the same variant is in two batches that are both received before either is costed, the second one's average can be slightly off. This rarely happens (one order usually restocks everything a product needs), so the system doesn't handle it.
 
-**Decided:** provisional sales are recalculated with the **new average cost**. With average costing, old and new stock are mixed, so nobody knows which unit was sold (worked example in the comment).
+**Decided:** provisional sales are recalculated with the **new average cost**. With average costing, old and new stock are mixed, so nobody knows which unit was sold.
+
+### On the way
+
+A variant is **on the way** while it is on a China order that is still `ordered` and its batch hasn't started receiving.
+
+A variant is **low on stock** when its available stock is at or below the product's `low_stock_threshold`, or the setting `low_stock_threshold` when the product has none. Admins set both.
+
+**Staff** (POS and stock list) see the tag only when it matters, and never a quantity, a date or the order's status:
+
+| Variant | On a China order? | Staff see |
+| --- | --- | --- |
+| Above the low-stock number | any | nothing extra |
+| Low or out of stock | no | Low stock / Out of stock |
+| Low or out of stock | yes | Low stock / Out of stock + **On the way** |
+
+**Admins** see, in the stock screen, the quantity on the way and the order date for every variant on an open China order. The storefront never shows it, because arrival dates are unreliable.
+
+### Batch report (admin)
+
+Per batch: forwarder, fee, CNY and USD cost of its orders, and days from sent to arrived. Per forwarder: total fees and average days.
 
 ## Returns and exchanges — owner: Sothcheat
 
@@ -420,6 +527,7 @@ Staff accounts and store-wide settings are managed by admins in the admin app.
 | `courier_return_days` | 7 | Days after hand-off a parcel can still be recorded as returned by courier |
 | `change_of_mind_days` | 3 | Days after purchase a like-new item can be exchanged |
 | `exchange_fee` | 2.00 | USD fee charged on a change-of-mind exchange |
+| `low_stock_threshold` | 3 | Available stock at or below this is "low", unless the product sets its own number |
 
 **Audit log** (`order_events`): every change to an order (created, acknowledged, item added, discount applied, cancelled, released…) is saved with who, when and the before/after values.
 
@@ -432,9 +540,16 @@ Staff accounts and store-wide settings are managed by admins in the admin app.
 | Available | On hand minus active reservations. What we may sell. |
 | Reservation | A hold on stock for a website order, with an expiry time. |
 | Movement | One row in the stock ledger: a + or − change with a reason. |
-| Landed cost | Unit cost plus that unit's share of the batch delivery cost. |
+| China order | One order on Pinduoduo, Taobao or 1688, from one store, priced in CNY. |
+| Top-up | USD exchanged for CNY in Alipay; the balance pays for China orders. |
+| Average rate | CNY balance ÷ its USD value; saved on each China order. |
+| Forwarder | The company that combines our China orders and ships them to Phnom Penh (LODA, CTT). |
+| Batch | One forwarder shipment of one or more China orders, with one fee. Code `B-YYMMDD-NN`. |
+| Parcel | One China order inside a batch. |
+| Landed cost | Unit cost (CNY price ÷ rate) plus that unit's share of the forwarder fee and any China shipping. |
+| On the way | A variant on a China order that hasn't arrived yet. |
 | Average cost | Weighted average landed cost of the units we hold (admin only). |
-| Provisional cost | Cost on a sale made before its stock arrival was costed; recalculated later. |
+| Provisional cost | Cost on a sale made before its batch was costed; recalculated later. |
 | Snapshot | A copy of name, price or cost saved on the order line at sale time. |
 | Business day | The day a sale counts for in reports (delivery orders after 19:30 move to the next day). |
 | Exchange credit | Value of a returned unit used to pay for a new order. |
@@ -463,7 +578,12 @@ Staff accounts and store-wide settings are managed by admins in the admin app.
 | Setting `courier_return_days` = 7 | ORD-9 #72 |
 | `orders`: keep `discount_total`; add `discount_percent` (nullable), `discount_reason`, `discount_decided_by` (an admin, FK to `staff`), with a CHECK that a discount has both. `order_items`: keep `discount_amount` (bundle lines only); remove `discount_reason` and `discount_approved_by`. No discount-requests table | ORD-10 #73 |
 | `payment_method`: keep `cash`, `aba`, `exchange_credit`; remove `acleda`, `wing`, `khqr`, `other`, `warranty_credit`. `payments`: CHECKs | PAY-1 #76 |
-| `stock_receipt_items`: costs to 4 decimals; CHECKs | RCV-2 #79 |
+| Remove `suppliers`, `products.default_supplier_id`, `stock_receipts`, `stock_receipt_items` and `stock_movements.receipt_item_id`; add `product_links` | RCV-1 #78 |
+| Add `cny_topups` | RCV-4 (new) |
+| Add `china_orders` and `china_order_items` | RCV-5 (new) |
+| Add `forwarders` (starting rows LODA by weight, CTT by volume), `batches` and `batch_parcels` | RCV-6 (new) |
+| `products`: add `low_stock_threshold`; setting `low_stock_threshold` = 3 | RCV-7 (new) |
+| Add `batch_boxes` and `batch_box_items`; `stock_movements` gets `box_item_id` | RCV-2 #79 |
 | `warranty_claims` becomes `returns`: types `defect` and `change_of_mind`, `unit_condition`, `quantity`, `reason`, `exchange_fee`, `credit_amount`; `stock_movements.warranty_claim_id` becomes `return_id` | RET-1 #81 |
 | Settings `change_of_mind_days` = 3 and `exchange_fee` = 2.00 | RET-3 #83 |
 | `staff`: add `must_change_password` (boolean, default false) | SET-1 #89 |
@@ -472,6 +592,15 @@ Staff accounts and store-wide settings are managed by admins in the admin app.
 - Keys stay `bigint` identity, as in V1.
 - A story that migrates a table also adds that table's CHECK constraints from the DBML, with the names written there.
 - The Telegram bot token and admin group chat id go in environment config, not the database.
+
+## Open questions
+
+Not decided, and not built: the admin does these by hand. If the store later wants a rule, Sothcheat asks his sister and the answer goes here.
+
+| Question | Today |
+| --- | --- |
+| Splitting a parcel's fee between different products in one box (for example 5 mice + 5 mousepads): by each line's CNY value, by quantity, or another way? | The admin types each line's share. |
+| Missing units: when the store sends replacements (maybe in a later batch) or refunds part of an order, how is it recorded, and does the money for units that never came go into the cost? | The admin enters a replacement as a new China order at ¥0 with a note. Received units cost their own price. |
 
 ## Not in v1
 
