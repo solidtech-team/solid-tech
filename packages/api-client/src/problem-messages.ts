@@ -63,6 +63,10 @@ export const problemMessages: Record<string, Message> = {
     title: "Its main category is archived.",
     description: "Unarchive the main category first.",
   },
+  CATEGORY_SLUG_CONFLICT: {
+    title: "That category name was just taken.",
+    description: "Try saving again.",
+  },
   INTERNAL_ERROR: unexpected,
 };
 

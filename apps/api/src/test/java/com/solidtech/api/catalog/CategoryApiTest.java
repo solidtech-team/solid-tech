@@ -4,6 +4,16 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.csrf;
 
 import com.solidtech.api.TestDatabase;
+import java.util.ArrayList;
+import java.util.HashSet;
+import java.util.List;
+import java.util.Set;
+import java.util.concurrent.Callable;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+import java.util.concurrent.Future;
+import java.util.concurrent.TimeUnit;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -23,6 +33,7 @@ class CategoryApiTest {
 
     @Autowired MockMvcTester mvc;
     @Autowired JdbcClient jdbc;
+    @Autowired CategoryService categoryService;
 
     @AfterEach
     void cleanUp() {
@@ -230,6 +241,91 @@ class CategoryApiTest {
                 .bodyJson()
                 .extractingPath("$.code")
                 .isEqualTo("CATEGORY_HAS_CHILDREN");
+    }
+
+    @Test
+    @WithMockUser(roles = "ADMIN")
+    void updateRequiresParentIdFieldAndAllowsExplicitNull() {
+        long miceId = createCategoryId("Mice", null);
+        long wirelessId = createCategoryId("Wireless", miceId);
+
+        // Omitting parentId must be rejected instead of promoting the sub-category to top level.
+        assertThat(
+                        mvc.patch()
+                                .uri("/api/v1/staff/categories/{id}", wirelessId)
+                                .with(csrf())
+                                .contentType(MediaType.APPLICATION_JSON)
+                                .content(
+                                        """
+                                        { "name": "Wireless mice" }
+                                        """))
+                .hasStatus(HttpStatus.BAD_REQUEST)
+                .hasContentTypeCompatibleWith(MediaType.APPLICATION_PROBLEM_JSON)
+                .bodyJson()
+                .isLenientlyEqualTo(
+                        """
+                        {
+                          "code": "VALIDATION_FAILED",
+                          "errors": [{ "field": "parentId", "message": "Enter a parent id." }]
+                        }
+                        """);
+
+        Long unchangedParentId =
+                jdbc.sql("select parent_id from categories where id = :id")
+                        .param("id", wirelessId)
+                        .query(Long.class)
+                        .single();
+        assertThat(unchangedParentId).isEqualTo(miceId);
+
+        // Explicitly sending parentId: null intentionally turns a sub-category into a main one.
+        assertThat(
+                        mvc.patch()
+                                .uri("/api/v1/staff/categories/{id}", wirelessId)
+                                .with(csrf())
+                                .contentType(MediaType.APPLICATION_JSON)
+                                .content(
+                                        """
+                                        { "name": "Wireless mice", "parentId": null }
+                                        """))
+                .hasStatusOk()
+                .bodyJson()
+                .isLenientlyEqualTo(
+                        """
+                        {
+                          "name": "Wireless mice",
+                          "slug": "wireless",
+                          "parentId": null
+                        }
+                        """);
+    }
+
+    @Test
+    void concurrentCreatesWithSameNameProduceUniqueSlugsWithoutServerError() throws Exception {
+        int threads = 6;
+        CountDownLatch ready = new CountDownLatch(threads);
+        CountDownLatch start = new CountDownLatch(1);
+        List<Future<CategoryService.CategoryView>> futures = new ArrayList<>();
+
+        try (ExecutorService pool = Executors.newFixedThreadPool(threads)) {
+            for (int i = 0; i < threads; i++) {
+                Callable<CategoryService.CategoryView> task =
+                        () -> {
+                            ready.countDown();
+                            assertThat(start.await(10, TimeUnit.SECONDS)).isTrue();
+                            return categoryService.create("Keyboards", null);
+                        };
+                futures.add(pool.submit(task));
+            }
+            assertThat(ready.await(10, TimeUnit.SECONDS)).isTrue();
+            start.countDown();
+
+            Set<String> slugs = new HashSet<>();
+            for (Future<CategoryService.CategoryView> future : futures) {
+                slugs.add(future.get(30, TimeUnit.SECONDS).slug());
+            }
+            assertThat(slugs).hasSize(threads);
+            assertThat(slugs).contains("keyboards");
+        }
     }
 
     @Test

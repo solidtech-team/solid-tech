@@ -6,9 +6,13 @@ import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.PlatformTransactionManager;
+import org.springframework.transaction.TransactionDefinition;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.transaction.support.TransactionTemplate;
 import org.springframework.validation.annotation.Validated;
 
 /** Public service for the catalog's categories; other modules talk through this service only. */
@@ -29,10 +33,16 @@ public class CategoryService {
     public record PublicCategoryView(
             Long id, String name, String slug, List<PublicCategoryChildView> children) {}
 
-    private final CategoryRepository repository;
+    private static final int MAX_SLUG_ATTEMPTS = 10;
 
-    CategoryService(CategoryRepository repository) {
+    private final CategoryRepository repository;
+    private final TransactionTemplate requiresNewTransaction;
+
+    CategoryService(CategoryRepository repository, PlatformTransactionManager transactionManager) {
         this.repository = repository;
+        this.requiresNewTransaction = new TransactionTemplate(transactionManager);
+        this.requiresNewTransaction.setPropagationBehavior(
+                TransactionDefinition.PROPAGATION_REQUIRES_NEW);
     }
 
     @Transactional(readOnly = true)
@@ -74,15 +84,41 @@ public class CategoryService {
                 .toList();
     }
 
-    @Transactional
     public CategoryView create(@NotBlank String name, Long parentId) {
         String trimmedName = name.trim();
-        if (parentId != null) {
-            validateParent(parentId);
+        for (int attempt = 0; attempt < MAX_SLUG_ATTEMPTS; attempt++) {
+            String[] attemptedSlug = new String[1];
+            try {
+                Category saved =
+                        requiresNewTransaction.execute(status -> {
+                            if (parentId != null) {
+                                validateParent(parentId);
+                            }
+                            String slug =
+                                    SlugGenerator.uniqueSlug(trimmedName, repository::existsBySlug);
+                            attemptedSlug[0] = slug;
+                            return repository.saveAndFlush(
+                                    new Category(trimmedName, slug, parentId));
+                        });
+                return toView(saved, 0);
+            } catch (DataIntegrityViolationException ex) {
+                if (!isSlugConflict(attemptedSlug[0])) {
+                    throw ex;
+                }
+            }
         }
-        String slug = SlugGenerator.uniqueSlug(trimmedName, repository::existsBySlug);
-        Category saved = repository.save(new Category(trimmedName, slug, parentId));
-        return toView(saved, 0);
+        throw new ApiException(
+                HttpStatus.CONFLICT,
+                "CATEGORY_SLUG_CONFLICT",
+                "Could not allocate a unique slug for category " + trimmedName);
+    }
+
+    private boolean isSlugConflict(String slug) {
+        if (slug == null) {
+            return false;
+        }
+        return Boolean.TRUE.equals(
+                requiresNewTransaction.execute(status -> repository.existsBySlug(slug)));
     }
 
     @Transactional

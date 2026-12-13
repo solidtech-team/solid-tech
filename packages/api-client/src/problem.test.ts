@@ -120,6 +120,11 @@ describe("problemNotice", () => {
       title: "Its main category is archived.",
       description: "Unarchive the main category first.",
     });
+    expect(problemNotice(problem("CATEGORY_SLUG_CONFLICT"))).toEqual({
+      kind: "problem",
+      title: "That category name was just taken.",
+      description: "Try saving again.",
+    });
   });
 
   it("never shows the server's detail", () => {

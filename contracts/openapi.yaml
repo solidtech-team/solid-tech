@@ -273,7 +273,7 @@ components:
           description: Active main category id, or null for a main category.
     UpdateCategoryRequest:
       type: object
-      required: [name]
+      required: [name, parentId]
       properties:
         name:
           type: string
