@@ -579,10 +579,10 @@ Staff accounts and store-wide settings are managed by admins in the admin app.
 | `orders`: keep `discount_total`; add `discount_percent` (nullable), `discount_reason`, `discount_decided_by` (an admin, FK to `staff`), with a CHECK that a discount has both. `order_items`: keep `discount_amount` (bundle lines only); remove `discount_reason` and `discount_approved_by`. No discount-requests table | ORD-10 #73 |
 | `payment_method`: keep `cash`, `aba`, `exchange_credit`; remove `acleda`, `wing`, `khqr`, `other`, `warranty_credit`. `payments`: CHECKs | PAY-1 #76 |
 | Remove `suppliers`, `products.default_supplier_id`, `stock_receipts`, `stock_receipt_items` and `stock_movements.receipt_item_id`; add `product_links` | RCV-1 #78 |
-| Add `cny_topups` | RCV-4 (new) |
-| Add `china_orders` and `china_order_items` | RCV-5 (new) |
-| Add `forwarders` (starting rows LODA by weight, CTT by volume), `batches` and `batch_parcels` | RCV-6 (new) |
-| `products`: add `low_stock_threshold`; setting `low_stock_threshold` = 3 | RCV-7 (new) |
+| Add `cny_topups` | RCV-4 #126 |
+| Add `china_orders` and `china_order_items` | RCV-5 #127 |
+| Add `forwarders` (starting rows LODA by weight, CTT by volume), `batches` and `batch_parcels` | RCV-6 #128 |
+| `products`: add `low_stock_threshold`; setting `low_stock_threshold` = 3 | RCV-7 #129 |
 | Add `batch_boxes` and `batch_box_items`; `stock_movements` gets `box_item_id` | RCV-2 #79 |
 | `warranty_claims` becomes `returns`: types `defect` and `change_of_mind`, `unit_condition`, `quantity`, `reason`, `exchange_fee`, `credit_amount`; `stock_movements.warranty_claim_id` becomes `return_id` | RET-1 #81 |
 | Settings `change_of_mind_days` = 3 and `exchange_fee` = 2.00 | RET-3 #83 |
