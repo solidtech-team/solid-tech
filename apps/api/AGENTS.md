@@ -87,7 +87,8 @@ methods belong to `settings`, order delivery belongs to `orders`.
   | JSON | `jsonb` | `json` | `@JdbcTypeCode(SqlTypes.JSON)` |
 
 - Names: lowercase snake_case; constraints `<table>_pkey`, `<table>_<col>_key` (unique),
-  `<table>_<col>_fkey`, `<table>_<col>_check`; indexes `<table>_<cols>_idx`, at most 63
+  `<table>_<col>_fkey`, `<table>_<col>_check` (a CHECK over several columns: `<table>_<topic>_check`,
+  e.g. `orders_money_check`); indexes `<table>_<cols>_idx`, at most 63
   characters (Postgres limit). Every foreign key column gets an index.
 - JPQL only; any native SQL sits behind one interface with an Oracle and a Postgres
   implementation.

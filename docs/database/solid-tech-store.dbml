@@ -1,4 +1,4 @@
-// Solid Tech — Stock Management & Sales System — schema v2 (2026-12-10)
+// Solid Tech — Stock Management & Sales System — schema v2 (2026-12-10, receiving 2026-12-13)
 // Paste into https://dbdiagram.io  (PostgreSQL)
 // Money = decimal(10,2) in USD unless the column says otherwise.
 // Cost columns use 4 decimals so the weighted average doesn't drift; round only for display.
@@ -35,7 +35,7 @@
 // - receiving (2026-12-13): no suppliers, no products.default_supplier_id, no stock_receipts or
 //   stock_receipt_items. Stock is bought on Chinese platforms and shipped by forwarders:
 //   product_links, cny_topups, forwarders, china_orders, china_order_items, batches,
-//   batch_parcels, batch_boxes, batch_box_items; stock_movements.box_item_id
+//   china_tracking_numbers, batch_parcels, batch_boxes, batch_box_items; stock_movements.box_item_id
 // - products.low_stock_threshold and the setting low_stock_threshold (staff see On the way only when low)
 // - rates use 6 decimals (china_orders.cny_per_usd)
 
@@ -102,7 +102,7 @@ Enum reservation_status {
 Enum china_platform {
   pinduoduo
   taobao
-  "1688"
+  alibaba_1688 [note: 'Shown as 1688 (a Java enum name cannot start with a digit)']
 }
 
 Enum fee_basis {
@@ -111,8 +111,8 @@ Enum fee_basis {
 }
 
 Enum china_order_status {
-  ordered   [note: 'Paid on the platform, not arrived yet: its variants show On the way']
-  arrived   [note: 'Its parcel came in and the batch was costed']
+  ordered   [note: 'Placed on the platform and not closed yet: its variants show On the way (also the rest of a split order)']
+  arrived   [note: 'Closed by the admin when its (last) batch was costed']
   cancelled [note: 'Cancelled and refunded on the platform: its CNY is back in the balance']
 }
 
@@ -388,7 +388,6 @@ Table china_orders {
   id                 bigint             [pk, increment]
   platform           china_platform     [not null]
   platform_order_no  varchar(64)        [note: 'The order number on the platform']
-  china_tracking_no  varchar(64)        [note: 'Given by the store when it ships; matches boxes and is used to claim missing items']
   status             china_order_status [not null, default: 'ordered']
   ordered_on         date               [not null]
   cny_per_usd        decimal(12,6)      [not null, note: 'Average rate of the CNY balance when the order was entered; never recalculated']
@@ -397,7 +396,6 @@ Table china_orders {
   created_by         bigint             [not null, ref: > staff.id]
   created_at         timestamptz        [not null, default: `now()`]
   indexes {
-    china_tracking_no
     (status, ordered_on)
   }
   checks {
@@ -405,6 +403,18 @@ Table china_orders {
     `china_shipping_cny >= 0` [name: 'china_orders_china_shipping_cny_check']
   }
   Note: 'One order from one store. Its USD cost = (lines + China shipping) in CNY / cny_per_usd.'
+}
+
+Table china_tracking_numbers {
+  id             bigint      [pk, increment]
+  china_order_id bigint      [not null, ref: > china_orders.id]
+  tracking_no    varchar(64) [not null, note: 'Given by the store when it ships; matches boxes and is used to claim missing items']
+  created_at     timestamptz [not null, default: `now()`]
+  indexes {
+    tracking_no
+    (china_order_id, tracking_no) [unique]
+  }
+  Note: 'Usually one per China order; more when the store ships it as separate packages (rare). Optional until the store ships.'
 }
 
 Table china_order_items {
@@ -431,9 +441,9 @@ Table batches {
   forwarder_tracking varchar(100)  [note: 'The forwarder code, in whatever format it gives']
   status             batch_status  [not null, default: 'collecting']
   fee_usd            decimal(10,2) [note: 'Forwarder fee for the whole batch, always USD; null until known']
-  total_weight_kg    decimal(10,3) [note: 'Optional, from the forwarder app']
+  total_weight_kg    decimal(10,3) [note: 'Optional, from the forwarder app; information only, never used to split the fee']
   sent_on            date
-  arrived_on         date          [note: 'Set when staff record the first box']
+  arrived_on         date          [note: 'Set with the first box, as the Phnom Penh date']
   costed_by          bigint        [ref: > staff.id]
   costed_at          timestamptz
   note               text
@@ -445,7 +455,10 @@ Table batches {
   checks {
     `fee_usd >= 0` [name: 'batches_fee_usd_check']
     `total_weight_kg > 0` [name: 'batches_total_weight_kg_check']
-    `status <> 'costed' or fee_usd is not null` [name: 'batches_costed_fee_check']
+    `status = 'collecting' or sent_on is not null` [name: 'batches_sent_on_check']
+    `status not in ('receiving', 'costed') or arrived_on is not null` [name: 'batches_arrived_on_check']
+    `arrived_on is null or sent_on is null or arrived_on >= sent_on` [name: 'batches_dates_check']
+    `status <> 'costed' or (fee_usd is not null and costed_by is not null and costed_at is not null)` [name: 'batches_costed_check']
   }
   Note: 'The forwarder combines China orders into one shipment and charges one fee for it.'
 }
@@ -454,7 +467,7 @@ Table batch_parcels {
   id             bigint        [pk, increment]
   batch_id       bigint        [not null, ref: > batches.id]
   china_order_id bigint        [not null, ref: > china_orders.id]
-  weight_kg      decimal(8,3)  [note: 'Optional, from the forwarder app']
+  weight_kg      decimal(10,3) [note: 'Optional, from the forwarder app']
   fee_share_usd  decimal(10,2) [note: 'This parcel share of the batch fee, to the cent; suggested by weight or volume, the admin can change it. Shares add up exactly to fee_usd']
   indexes {
     (batch_id, china_order_id) [unique]
@@ -469,7 +482,6 @@ Table batch_parcels {
 Table batch_boxes {
   id                bigint       [pk, increment]
   batch_id          bigint       [not null, ref: > batches.id]
-  batch_parcel_id   bigint       [ref: > batch_parcels.id, note: 'Which China order the box is: matched from the tracking number, or picked by the admin']
   china_tracking_no varchar(64)  [note: 'Typed by staff when the label is visible (optional)']
   length_cm         decimal(6,1)
   width_cm          decimal(6,1)
@@ -480,14 +492,15 @@ Table batch_boxes {
   checks {
     `(length_cm is null and width_cm is null and height_cm is null) or (length_cm > 0 and width_cm > 0 and height_cm > 0)` [name: 'batch_boxes_size_check']
   }
-  Note: 'One box staff unpacked. Size is measured for volume batches; all three sides or none.'
+  Note: 'One box or bag staff unpacked. Size is measured for volume batches; all three sides or none.'
 }
 
 Table batch_box_items {
   id                 bigint        [pk, increment]
   box_id             bigint        [not null, ref: > batch_boxes.id]
   variant_id         bigint        [not null, ref: > product_variants.id]
-  quantity           int           [not null, note: 'Counted by staff; adds a received movement']
+  batch_parcel_id    bigint        [ref: > batch_parcels.id, note: 'Which China order this line is: matched from the box tracking number, or picked by the admin. Per line because a box rarely holds two orders']
+  quantity           int           [not null, note: 'Counted by staff; adds one received movement']
   stock_before       int           [not null, note: 'Captured at receive time for the weighted average']
   avg_cost_before    decimal(12,4) [not null, note: 'Captured at receive time for the weighted average']
   unit_cost          decimal(12,4) [note: 'Null until costed: unit_price_cny / cny_per_usd of the matching China order line']
@@ -500,6 +513,7 @@ Table batch_box_items {
     `unit_cost >= 0` [name: 'batch_box_items_unit_cost_check']
     `shipping_share_usd >= 0` [name: 'batch_box_items_shipping_share_usd_check']
     `landed_unit_cost >= 0` [name: 'batch_box_items_landed_unit_cost_check']
+    `(unit_cost is null and shipping_share_usd is null and landed_unit_cost is null) or (unit_cost is not null and shipping_share_usd is not null and landed_unit_cost is not null)` [name: 'batch_box_items_cost_check']
   }
 }
 
@@ -521,11 +535,13 @@ Table stock_movements {
   created_at        timestamptz     [not null, default: `now()`]
   indexes {
     (variant_id, created_at)
+    box_item_id [unique, name: 'stock_movements_box_item_id_key', note: 'One received movement per box line; many nulls are allowed on both databases']
   }
   checks {
     `quantity_change <> 0` [name: 'stock_movements_quantity_change_check']
     `stock_after >= 0` [name: 'stock_movements_stock_after_check']
     `note is not null or reason not in ('count_correction', 'damaged', 'gift')` [name: 'stock_movements_note_check']
+    `(reason = 'received' and box_item_id is not null) or (reason <> 'received' and box_item_id is null)` [name: 'stock_movements_box_item_id_check']
   }
 }
 
