@@ -341,7 +341,7 @@ When an admin places an order on a platform, they enter it (`china_orders`, `chi
 
 An order can't cost more than the CNY balance, because she always tops up before ordering. If the balance is too low, the order isn't saved: the screen shows the balance and offers **Add top-up**, and once the top-up is recorded the order saves at the new average rate. The order form shows the current balance.
 
-When the store ships, the admin adds its China tracking number; rarely there are two (separate packages), and both are kept.
+The platform's **order number** is required and copied from the order page (for example `261206-520733376911082`); the same number can't be entered twice for one platform. When the store ships, the admin copies the **China tracking number** and the courier shown with it (for example ZTO Express: `79166443178815`; stores use different couriers). Rarely there are two (separate packages), and both are kept.
 
 From the moment it's entered until the admin closes it, the order's variants show **On the way** (see below). An order cancelled and refunded on the platform becomes `cancelled`, and its CNY is back in the balance.
 
@@ -423,7 +423,7 @@ Each result is rounded once, half up, at the end of its calculation, never in be
 - **A split order** (rare) is a parcel in each batch, and each batch has its own cost: what arrived in it. Its order stays `ordered` until the admin closes it at the last costing.
 - **Unusual arrivals:** a box that comes after its batch is costed goes into a new batch with a $0.00 fee. A product the store sent by mistake (not on the China order) is still received, and the admin types its unit cost.
 - **Corrections:** a top-up can be edited until a China order is saved after it. A China order's lines can be edited until it is in a costed batch. After that, nothing changes.
-- **Known limit:** if the same variant is in two *different* batches that are both received before either is costed, the second one's average can be slightly off. This rarely happens (one order usually restocks everything a product needs), so the system doesn't handle it.
+- **Known limit:** if the same variant is in two *different* batches that are both received before either is costed, the second one's average can be slightly off. This rarely happens (one order usually restocks everything a product needs), so the system doesn't fix it; it only warns the admin to cost the older batch first.
 
 **Decided:** provisional sales are recalculated with the **new average cost**. With average costing, old and new stock are mixed, so nobody knows which unit was sold.
 

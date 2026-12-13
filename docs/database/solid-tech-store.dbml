@@ -387,7 +387,7 @@ Table forwarders {
 Table china_orders {
   id                 bigint             [pk, increment]
   platform           china_platform     [not null]
-  platform_order_no  varchar(64)        [note: 'The order number on the platform']
+  platform_order_no  varchar(64)        [not null, note: 'Order No. copied from the platform, e.g. 261206-520733376911082']
   status             china_order_status [not null, default: 'ordered']
   ordered_on         date               [not null]
   cny_per_usd        decimal(12,6)      [not null, note: 'Average rate of the CNY balance when the order was entered; never recalculated']
@@ -396,6 +396,7 @@ Table china_orders {
   created_by         bigint             [not null, ref: > staff.id]
   created_at         timestamptz        [not null, default: `now()`]
   indexes {
+    (platform, platform_order_no) [unique, name: 'china_orders_platform_order_no_key']
     (status, ordered_on)
   }
   checks {
@@ -408,7 +409,8 @@ Table china_orders {
 Table china_tracking_numbers {
   id             bigint      [pk, increment]
   china_order_id bigint      [not null, ref: > china_orders.id]
-  tracking_no    varchar(64) [not null, note: 'Given by the store when it ships; matches boxes and is used to claim missing items']
+  carrier        varchar(50) [note: 'Optional: the China courier shown with it, e.g. ZTO Express; stores use different ones']
+  tracking_no    varchar(64) [not null, note: 'Copied from the platform when the store ships, e.g. 79166443178815; matches boxes and is used to claim missing items']
   created_at     timestamptz [not null, default: `now()`]
   indexes {
     tracking_no
