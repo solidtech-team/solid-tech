@@ -339,6 +339,8 @@ The balance is store money only. If an admin spends Alipay money on something el
 
 When an admin places an order on a platform, they enter it (`china_orders`, `china_order_items`): the platform, the platform's order number, the date, and each line's variant, quantity and CNY unit price (optionally the link it was bought from). China shipping is optional: most stores include it in the price. When the store ships, the admin adds the China tracking number.
 
+An order can't cost more than the CNY balance, because she always tops up before ordering. If the balance is too low, the order isn't saved: the screen shows the balance and offers **Add top-up**, and once the top-up is recorded the order saves at the new average rate. The order form shows the current balance.
+
 From then until it arrives, the order's variants show **On the way** (see below). An order cancelled and refunded on the platform becomes `cancelled`, and its CNY is back in the balance.
 
 ### 4. Forwarders and batches (admin)
