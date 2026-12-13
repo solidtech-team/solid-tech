@@ -141,9 +141,11 @@ export function getAdminOnlySection(pathname: string): AdminOnlySection | null {
   return null;
 }
 
+// Outside a provider, a screen gets the employee session, so a missing provider hides
+// admin-only parts instead of showing them.
 export const StaffSessionContext = createContext<StaffSession>({
-  fullName: "Sothcheat",
-  role: "admin",
+  fullName: "Sophea",
+  role: "employee",
 });
 
 export function useStaffSession(): StaffSession {
