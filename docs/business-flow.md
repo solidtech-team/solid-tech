@@ -64,6 +64,17 @@ A product with no options still gets **one default variant**, so everything sold
 
 **Photos:** each product has a photo pool (`product_images`). Upload a photo once, then link it to variants in order (`variant_images`). Colors usually get their own photos; lengths reuse their color's photos. The product's thumbnail is the photo shown in listings.
 
+**Categories:**
+
+- **One level of nesting.** A main category can hold sub-categories (Gaming mice under Mice); a sub-category can't hold its own. A main category that has sub-categories can't be moved inside another one.
+- **The slug never changes.** A category gets a unique slug from its name when it is created (`gaming-mice`, then `gaming-mice-2` for a second one). Renaming keeps the slug, so links shared in Telegram and search results keep working.
+- **Only a category with nothing on sale can be archived.** While a product on sale (`products.is_active = true`, in stock or not) is in the category or one of its sub-categories, Archive is refused; the admin moves those products to another category or archives them first. A product can't be added to or moved into an archived category, or unarchived while its category is archived.
+- **Archiving a main category archives its sub-categories too. Unarchiving brings back only the main category:** the admin unarchives the sub-categories they still need, one by one. A sub-category can't be unarchived while its main category is archived.
+- **The storefront shows only categories with something on sale.** A sub-category shows when a product on sale is in it; a main category shows when a product on sale is in it or one of its sub-categories shows. Out-of-stock products count (they show as out of stock). Archived categories never show. Admin screens show every category.
+- **Admins manage categories.** Only an admin adds, renames, nests, archives and unarchives them; every staff member can read the list.
+
+**Worked example:** Mice holds Gaming mice and Wireless mice. Wireless mice has 3 products on sale, so Mice and Wireless mice show on the website, and Gaming mice (empty) doesn't. The admin can't archive Mice until those 3 products move. Once they do, archiving Mice archives all three categories. Unarchiving Mice brings back Mice alone.
+
 **Rules:**
 
 - **Archive, never delete.** Archived products and variants (`is_active = false`) disappear from the storefront and POS but stay in orders and reports. The admin screen has Archive / Unarchive, no Delete.
@@ -615,6 +626,7 @@ Not decided, and not built: the admin does these by hand. If the store later wan
 
 Ideas for later. Don't build them unless an issue asks for it.
 
+- Editable category slugs, with a redirect from the old link.
 - Read order messages from Telegram and create orders automatically, for reports.
 - Use the ABA PayWay bot's payment notices in the Telegram group to mark walk-in orders completed automatically.
 - Telegram alerts (manual stock changes, discount requests and notices, release requests) are PLT-7 (#40), ORD-10 (#73) and INV-7 (#63): Should for the demo, after the admin-app version works. Both carry the `store-must` label: they must be built before the real store runs on the system.
