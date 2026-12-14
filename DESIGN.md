@@ -361,7 +361,7 @@ warm kraft note for deals.
 | Social posts (Canva) | Anyone on Facebook and Telegram | 1080 × 1080, 1080 × 1350, 1080 × 1920 | Light |
 
 Design mobile first: the phone layout, then `min-width` breakpoints at 768px and 1024px
-(Tailwind's `md` and `lg`). English only in the apps; Khmer appears only in the Khmer logo
+(Tailwind's `md` and `lg`); Responsive, under Layout, has the rules. English only in the apps; Khmer appears only in the Khmer logo
 lockup.
 
 ### Voice
@@ -502,9 +502,52 @@ Write like the person at the counter who knows every product: plain, specific an
 
 ### Admin (laptops and phones, light and dark)
 
-- A sidebar on laptops; a bottom tab bar with at most five items on phones.
+- A sidebar from 1024px up; a bottom tab bar below (see Responsive).
 - Summary before detail: stat cards first, then tables. Profit appears only for admins.
-- Tables: 48px rows, `line` dividers, right-aligned numbers, `surface-sunken` header row.
+- Tables: 48px rows, `line` dividers, right-aligned numbers, `surface-sunken` header row. Below
+  768px they become stacked rows (see Responsive).
+
+### Responsive (every surface)
+
+Phones first everywhere: write the layout for a 360 to 390px phone, then add `md` (768px) and
+`lg` (1024px). Above `lg` only the width changes: content stops at `content-max` (1200px),
+centred, and the admin sidebar stays 220px. There are no `xl` or `2xl` layouts.
+
+- **Check widths.** Every screen at 375, 768, 1024, 1280 and 1440px. At 375px nothing scrolls
+  sideways except chip rows and tab strips.
+- **Admin navigation.** The 220px sidebar from `lg` up. Below `lg`, a bottom tab bar with
+  Overview, Sell, Orders, Stock and More, the same for both roles: 56px plus
+  `env(safe-area-inset-bottom)`, on `surface` with a `line` top border, each tab a 24px icon over
+  a `caption` label, the active tab in `primary` with its filled icon. More opens a sheet over
+  the page, above the tab bar (More stays selected), with the rest of the role's menu (Products, Buying, Customers, Warranty, Reports and
+  Settings for an admin; Products, Customers and Warranty for an employee) and, at its end, who
+  is signed in and Sign out.
+- **Task pages hide the tab bar.** The POS sale, receiving a box and any form with a pinned
+  action fill the screen with a back link or Menu in the top bar; their pinned bar takes the
+  tab bar's place. Two bars never stack.
+- **Tables become stacked rows below `md`.** Each row is one list item, padding 16, `line`
+  dividers, the whole row a link to its detail: the name (with its thumbnail) and its status
+  badge on the first line; two or three key figures under it in `body-sm`, tabular, each with
+  its column name as a label ("On hand 14 · Available 13"). Columns that don't fit live on the
+  detail page. A row with an input keeps the input full width under its name. Totals stay in a
+  row of their own under the list.
+- **Main column and side panel** (New China order, Cost a batch, Receive a batch, Order
+  detail): below `lg` the panel stacks under the main column. The page's one primary action
+  leaves the panel and is pinned to the bottom like the POS charge bar (`surface-raised`,
+  `shadow-sheet`, safe-area padding), with the total or the reason it's off beside it. The page
+  sets `scroll-padding-bottom` to the bar's height, so a focused field is never under it.
+- **Fields.** Two fields side by side from `md` up; one column below.
+- **Page header.** Title and description first; below `md` the actions wrap under them, the
+  primary first. More than two secondary actions go into an overflow menu.
+- **Stat cards.** Two per row below `md`, three at `md`, up to five from `lg`.
+- **Tabs.** One row that scrolls sideways below `md`, with the selected tab scrolled into view.
+  Never two lines.
+- **Sheets and dialogs.** Below `md` a side sheet fills the screen: header with close, a
+  scrolling body, footer actions pinned with safe-area padding. Dialogs stay centred, full width
+  minus 16px margins, at most 90% of the screen's height with the body scrolling.
+- **Hover is extra.** Hover styles go inside `@media (hover: hover)`. Nothing is reachable only by
+  hovering: row actions are buttons or sit in the row's menu, and a tooltip never holds the only
+  copy of a fact.
 
 ## Elevation & Depth
 
