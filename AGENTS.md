@@ -17,8 +17,9 @@ Read before changing anything:
   your screen on the [Design canvas](https://claude.ai/code/artifact/bb41dc4c-70cd-4f0d-9a54-917e88ee938c). Every colour, size and space comes from a
   token; when the artboard and `DESIGN.md` disagree, ask. Shared components and the theme are
   in `packages/ui` (read its `AGENTS.md`).
-- Skills for specific work (SQL and migrations, UI): `.agents/skills/README.md` says which skill
-  to load for which job. Most agents find them there on their own; Claude Code needs the local
+- Skills for specific work (API code, SQL and migrations, UI): `.agents/skills/README.md` says
+  which skill to load for which job. Any change to Java in `apps/api` starts by loading
+  `spring-api`. Most agents find them there on their own; Claude Code needs the local
   link in README's "AI coding agents".
 
 ## Starting a task
@@ -64,7 +65,8 @@ you will check it. Then stop and wait for the plan to be approved.
 ### 3. Build
 
 1. Branch from an up-to-date `main`: `<type>/<n>-<slug>` (see Branches and commits).
-2. Build the slices in the approved order. After each one, run the checks in Running things.
+2. Build the slices in the approved order. Before using a library, check its version and docs
+   (Libraries, below). After each slice, run the checks in Running things.
 3. If the plan turns out wrong (a rule you missed, a slice that doesn't fit), stop and say so
    before changing course.
 4. Review your own branch with the `review-pr` skill (`.agents/skills/review-pr/`) and fix
@@ -190,6 +192,30 @@ Databases (`infra/`) and the API (`apps/api/`) have their own sections in `READM
 9. **No AI attribution.** This is a graded assignment: commits, PRs, issues and code comments
    never carry `Co-Authored-By` lines for an AI tool, "Generated with ..." footers, or similar
    tags. Turn the setting off in your tool if it adds them.
+
+## Libraries: our version, its docs, nothing deprecated
+
+Most library mistakes are code written for another version: an old tutorial, or what the agent
+remembers. Before you write code that uses a library (a new call, hook, option, annotation or
+config key):
+
+1. **Check which version we use.** JavaScript: the app's or package's `package.json` (exact
+   versions; `pnpm why <name>` shows what is installed). Java: `apps/api/pom.xml`, where the
+   Spring Boot parent sets most versions (`./mvnw dependency:tree` lists them all). Each app's
+   `AGENTS.md` has a "Libraries" table with the main ones and what their current major version
+   changed.
+2. **Read the docs for that version first**, not memory or a blog post:
+   - the skill for that library, if there is one (`.agents/skills/README.md`; TanStack's skills
+     ship inside its packages and match the installed version);
+   - the library's official docs, switched to our version in the site's version picker;
+   - the library's own types and doc comments (`node_modules/<name>`, Javadoc in the IDE).
+3. **Never write deprecated code.** When the docs, a `@deprecated` tag, a strikethrough in the
+   editor or a compiler warning marks something deprecated, use the replacement it names. Follow
+   the way the current docs recommend, even when an older way still works.
+4. **Deprecated code you find:** in code your story changes, replace it in the same PR;
+   anywhere else, write it in the PR description (no "while I'm here" fixes).
+5. **New libraries and upgrades** need Sothcheat's OK first. Pin a stable release at least two
+   weeks old; an upgrade is its own PR.
 
 ## API conventions
 

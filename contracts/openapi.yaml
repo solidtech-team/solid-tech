@@ -14,6 +14,14 @@ tags:
     description: Health and cross-cutting endpoints
   - name: catalog
     description: Categories, products, variants and bundles
+  - name: session
+    description: |
+      Staff sign in and out. Signing in starts a server session held in an httpOnly, Secure,
+      SameSite=Strict cookie; every /api/v1/staff/** request sends it. Requests that change
+      something (POST, PATCH, PUT, DELETE) on /api/v1/staff/** also send the XSRF-TOKEN cookie's
+      value in an X-XSRF-TOKEN header; without it, or with an old one, they answer 403 with the
+      code CSRF_TOKEN_INVALID (and a fresh cookie, so trying again works). Signing in replaces
+      the XSRF-TOKEN cookie.
 paths:
   /api/v1/public/ping:
     get:
@@ -90,6 +98,12 @@ paths:
             application/problem+json:
               schema:
                 $ref: "#/components/schemas/ProblemDetail"
+        "403":
+          description: Signed in, but not an admin.
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
         "404":
           description: Parent category not found.
           content:
@@ -139,6 +153,12 @@ paths:
             application/problem+json:
               schema:
                 $ref: "#/components/schemas/ProblemDetail"
+        "403":
+          description: Signed in, but not an admin.
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
         "404":
           description: Category or parent category not found.
           content:
@@ -172,6 +192,12 @@ paths:
                 $ref: "#/components/schemas/Category"
         "401":
           description: Not signed in.
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+        "403":
+          description: Signed in, but not an admin.
           content:
             application/problem+json:
               schema:
@@ -213,6 +239,12 @@ paths:
             application/problem+json:
               schema:
                 $ref: "#/components/schemas/ProblemDetail"
+        "403":
+          description: Signed in, but not an admin.
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
         "404":
           description: Category not found.
           content:
@@ -225,6 +257,77 @@ paths:
             application/problem+json:
               schema:
                 $ref: "#/components/schemas/ProblemDetail"
+  /api/v1/staff/session:
+    get:
+      tags: [session]
+      operationId: getStaffSession
+      summary: Who is signed in
+      description: The staff member this session belongs to. The admin app asks before every page.
+      responses:
+        "200":
+          description: The signed-in staff member.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/StaffSession"
+        "401":
+          description: Not signed in, or the session ended (code UNAUTHENTICATED).
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+    post:
+      tags: [session]
+      operationId: createStaffSession
+      summary: Sign in with a username and password
+      description: |
+        Starts a new session (any earlier one is ended) and sets the session cookie. A wrong
+        password, an unknown username and a deactivated account all get the same 401
+        INVALID_CREDENTIALS, so the answer never says which accounts exist.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/CreateStaffSessionRequest"
+      responses:
+        "200":
+          description: Signed in.
+          headers:
+            Set-Cookie:
+              description: The session cookie (httpOnly, Secure, SameSite=Strict).
+              schema:
+                type: string
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/StaffSession"
+        "400":
+          description: Username or password missing.
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+        "401":
+          description: Wrong username or password, or a deactivated account (code INVALID_CREDENTIALS).
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+        "403":
+          description: The X-XSRF-TOKEN header is missing or doesn't match the cookie (code CSRF_TOKEN_INVALID).
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+    delete:
+      tags: [session]
+      operationId: deleteStaffSession
+      summary: Sign out
+      description: Ends the session and clears its cookie. Answers 204 even when no one was signed in.
+      responses:
+        "204":
+          description: Signed out.
 components:
   schemas:
     Ping:
@@ -314,6 +417,39 @@ components:
           type: array
           items:
             $ref: "#/components/schemas/PublicCategoryChild"
+    StaffRole:
+      type: string
+      enum: [admin, employee]
+      description: admin can do everything; employee never sees cost or profit and can't manage the store's setup.
+    StaffSession:
+      type: object
+      required: [id, fullName, username, role]
+      properties:
+        id:
+          type: integer
+          format: int64
+        fullName:
+          type: string
+          examples: [Sophea Chan]
+        username:
+          type: string
+          examples: [sophea]
+        role:
+          $ref: "#/components/schemas/StaffRole"
+    CreateStaffSessionRequest:
+      type: object
+      required: [username, password]
+      properties:
+        username:
+          type: string
+          minLength: 1
+          maxLength: 50
+          examples: [sophea]
+        password:
+          type: string
+          format: password
+          minLength: 1
+          maxLength: 72
     ProblemDetail:
       type: object
       description: |

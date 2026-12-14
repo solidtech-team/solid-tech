@@ -1,5 +1,7 @@
 // Every generated request goes through this function (Orval "mutator").
 // - Sends cookies: staff log in with a server session in an httpOnly cookie.
+// - Sends the CSRF token: on a POST, PATCH, PUT or DELETE, the XSRF-TOKEN cookie the API set goes
+//   back in the X-XSRF-TOKEN header (the API refuses a staff change without it).
 // - Throws ApiError on 4xx/5xx, carrying the server's RFC 9457 ProblemDetail body.
 // URLs are relative (/api/v1/...): each app proxies /api to the Spring Boot API.
 
@@ -17,7 +19,7 @@ export class ApiError extends Error {
 }
 
 export const customFetch = async <T>(url: string, options: RequestInit = {}): Promise<T> => {
-  const response = await fetch(url, { ...options, credentials: "include" });
+  const response = await fetch(url, { ...options, headers: withCsrf(options), credentials: "include" });
   const text = response.status === 204 ? "" : await response.text();
   const body: unknown = text ? parseJson(text) : undefined;
 
@@ -25,6 +27,29 @@ export const customFetch = async <T>(url: string, options: RequestInit = {}): Pr
     throw new ApiError(response.status, body);
   }
   return body as T;
+};
+
+const safeMethods = new Set(["GET", "HEAD", "OPTIONS"]);
+
+/** The request's headers, plus X-XSRF-TOKEN when it changes something and the cookie is there. */
+export const withCsrf = (options: RequestInit, cookies = readCookies()): HeadersInit | undefined => {
+  const method = (options.method ?? "GET").toUpperCase();
+  const token = safeMethods.has(method) ? undefined : cookieValue(cookies, "XSRF-TOKEN");
+  if (token === undefined) return options.headers;
+  const headers = new Headers(options.headers);
+  headers.set("X-XSRF-TOKEN", token);
+  return headers;
+};
+
+// The storefront also renders on the server, where there is no document (and no staff session).
+const readCookies = (): string => (typeof document === "undefined" ? "" : document.cookie);
+
+const cookieValue = (cookies: string, name: string): string | undefined => {
+  for (const part of cookies.split(";")) {
+    const [key, ...value] = part.trim().split("=");
+    if (key === name) return decodeURIComponent(value.join("="));
+  }
+  return undefined;
 };
 
 const parseJson = (text: string): unknown => {

@@ -40,6 +40,29 @@ src/
 - Theme: `useTheme()` in `src/lib/theme.ts` switches light/dark. The POS stays light: its
   screens sit inside an element with the `light` class.
 
+## Libraries
+
+Read the root `AGENTS.md` "Libraries" rule first. Versions are exact in `package.json` (Vite and
+Vite+ come from the `catalog` in `pnpm-workspace.yaml`).
+
+| Library                                       | Major  | What changed from what most examples show                                                                                                                                                                                                                         |
+| --------------------------------------------- | ------ | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| React                                         | 19     | `ref` is a normal prop (no `forwardRef`); `use()`; no `defaultProps` on function components.                                                                                                                                                                      |
+| TanStack Router                               | 1      | File routes, `validateSearch` with Zod, `beforeLoad` + `throw redirect(...)`. Skills ship in the package (`router-query`, `react-router`, `router-plugin`).                                                                                                       |
+| TanStack Query                                | 5      | One object argument everywhere. `queryClient.ensureQueryData` and `fetchQuery` are deprecated: use `queryClient.query({ ...options, staleTime: "static" })` (see `routes/_app.tsx`). `isPending`, not `isLoading`, for "no data yet".                             |
+| Zod                                           | 4      | `import * as z from "zod"`. Top-level formats (`z.email()`, `z.uuid()`) replace `z.string().email()`; `error` replaces `message`/`errorMap` in options.                                                                                                           |
+| React Hook Form                               | 7      | With `@hookform/resolvers` 7 (`zodResolver`).                                                                                                                                                                                                                     |
+| Tailwind CSS                                  | 4      | CSS-first config (`@theme` in `packages/ui`), no `tailwind.config.js`; tokens only (`pnpm lint:tokens`).                                                                                                                                                          |
+| Base UI (`@base-ui/react`, via `packages/ui`) | 1      | Our shadcn style is `base-nova`: components are Base UI, not Radix. Use `render`, not `asChild`.                                                                                                                                                                  |
+| Vite+ (`vp`)                                  | 1      | `vp check`, `vp test`, `vp dev` replace separate Vite, Vitest, ESLint and Prettier commands.                                                                                                                                                                      |
+| Vitest (inside Vite+) + happy-dom             | 5 + 21 | Tests run in `happy-dom` for the whole app (`test.environment` in `vite.config.ts`); Vitest 5 has no per-file `@vitest-environment` comment. Route tests build the real router with `createMemoryHistory` and a stubbed `fetch` (`routes/session-guard.test.ts`). |
+
+Official docs: [React](https://react.dev/reference/react),
+[TanStack Router](https://tanstack.com/router/latest/docs/framework/react/overview),
+[TanStack Query](https://tanstack.com/query/latest/docs/framework/react/overview),
+[Zod](https://zod.dev/), [React Hook Form](https://react-hook-form.com/docs),
+[Tailwind CSS](https://tailwindcss.com/docs), [Base UI](https://base-ui.com/react/overview/quick-start).
+
 ## UI
 
 Build every screen from its artboard on the [Design canvas](https://claude.ai/code/artifact/bb41dc4c-70cd-4f0d-9a54-917e88ee938c) and from the root

@@ -1,25 +1,100 @@
-import { Outlet, createFileRoute } from "@tanstack/react-router";
+import {
+  getGetStaffSessionQueryKey,
+  getGetStaffSessionQueryOptions,
+  problemNotice,
+  useDeleteStaffSession,
+} from "@solid-tech/api-client";
+import { Button } from "@solid-tech/ui/components/button";
+import {
+  Callout,
+  CalloutActions,
+  CalloutDescription,
+  CalloutTitle,
+  NoticeIcon,
+  noticeTone,
+} from "@solid-tech/ui/components/callout";
+import { toastNotice } from "@solid-tech/ui/components/sonner";
+import { useQueryClient } from "@tanstack/react-query";
+import {
+  Outlet,
+  createFileRoute,
+  redirect,
+  useNavigate,
+  useRouter,
+  type ErrorComponentProps,
+} from "@tanstack/react-router";
 import { AppShell } from "@/components/app-shell";
-import { DEV_SESSIONS, useDevStaffRole } from "@/lib/staff-session";
+import { isSignedOut } from "@/lib/session-redirect";
 
-// Layout for every page behind login (the "_app" prefix adds nothing to the URL).
-// Until PLT-1 (#34) connects the real staff session and login redirect, dev builds use
-// a dev-only role switch and production builds use the employee session, so a build
-// deployed before login shows no admin-only section.
+// Layout for every page behind login (the "_app" prefix adds nothing to the URL). Before any
+// page opens it asks the API who is signed in; without a session it sends the person to /login,
+// which brings them back here after signing in.
 export const Route = createFileRoute("/_app")({
+  beforeLoad: async ({ context, location }) => {
+    try {
+      // A cached session is used as is ("static"); a 401 from any later request clears it, and
+      // the next navigation asks again (lib/query-client.ts). No retries: with the API down,
+      // "Couldn't reach Solid Tech" and its Try again show at once instead of after ~7 seconds.
+      const session = await context.queryClient.query({
+        ...getGetStaffSessionQueryOptions(),
+        staleTime: "static",
+        retry: false,
+      });
+      return { session };
+    } catch (error) {
+      if (isSignedOut(error)) {
+        throw redirect({ to: "/login", search: { redirect: location.href } });
+      }
+      throw error;
+    }
+  },
+  errorComponent: AppLoadError,
   component: AppLayout,
 });
 
 function AppLayout() {
-  const { role, setRole, session } = useDevStaffRole();
-  const activeSession = import.meta.env.DEV ? session : DEV_SESSIONS.employee;
+  const { session } = Route.useRouteContext();
+  const queryClient = useQueryClient();
+  const navigate = useNavigate();
+
+  const signOut = useDeleteStaffSession({
+    mutation: {
+      onSuccess: async () => {
+        // Forget the session first, so /login doesn't send the person straight back; then drop
+        // everything else this person loaded.
+        queryClient.removeQueries({ queryKey: getGetStaffSessionQueryKey() });
+        await navigate({ to: "/login", replace: true });
+        queryClient.clear();
+      },
+      onError: (error) => toastNotice(problemNotice(error)),
+    },
+  });
 
   return (
-    <AppShell
-      session={activeSession}
-      devRoleSwitch={import.meta.env.DEV ? { role, onChange: setRole } : undefined}
-    >
+    <AppShell session={session} onSignOut={() => signOut.mutate()}>
       <Outlet />
     </AppShell>
+  );
+}
+
+// The API couldn't say who is signed in (it is down, or something broke): say so, and offer to
+// try again instead of showing an empty shell.
+function AppLoadError({ error }: ErrorComponentProps) {
+  const router = useRouter();
+  const notice = problemNotice(error);
+
+  return (
+    <main className="flex min-h-dvh items-center justify-center bg-surface-sunken p-6 text-ink">
+      <Callout tone={noticeTone(notice.kind)} className="max-w-110">
+        <NoticeIcon kind={notice.kind} />
+        <CalloutTitle>{notice.title}</CalloutTitle>
+        <CalloutDescription>{notice.description}</CalloutDescription>
+        <CalloutActions>
+          <Button size="sm" variant="secondary" onClick={() => void router.invalidate()}>
+            Try again
+          </Button>
+        </CalloutActions>
+      </Callout>
+    </main>
   );
 }

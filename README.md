@@ -134,7 +134,35 @@ Then open:
 | http://localhost:8080/swagger-ui/index.html | Swagger UI for `contracts/openapi.yaml` |
 
 Port 8080 taken by another app? Add `-Dspring-boot.run.arguments=--server.port=8081`.
-Everything else answers 401 until the staff login story.
+
+### The first admin
+
+There is no sign-up: an admin creates every staff account. So that someone can sign in at all,
+the API creates the first admin at startup **while the database has no admin**, from three
+values in your `.env` (or the server's environment in production):
+
+```bash
+FIRST_ADMIN_FULL_NAME=Your Name
+FIRST_ADMIN_USERNAME=yourname
+FIRST_ADMIN_PASSWORD=   # 8+ characters with an uppercase and a lowercase letter, a number and a symbol
+```
+
+Pick your own password; never commit it. Once an admin exists the API ignores these values, so
+you can delete them. If they are missing while there is no admin, the API logs a warning and
+nobody can sign in. A password that breaks the rule stops the API with a message saying why.
+
+There is always at least one active admin: the staff screens (SET-1) refuse to deactivate the
+last one. If every admin ends up inactive anyway (for example after editing the database),
+these values don't help, because an admin still exists. Reactivate one in SQL instead:
+`update staff set is_active = true where username = 'yourname';`
+
+Staff stay signed in until they sign out or the session sits idle for 12 hours. Sessions are
+stored in the database (`spring_session`, through Spring Session JDBC), so restarting the API
+signs no one out. The browser holds only the `SESSION` cookie (HttpOnly, Secure,
+SameSite=Strict); expired rows are deleted every minute. To sign in from a phone that opens
+the dev server by your laptop's network address over plain http, set
+`SESSION_COOKIE_SECURE=false` in your `.env` (local development only, never in production;
+the API logs a warning while it's off).
 
 ### Test the API by hand (Yaak, Postman or curl)
 
@@ -147,11 +175,27 @@ With a database and the API running as above, send these requests. Every error c
 | `GET http://localhost:8080/api/v1/public/does-not-exist` | 404, `"code": "NOT_FOUND"` |
 | `POST http://localhost:8080/api/v1/public/ping` | 405, `"code": "METHOD_NOT_ALLOWED"` |
 | `GET http://localhost:8080/api/v1/staff/anything` (no session) | 401, `"code": "UNAUTHENTICATED"` |
+| `POST http://localhost:8080/api/v1/staff/session` with a wrong password | 401, `"code": "INVALID_CREDENTIALS"` |
 
 With curl, `-i` shows the status and headers:
 
 ```bash
 curl -i http://localhost:8080/api/v1/public/does-not-exist
+```
+
+Staff endpoints need a session, and anything that changes data (POST, PATCH, PUT, DELETE) also
+needs the CSRF token: the API sets an `XSRF-TOKEN` cookie, and the request sends it back in an
+`X-XSRF-TOKEN` header. Swagger UI and the admin app do this on their own. With curl, keep the
+cookies in a jar:
+
+```bash
+jar=$(mktemp)
+curl -s -c "$jar" -o /dev/null http://localhost:8080/api/v1/staff/session        # gets XSRF-TOKEN
+token=$(awk '$6 == "XSRF-TOKEN" { print $7 }' "$jar")
+curl -i -b "$jar" -c "$jar" -H "X-XSRF-TOKEN: $token" -H 'Content-Type: application/json' \
+  -d '{"username": "yourname", "password": "your password"}' \
+  http://localhost:8080/api/v1/staff/session                                        # sign in
+curl -i -b "$jar" http://localhost:8080/api/v1/staff/session                         # who am I
 ```
 
 A body with wrong fields answers 400 `VALIDATION_FAILED` with one `errors` entry per field

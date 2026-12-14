@@ -199,6 +199,30 @@ Table staff {
   Note: 'Admins can also sell, so any staff row can appear on orders.'
 }
 
+Table spring_session {
+  primary_id            varchar(36)  [pk]
+  session_id            varchar(36)  [not null, unique, note: 'The id in the SESSION cookie']
+  creation_time         bigint       [not null, note: 'Epoch milliseconds, as Spring Session writes it']
+  last_access_time      bigint       [not null]
+  max_inactive_interval int          [not null, note: 'Seconds; 12 h idle timeout']
+  expiry_time           bigint       [not null]
+  principal_name        varchar(100) [note: 'staff.username once signed in']
+  Note: 'Staff sign-in sessions (Spring Session JDBC), so an API restart signs no one out. Written and cleaned up by Spring Session only; column names are its own.'
+  indexes {
+    expiry_time [name: 'spring_session_expiry_time_idx']
+    principal_name [name: 'spring_session_principal_name_idx']
+  }
+}
+
+Table spring_session_attributes {
+  session_primary_id varchar(36)  [not null, ref: > spring_session.primary_id, note: 'On delete cascade']
+  attribute_name     varchar(200) [not null]
+  attribute_bytes    bytea        [not null, note: 'Serialized Java object (the signed-in staff member)']
+  indexes {
+    (session_primary_id, attribute_name) [pk]
+  }
+}
+
 Table customers {
   id                bigint       [pk, increment]
   phone             varchar(20)  [not null, unique, note: 'Normalised, e.g. 0978704822 -> +855978704822']

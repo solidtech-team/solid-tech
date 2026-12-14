@@ -2,6 +2,10 @@
 
 Spring Boot 4.2 (Java 25) modular monolith. Root rules in `../../AGENTS.md` apply here too.
 
+**Before writing or changing any Java here, load the `spring-api` skill**
+(`../../.agents/skills/spring-api/SKILL.md`): it shows the one way we write each kind of class,
+so the code reads as if one person wrote it. This file has the rules; the skill shows how.
+
 ## Layout
 
 ```
@@ -96,6 +100,33 @@ methods belong to `settings`, order delivery belongs to `orders`.
   calculates totals, discounts, fees and costs.
 - Cost, average cost and profit appear only in admin-role DTOs, never in employee or public ones.
 - Products and variants are archived (a flag), never deleted.
+
+## Libraries
+
+Read the root `AGENTS.md` "Libraries" rule first. Versions come from `pom.xml`: the Spring Boot
+parent manages everything without its own `<version>`; the rest are properties at the top.
+`./mvnw dependency:tree` shows the exact versions, and
+`./mvnw compile -Dmaven.compiler.showDeprecation=true` lists deprecated calls (keep it empty).
+
+| Library | Major | What changed from what most examples show |
+| --- | --- | --- |
+| Java | 25 | Records, `switch` patterns, text blocks and `var` are all fine to use. |
+| Spring Boot | 4 | One starter per feature (`spring-boot-starter-webmvc`, `-flyway`, `-session-jdbc`), each with a `-test` twin. Config keys: check the docs' "Application Properties" for 4.x. |
+| Spring Framework | 7 | Jakarta packages only (`jakarta.*`, never `javax.*`). |
+| Spring Security | 7 | Lambda DSL only (`http.csrf(csrf -> ...)`), `authorizeHttpRequests`, a `SecurityFilterChain` bean; no `WebSecurityConfigurerAdapter`, no `.and()`. Role checks with `@PreAuthorize` (`@EnableMethodSecurity`). |
+| Spring Session JDBC | 4 | Sessions live in `spring_session`; the cookie is set in `SecurityConfig`, not `application.yml`. |
+| Jackson | 3 | Packages are `tools.jackson.*` (`tools.jackson.databind.json.JsonMapper`); only the annotations stay in `com.fasterxml.jackson.annotation`. |
+| Hibernate ORM | 7 | Jakarta Persistence 3.2; `ddl-auto=validate` (Flyway owns the schema). |
+| Flyway | 12 | Database support is a separate module (`flyway-database-oracle`, `-postgresql`). |
+| JUnit | 6 | Jupiter API as before; tests use `MockMvcTester` (AssertJ) like the existing ones, not `MockMvc` + `perform()`. |
+| Testcontainers | 2 | Modules are `testcontainers-<name>` (`testcontainers-postgresql`); see `TestDatabase`. |
+| springdoc-openapi, openapi-generator | `pom.xml` properties | Swagger UI shows the contract file; an API change goes in `contracts/openapi.yaml`, not in controller annotations. |
+
+Official docs: [Spring Boot](https://docs.spring.io/spring-boot/),
+[Spring Security](https://docs.spring.io/spring-security/reference/),
+[Spring Session](https://docs.spring.io/spring-session/reference/),
+[Hibernate](https://hibernate.org/orm/documentation/), [Flyway](https://documentation.red-gate.com/flyway),
+[Testcontainers](https://java.testcontainers.org/). Pick our version in each site's version picker.
 
 ## Profiles and config
 

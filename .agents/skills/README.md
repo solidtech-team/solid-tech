@@ -15,6 +15,7 @@ skill. Where a skill suggests a different colour, font, radius, spacing or motio
 | Skill | Use it when | Source |
 | --- | --- | --- |
 | [`review-pr`](review-pr/SKILL.md) | Reviewing a PR or your own branch before opening one: plan and criteria, our rules, bugs, checks | Ours |
+| [`spring-api`](spring-api/SKILL.md) | Every change to Java in `apps/api`: modules, services, entities, controllers, security, errors, tests. Load it each time, before the first line | Ours |
 | [`supabase-postgres-best-practices`](supabase-postgres-best-practices/SKILL.md) | Writing or changing SQL, migrations, indexes or queries | [supabase/agent-skills](https://github.com/supabase/agent-skills) v0.1.9, MIT |
 | [`shadcn`](shadcn/SKILL.md) | Adding, composing or theming a shadcn component in `packages/ui` or an app | [shadcn-ui/ui](https://github.com/shadcn-ui/ui/tree/4233ed1/skills/shadcn) `4233ed1`, MIT |
 | [`emil-design-eng`](emil-design-eng/SKILL.md) | Building a component's interactions: press and hover states, popover origin, tooltip timing | [emilkowalski/skills](https://github.com/emilkowalski/skills/tree/0f2e23b) `0f2e23b`, MIT |
@@ -22,6 +23,9 @@ skill. Where a skill suggests a different colour, font, radius, spacing or motio
 | [`review-animations`](review-animations/SKILL.md) | Reviewing motion code before a PR (run it by name; it doesn't load on its own) | same, MIT |
 | [`make-interfaces-feel-better`](make-interfaces-feel-better/SKILL.md) | The details pass on a finished screen: optical alignment, tabular numbers, hit areas, icon weights | [jakubkrehel/make-interfaces-feel-better](https://github.com/jakubkrehel/make-interfaces-feel-better/tree/27355fc) `27355fc`, MIT |
 | [`unslop-ui`](unslop-ui/SKILL.md) | The last pass on a screen's copy and decoration: eyebrow labels, "01 02 03", fake badges, text that narrates the UI | [felipebasurto/unslop-ui](https://github.com/felipebasurto/unslop-ui/tree/78cf65d) `78cf65d` (1.0.2), MIT |
+
+Order for an API task: `spring-api` first, plus `supabase-postgres-best-practices` when the
+story has a migration or a query to write. Then `review-pr` on the branch.
 
 Order for a UI task: build from the artboard and `DESIGN.md` with `shadcn` (and
 `emil-design-eng` / `animate` for interactions). Then do the details pass with

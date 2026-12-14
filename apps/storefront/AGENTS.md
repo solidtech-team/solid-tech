@@ -45,6 +45,18 @@ src/
   that loads data on the server (route `loader`) adds a server-side API base URL and the
   TanStack Router + Query SSR integration.
 
+## Libraries
+
+Read the root `AGENTS.md` "Libraries" rule first. Versions are exact in `package.json`. The shared
+libraries (React, TanStack Router and Query, Zod, React Hook Form, Tailwind, Base UI) are the
+same versions as the admin app: see the "Libraries" table in `apps/admin/AGENTS.md`. Only here:
+
+| Library        | Major | What changed from what most examples show                                                                                                                        |
+| -------------- | ----- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| TanStack Start | 1     | Server functions with `createServerFn`; one router and QueryClient per request on the server (`src/router.tsx`). Its skills ship in the package (`react-start`). |
+
+Official docs: [TanStack Start](https://tanstack.com/start/latest/docs/framework/react/overview).
+
 ## UI
 
 Build every screen from its artboard on the [Design canvas](https://claude.ai/code/artifact/bb41dc4c-70cd-4f0d-9a54-917e88ee938c) and from the root

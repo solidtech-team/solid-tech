@@ -10,14 +10,11 @@ import {
   TrendingUpIcon,
   UsersIcon,
 } from "lucide-react";
-import { createContext, useCallback, useContext, useSyncExternalStore } from "react";
+import type { StaffRole, StaffSession } from "@solid-tech/api-client";
+import { createContext, useContext } from "react";
 
-export type StaffRole = "admin" | "employee";
-
-export interface StaffSession {
-  fullName: string;
-  role: StaffRole;
-}
+// The signed-in staff member, from GET /api/v1/staff/session (the `_app` route loads it).
+export type { StaffRole, StaffSession };
 
 export type AdminNavPath =
   | "/"
@@ -148,41 +145,15 @@ export function getAdminOnlySection(pathname: string): AdminOnlySection | null {
   return null;
 }
 
-// Outside a provider, a screen gets the employee session, so a missing provider hides
+// Outside a provider, a screen gets an employee with no name, so a missing provider hides
 // admin-only parts instead of showing them.
 export const StaffSessionContext = createContext<StaffSession>({
-  fullName: "Sophea",
+  id: 0,
+  fullName: "",
+  username: "",
   role: "employee",
 });
 
 export function useStaffSession(): StaffSession {
   return useContext(StaffSessionContext);
-}
-
-// Dev-only role switch until PLT-1 (#34) connects the real staff session.
-const DEV_ROLE_STORAGE_KEY = "solid-tech-dev-role";
-const devRoleListeners = new Set<() => void>();
-
-export const DEV_SESSIONS: Record<StaffRole, StaffSession> = {
-  admin: { fullName: "Sothcheat", role: "admin" },
-  employee: { fullName: "Sophea", role: "employee" },
-};
-
-function readDevRole(): StaffRole {
-  if (typeof window === "undefined") return "admin";
-  return window.sessionStorage.getItem(DEV_ROLE_STORAGE_KEY) === "employee" ? "employee" : "admin";
-}
-
-function subscribeDevRole(listener: () => void) {
-  devRoleListeners.add(listener);
-  return () => devRoleListeners.delete(listener);
-}
-
-export function useDevStaffRole() {
-  const role = useSyncExternalStore(subscribeDevRole, readDevRole, () => "admin" as StaffRole);
-  const setRole = useCallback((next: StaffRole) => {
-    window.sessionStorage.setItem(DEV_ROLE_STORAGE_KEY, next);
-    for (const listener of devRoleListeners) listener();
-  }, []);
-  return { role, setRole, session: DEV_SESSIONS[role] };
 }

@@ -531,6 +531,7 @@ Staff accounts and store-wide settings are managed by admins in the admin app.
 - Staff are deactivated, never deleted, so their sales history stays.
 - Any staff member can appear on an order, because admins sell too.
 - Login is a server session with a secure cookie (decided in phase 2).
+- **There is always at least one active admin (decided).** The last active admin can't be deactivated or changed to an employee; make someone else an admin first. Otherwise nobody could sign in to manage staff again.
 
 **Password reset (decided):** staff can't reset their own password. An admin sets a temporary password and hands it over; at the next login the staff member must choose a new one (`must_change_password`) before using the app. Only the staff member then knows their password, so the order history stays trustworthy. Demo rule: a password has at least 8 characters with an uppercase letter, a lowercase letter, a number and a symbol; this applies to the temporary and the new password, and the new one can't be the temporary one. Security is reviewed again before the real store runs on the system.
 
@@ -606,6 +607,7 @@ Staff accounts and store-wide settings are managed by admins in the admin app.
 | Add `batch_boxes` and `batch_box_items`; `stock_movements` gets `box_item_id` (unique, and required exactly for `received`) | RCV-2 #79 |
 | `warranty_claims` becomes `returns`: types `defect` and `change_of_mind`, `unit_condition`, `quantity`, `reason`, `exchange_fee`, `credit_amount`; `stock_movements.warranty_claim_id` becomes `return_id` | RET-1 #81 |
 | Settings `change_of_mind_days` = 3 and `exchange_fee` = 2.00 | RET-3 #83 |
+| Add `spring_session` and `spring_session_attributes` (staff sign-in sessions) | PLT-1 #34 |
 | `staff`: add `must_change_password` (boolean, default false) | SET-1 #89 |
 | `delivery_methods`: add `transit_days`, `same_day_cutoff` (`HH:MM` text) and `allows_pay_on_delivery`; no J&T (`JNT` removed, province is VET only); CHECKs | SET-3 #91 |
 

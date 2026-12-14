@@ -120,6 +120,16 @@ describe("problemNotice", () => {
       title: "Its main category is archived.",
       description: "Unarchive the main category first.",
     });
+    expect(problemNotice(problem("INVALID_CREDENTIALS", 401))).toEqual({
+      kind: "problem",
+      title: "Wrong username or password.",
+      description: "Try again.",
+    });
+    expect(problemNotice(problem("CSRF_TOKEN_INVALID", 403))).toEqual({
+      kind: "problem",
+      title: "That didn't go through.",
+      description: "Try again.",
+    });
     expect(problemNotice(problem("CATEGORY_SLUG_CONFLICT"))).toEqual({
       kind: "problem",
       title: "That category name was just taken.",

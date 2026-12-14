@@ -18,6 +18,10 @@ export default defineConfig({
     port: 5173,
     proxy: { "/api": { target: apiUrl, changeOrigin: true } },
   },
+  // Tests run with a browser-like DOM (happy-dom), so routes and screens behave as in the app.
+  test: {
+    environment: "happy-dom",
+  },
   fmt: {
     ignorePatterns: ["src/routeTree.gen.ts"],
   },

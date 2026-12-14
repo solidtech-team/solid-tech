@@ -18,6 +18,11 @@ spring:
       hibernate:
         jdbc:
           time_zone: UTC
+  session:
+    jdbc:
+      # Flyway creates the spring_session tables (V202612141445__spring_session.sql), never
+      # Spring Session itself. Expired sessions are deleted every minute (the default cron).
+      initialize-schema: never
   flyway:
     # {vendor} becomes "oracle" or "postgresql": every schema change exists in both folders.
     locations: classpath:db/migration/{vendor}
@@ -32,12 +37,37 @@ management:
         include: health
 
 server:
+  servlet:
+    session:
+      # Staff stay signed in until they sign out or the session sits idle this long (one shop
+      # day). Sessions are stored in the database (spring.session above), so restarting the API
+      # signs no one out.
+      timeout: 12h
+      # The session cookie (httpOnly, Secure, SameSite=Strict) is set in SecurityConfig; see
+      # solidtech.session.secure-cookie below.
   mime-mappings:
     # Serve the contract (/v3/api-docs/openapi.yaml) as YAML, not as a download.
     yaml: application/yaml
 
+# The first admin, created at startup only while the store has no admin (staff.FirstAdminSetup).
+# Values come from the environment or the root .env; see .env.example.
+solidtech:
+  first-admin:
+    full-name: ${FIRST_ADMIN_FULL_NAME:}
+    username: ${FIRST_ADMIN_USERNAME:}
+    password: ${FIRST_ADMIN_PASSWORD:}
+  session:
+    # The SESSION cookie is Secure unless SESSION_COOKIE_SECURE=false. Only for local development,
+    # to sign in from a phone that opens the dev server over plain http by the laptop's network
+    # address. Never set it in production; the API logs a warning while it is off.
+    secure-cookie: ${SESSION_COOKIE_SECURE:true}
+
 springdoc:
   swagger-ui:
+    # "Try it out" sends the XSRF-TOKEN cookie back as the X-XSRF-TOKEN header, so signing in
+    # and changing things work from Swagger UI.
+    csrf:
+      enabled: true
     # Swagger UI shows the contract file itself (copied in by the Maven build), not the
     # spec springdoc generates from the code at /v3/api-docs. Comparing the two later can
     # catch drift between the contract and the controllers.

@@ -1,0 +1,286 @@
+package com.solidtech.api.platform.security;
+
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.csrf;
+
+import com.solidtech.api.TestDatabase;
+import jakarta.servlet.http.Cookie;
+import org.junit.jupiter.api.AfterEach;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
+import org.springframework.context.annotation.Import;
+import org.springframework.http.HttpStatus;
+import org.springframework.http.MediaType;
+import org.springframework.jdbc.core.simple.JdbcClient;
+import org.springframework.security.crypto.password.PasswordEncoder;
+import org.springframework.test.web.servlet.assertj.MockMvcTester;
+import org.springframework.test.web.servlet.assertj.MvcTestResult;
+
+/**
+ * PLT-1 (#34): staff sign in and out with a server session, and role checks. Sessions are stored in
+ * the database (Spring Session JDBC) and travel in the SESSION cookie, as in a browser.
+ */
+@SpringBootTest
+@AutoConfigureMockMvc
+@Import(TestDatabase.class)
+class StaffSessionApiTest {
+
+    private static final String SESSION = "/api/v1/staff/session";
+    private static final String CATEGORIES = "/api/v1/staff/categories";
+    private static final String SESSION_COOKIE = "SESSION";
+    // Test-only passwords for throwaway accounts in a throwaway database.
+    private static final String ADMIN_PASSWORD = "Shelf-Blue-41";
+    private static final String EMPLOYEE_PASSWORD = "Counter-Desk-62";
+
+    @Autowired MockMvcTester mvc;
+    @Autowired JdbcClient jdbc;
+    @Autowired PasswordEncoder passwordEncoder;
+
+    @BeforeEach
+    void createStaff() {
+        insertStaff("Chanthy Admin", "chanthy", ADMIN_PASSWORD, "admin", true);
+        insertStaff("Sophea Chan", "sophea", EMPLOYEE_PASSWORD, "employee", true);
+        insertStaff("Dara Former", "dara", EMPLOYEE_PASSWORD, "employee", false);
+    }
+
+    @AfterEach
+    void cleanUp() {
+        jdbc.sql("delete from spring_session").update();
+        jdbc.sql("update categories set parent_id = null").update();
+        jdbc.sql("delete from categories").update();
+        jdbc.sql("delete from staff").update();
+    }
+
+    // AC1: an active account with the right password is signed in and stays signed in.
+    @Test
+    void rightPasswordSignsInAndTheSessionKnowsWhoItIs() throws Exception {
+        MvcTestResult signIn = signIn("sophea", EMPLOYEE_PASSWORD);
+        assertThat(signIn)
+                .hasStatusOk()
+                .bodyJson()
+                .isLenientlyEqualTo(
+                        """
+                        {"fullName": "Sophea Chan", "username": "sophea", "role": "employee"}
+                        """);
+        assertThat(signIn.getResponse().getContentAsString()).doesNotContain("password");
+
+        assertThat(mvc.get().uri(SESSION).cookie(sessionCookie(signIn)))
+                .hasStatusOk()
+                .bodyJson()
+                .isLenientlyEqualTo(
+                        """
+                        {"fullName": "Sophea Chan", "username": "sophea", "role": "employee"}
+                        """);
+    }
+
+    @Test
+    void theSessionIsStoredInTheDatabaseSoItOutlivesARestart() {
+        signIn("sophea", EMPLOYEE_PASSWORD);
+
+        assertThat(jdbc.sql("select principal_name from spring_session").query(String.class).list())
+                .containsExactly("sophea");
+    }
+
+    @Test
+    void signingInStartsAFreshSession() {
+        Cookie first = sessionCookie(signIn("chanthy", ADMIN_PASSWORD));
+        MvcTestResult again =
+                mvc.post()
+                        .uri(SESSION)
+                        .cookie(first)
+                        .with(csrf())
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(credentials("chanthy", ADMIN_PASSWORD))
+                        .exchange();
+
+        assertThat(again).hasStatusOk();
+        assertThat(sessionCookie(again).getValue()).isNotEqualTo(first.getValue());
+        assertThat(mvc.get().uri(SESSION).cookie(first)).hasStatus(HttpStatus.UNAUTHORIZED);
+        // Signed-in sessions only: in this shared test context spring-security-test's csrf() keeps
+        // CSRF tokens in anonymous sessions (the app itself keeps them in the XSRF-TOKEN cookie).
+        assertThat(
+                        jdbc.sql(
+                                        "select principal_name from spring_session where"
+                                                + " principal_name is not null")
+                                .query(String.class)
+                                .list())
+                .containsExactly("chanthy");
+    }
+
+    // AC2: a wrong password, an unknown username and a deactivated account look the same.
+    @Test
+    void wrongPasswordUnknownUserAndDeactivatedAccountGetOneGenericError() throws Exception {
+        MvcTestResult wrongPassword = signIn("sophea", "Not-Her-Password-1");
+        MvcTestResult unknownUser = signIn("nobody", EMPLOYEE_PASSWORD);
+        MvcTestResult deactivated = signIn("dara", EMPLOYEE_PASSWORD);
+
+        for (MvcTestResult result : new MvcTestResult[] {wrongPassword, unknownUser, deactivated}) {
+            assertThat(result)
+                    .hasStatus(HttpStatus.UNAUTHORIZED)
+                    .hasContentTypeCompatibleWith(MediaType.APPLICATION_PROBLEM_JSON)
+                    .bodyJson()
+                    .extractingPath("$.code")
+                    .isEqualTo("INVALID_CREDENTIALS");
+            assertThat(result.getResponse().getCookie(SESSION_COOKIE)).isNull();
+        }
+        String body = wrongPassword.getResponse().getContentAsString();
+        assertThat(unknownUser.getResponse().getContentAsString()).isEqualTo(body);
+        assertThat(deactivated.getResponse().getContentAsString()).isEqualTo(body);
+        assertThat(jdbc.sql("select count(*) from spring_session").query(Long.class).single())
+                .isZero();
+    }
+
+    @Test
+    void aPasswordLongerThanBcryptReadsIsJustWrong() {
+        // 60 characters (inside the contract's 72) but 120 bytes: past what bcrypt reads.
+        assertThat(signIn("sophea", "é".repeat(60)))
+                .hasStatus(HttpStatus.UNAUTHORIZED)
+                .bodyJson()
+                .extractingPath("$.code")
+                .isEqualTo("INVALID_CREDENTIALS");
+    }
+
+    @Test
+    void blankFieldsAreValidationErrors() {
+        assertThat(signIn("", ""))
+                .hasStatus(HttpStatus.BAD_REQUEST)
+                .bodyJson()
+                .isLenientlyEqualTo(
+                        """
+                        {"code": "VALIDATION_FAILED",
+                         "errors": [{"field": "password"}, {"field": "username"}]}
+                        """);
+    }
+
+    @Test
+    void passwordsAreStoredOnlyAsBcryptHashes() {
+        String hash =
+                jdbc.sql("select password_hash from staff where username = 'sophea'")
+                        .query(String.class)
+                        .single();
+        assertThat(hash).startsWith("{bcrypt}").doesNotContain(EMPLOYEE_PASSWORD);
+    }
+
+    @Test
+    void signingInWithoutTheCsrfTokenIsRefused() {
+        assertThat(
+                        mvc.post()
+                                .uri(SESSION)
+                                .contentType(MediaType.APPLICATION_JSON)
+                                .content(credentials("sophea", EMPLOYEE_PASSWORD)))
+                .hasStatus(HttpStatus.FORBIDDEN)
+                .bodyJson()
+                .extractingPath("$.code")
+                .isEqualTo("CSRF_TOKEN_INVALID");
+    }
+
+    // AC3: an employee is refused on admin-only endpoints, and can still read.
+    @Test
+    void employeeIsRefusedOnAdminOnlyEndpoints() {
+        Cookie employee = sessionCookie(signIn("sophea", EMPLOYEE_PASSWORD));
+
+        assertThat(
+                        mvc.post()
+                                .uri(CATEGORIES)
+                                .cookie(employee)
+                                .with(csrf())
+                                .contentType(MediaType.APPLICATION_JSON)
+                                .content("{\"name\": \"Mice\"}"))
+                .hasStatus(HttpStatus.FORBIDDEN)
+                .hasContentTypeCompatibleWith(MediaType.APPLICATION_PROBLEM_JSON)
+                .bodyJson()
+                .isLenientlyEqualTo(
+                        """
+                        {"status": 403, "code": "FORBIDDEN", "instance": "/api/v1/staff/categories"}
+                        """);
+        assertThat(mvc.get().uri(CATEGORIES).cookie(employee)).hasStatusOk();
+    }
+
+    @Test
+    void adminMayUseAdminOnlyEndpoints() {
+        Cookie admin = sessionCookie(signIn("chanthy", ADMIN_PASSWORD));
+
+        assertThat(
+                        mvc.post()
+                                .uri(CATEGORIES)
+                                .cookie(admin)
+                                .with(csrf())
+                                .contentType(MediaType.APPLICATION_JSON)
+                                .content("{\"name\": \"Mice\"}"))
+                .hasStatus(HttpStatus.CREATED);
+    }
+
+    // AC4: no session, no staff data.
+    @Test
+    void withoutASessionStaffEndpointsAnswer401() {
+        for (String path : new String[] {SESSION, CATEGORIES}) {
+            assertThat(mvc.get().uri(path))
+                    .hasStatus(HttpStatus.UNAUTHORIZED)
+                    .hasContentTypeCompatibleWith(MediaType.APPLICATION_PROBLEM_JSON)
+                    .bodyJson()
+                    .extractingPath("$.code")
+                    .isEqualTo("UNAUTHENTICATED");
+        }
+    }
+
+    @Test
+    void signingOutEndsTheSession() {
+        Cookie session = sessionCookie(signIn("sophea", EMPLOYEE_PASSWORD));
+
+        MvcTestResult signOut = mvc.delete().uri(SESSION).cookie(session).with(csrf()).exchange();
+        assertThat(signOut).hasStatus(HttpStatus.NO_CONTENT);
+        assertThat(signOut.getResponse().getCookie(SESSION_COOKIE).getMaxAge()).isZero();
+        assertThat(jdbc.sql("select count(*) from spring_session").query(Long.class).single())
+                .isZero();
+
+        assertThat(mvc.get().uri(SESSION).cookie(session)).hasStatus(HttpStatus.UNAUTHORIZED);
+    }
+
+    @Test
+    void signingOutWithoutASessionIsFine() {
+        assertThat(mvc.delete().uri(SESSION).with(csrf())).hasStatus(HttpStatus.NO_CONTENT);
+    }
+
+    private MvcTestResult signIn(String username, String password) {
+        return mvc.post()
+                .uri(SESSION)
+                .with(csrf())
+                .contentType(MediaType.APPLICATION_JSON)
+                .content(credentials(username, password))
+                .exchange();
+    }
+
+    private static String credentials(String username, String password) {
+        return """
+        {"username": "%s", "password": "%s"}
+        """
+                .formatted(username, password);
+    }
+
+    private static Cookie sessionCookie(MvcTestResult result) {
+        Cookie cookie = result.getResponse().getCookie(SESSION_COOKIE);
+        assertThat(cookie).as("session cookie after sign-in").isNotNull();
+        assertThat(cookie.isHttpOnly()).isTrue();
+        assertThat(cookie.getSecure()).isTrue();
+        assertThat(cookie.getAttribute("SameSite")).isEqualTo("Strict");
+        return cookie;
+    }
+
+    private void insertStaff(
+            String fullName, String username, String password, String role, boolean active) {
+        jdbc.sql(
+                        """
+                        insert into staff (full_name, username, password_hash, role, is_active)
+                        values (:fullName, :username, :hash, :role, :active)
+                        """)
+                .param("fullName", fullName)
+                .param("username", username)
+                .param("hash", passwordEncoder.encode(password))
+                .param("role", role)
+                .param("active", active)
+                .update();
+    }
+}
