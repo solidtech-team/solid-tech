@@ -9,8 +9,10 @@ import com.solidtech.api.generated.model.UpdateCategoryRequest;
 import java.util.List;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
+import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.web.bind.annotation.RestController;
 
+/** Every staff member reads categories; only an admin changes them (business-flow, Catalog). */
 @RestController
 class CategoryController implements CatalogApi {
 
@@ -47,6 +49,7 @@ class CategoryController implements CatalogApi {
     }
 
     @Override
+    @PreAuthorize("hasRole('ADMIN')")
     public ResponseEntity<Category> createCategory(CreateCategoryRequest request) {
         CategoryService.CategoryView created =
                 service.create(request.getName(), request.getParentId());
@@ -54,6 +57,7 @@ class CategoryController implements CatalogApi {
     }
 
     @Override
+    @PreAuthorize("hasRole('ADMIN')")
     public ResponseEntity<Category> updateCategory(Long id, UpdateCategoryRequest request) {
         CategoryService.CategoryView updated =
                 service.update(id, request.getName(), request.getParentId());
@@ -61,11 +65,13 @@ class CategoryController implements CatalogApi {
     }
 
     @Override
+    @PreAuthorize("hasRole('ADMIN')")
     public ResponseEntity<Category> archiveCategory(Long id) {
         return ResponseEntity.ok(toModel(service.archive(id)));
     }
 
     @Override
+    @PreAuthorize("hasRole('ADMIN')")
     public ResponseEntity<Category> unarchiveCategory(Long id) {
         return ResponseEntity.ok(toModel(service.unarchive(id)));
     }

@@ -12,32 +12,19 @@ import {
   isNavItemActive,
   splitPhoneNavItems,
   StaffSessionContext,
-  type StaffRole,
   type StaffSession,
 } from "@/lib/staff-session";
 import { useTheme } from "@/lib/theme";
 import { cn } from "@/lib/utils";
 
-export interface DevRoleSwitchProps {
-  role: StaffRole;
-  onChange: (role: StaffRole) => void;
-}
-
 export interface AppShellProps {
   session: StaffSession;
   pendingOrdersCount?: number;
   onSignOut?: () => void;
-  devRoleSwitch?: DevRoleSwitchProps;
   children: ReactNode;
 }
 
-export function AppShell({
-  session,
-  pendingOrdersCount = 0,
-  onSignOut,
-  devRoleSwitch,
-  children,
-}: AppShellProps) {
+export function AppShell({ session, pendingOrdersCount = 0, onSignOut, children }: AppShellProps) {
   const { theme, setTheme } = useTheme();
   const [moreOpen, setMoreOpen] = useState(false);
   const pathname = useRouterState({ select: (state) => state.location.pathname });
@@ -131,17 +118,14 @@ export function AppShell({
 
           <div className="mt-auto flex flex-col gap-2">
             {import.meta.env.DEV && (
-              <div className="flex flex-col gap-2">
-                {devRoleSwitch && <DevRoleSwitch {...devRoleSwitch} />}
-                <Link
-                  to="/design-system"
-                  className="flex min-h-tap-target items-center rounded-md px-3 type-caption text-ink-muted no-underline transition-control"
-                  activeProps={{ className: "bg-primary-soft text-primary" }}
-                  inactiveProps={{ className: "hover:bg-surface-sunken hover:text-ink" }}
-                >
-                  Design system
-                </Link>
-              </div>
+              <Link
+                to="/design-system"
+                className="flex min-h-tap-target items-center rounded-md px-3 type-caption text-ink-muted no-underline transition-control"
+                activeProps={{ className: "bg-primary-soft text-primary" }}
+                inactiveProps={{ className: "hover:bg-surface-sunken hover:text-ink" }}
+              >
+                Design system
+              </Link>
             )}
 
             <div className="flex items-center gap-3 border-t border-line px-2 pt-3 pb-1">
@@ -294,8 +278,6 @@ export function AppShell({
                 )}
               </ul>
 
-              {import.meta.env.DEV && devRoleSwitch && <DevRoleSwitch {...devRoleSwitch} />}
-
               <div className="flex items-center gap-3 border-t border-line pt-4">
                 <span
                   aria-hidden="true"
@@ -333,36 +315,5 @@ export function AppShell({
         </Sheet>
       </div>
     </StaffSessionContext.Provider>
-  );
-}
-
-function DevRoleSwitch({ role, onChange }: DevRoleSwitchProps) {
-  return (
-    <div
-      role="radiogroup"
-      aria-label="Preview role"
-      className="grid grid-cols-2 gap-1 rounded-md border border-line bg-surface-sunken p-1"
-    >
-      {(["admin", "employee"] as const).map((option) => {
-        const selected = role === option;
-        return (
-          <button
-            key={option}
-            type="button"
-            role="radio"
-            aria-checked={selected}
-            onClick={() => onChange(option)}
-            className={cn(
-              "hit-area-44 h-control-sm cursor-pointer rounded-sm px-2 type-caption-strong transition-control active:scale-96",
-              selected
-                ? "bg-surface-raised text-ink shadow-border"
-                : "text-ink-muted hover:text-ink",
-            )}
-          >
-            {option === "admin" ? "Admin" : "Employee"}
-          </button>
-        );
-      })}
-    </div>
   );
 }

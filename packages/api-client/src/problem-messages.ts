@@ -31,6 +31,12 @@ export const problemMessages: Record<string, Message> = {
     title: "You were signed out.",
     description: "Sign in to carry on where you were.",
   },
+  // Sign in: a wrong password, an unknown username and a deactivated account all get this one,
+  // so the screen never says which accounts exist or which field was wrong.
+  INVALID_CREDENTIALS: {
+    title: "Wrong username or password.",
+    description: "Try again.",
+  },
   FORBIDDEN: {
     title: "Your account can't do this.",
     description: "Ask an admin if you need it done.",

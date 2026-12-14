@@ -10,6 +10,7 @@ import org.springframework.http.HttpStatus;
 import org.springframework.http.HttpStatusCode;
 import org.springframework.http.ProblemDetail;
 import org.springframework.http.ResponseEntity;
+import org.springframework.security.access.AccessDeniedException;
 import org.springframework.web.bind.MethodArgumentNotValidException;
 import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.bind.annotation.RestControllerAdvice;
@@ -42,6 +43,16 @@ class GlobalExceptionHandler extends ResponseEntityExceptionHandler {
     @ExceptionHandler(ApiException.class)
     ProblemDetail handleApiException(ApiException ex) {
         return problem(ex.getStatus(), ex.getMessage(), ex.getCode());
+    }
+
+    /**
+     * A role check on a method ({@code @PreAuthorize("hasRole('ADMIN')")}) refused a signed-in
+     * staff member: the same 403 FORBIDDEN the security filters write
+     * (ProblemDetailSecurityHandler).
+     */
+    @ExceptionHandler(AccessDeniedException.class)
+    ProblemDetail handleAccessDenied(AccessDeniedException ex) {
+        return problem(HttpStatus.FORBIDDEN, "You are not allowed to do this.", "FORBIDDEN");
     }
 
     /** Method validation on a {@code @Validated} bean (e.g. a module's service). */
