@@ -151,6 +151,11 @@ Pick your own password; never commit it. Once an admin exists the API ignores th
 you can delete them. If they are missing while there is no admin, the API logs a warning and
 nobody can sign in. A password that breaks the rule stops the API with a message saying why.
 
+There is always at least one active admin: the staff screens (SET-1) refuse to deactivate the
+last one. If every admin ends up inactive anyway (for example after editing the database),
+these values don't help, because an admin still exists. Reactivate one in SQL instead:
+`update staff set is_active = true where username = 'yourname';`
+
 Staff stay signed in until they sign out or the session sits idle for 12 hours. Sessions are
 stored in the database (`spring_session`, through Spring Session JDBC), so restarting the API
 signs no one out. The browser holds only the `SESSION` cookie (HttpOnly, Secure,

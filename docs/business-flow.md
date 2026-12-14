@@ -531,6 +531,7 @@ Staff accounts and store-wide settings are managed by admins in the admin app.
 - Staff are deactivated, never deleted, so their sales history stays.
 - Any staff member can appear on an order, because admins sell too.
 - Login is a server session with a secure cookie (decided in phase 2).
+- **There is always at least one active admin (decided).** The last active admin can't be deactivated or changed to an employee; make someone else an admin first. Otherwise nobody could sign in to manage staff again.
 
 **Password reset (decided):** staff can't reset their own password. An admin sets a temporary password and hands it over; at the next login the staff member must choose a new one (`must_change_password`) before using the app. Only the staff member then knows their password, so the order history stays trustworthy. Demo rule: a password has at least 8 characters with an uppercase letter, a lowercase letter, a number and a symbol; this applies to the temporary and the new password, and the new one can't be the temporary one. Security is reviewed again before the real store runs on the system.
 
