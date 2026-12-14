@@ -14,6 +14,7 @@ import org.springframework.security.config.annotation.method.configuration.Enabl
 import org.springframework.security.config.annotation.web.builders.HttpSecurity;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.security.web.SecurityFilterChain;
+import org.springframework.security.web.access.intercept.AuthorizationFilter;
 import org.springframework.security.web.context.HttpSessionSecurityContextRepository;
 import org.springframework.security.web.context.SecurityContextRepository;
 import org.springframework.security.web.csrf.CookieCsrfTokenRepository;
@@ -71,6 +72,8 @@ class SecurityConfig {
                                 .csrfTokenRepository(csrfTokenRepository)
                                 .ignoringRequestMatchers("/api/v1/public/**"))
                 .addFilterAfter(new CsrfCookieFilter(), CsrfFilter.class)
+                .addFilterAfter(
+                        new MustChangePasswordFilter(problemDetails), AuthorizationFilter.class)
                 // A 401 must not open a session to remember the request.
                 .requestCache(cache -> cache.disable())
                 .httpBasic(basic -> basic.disable())

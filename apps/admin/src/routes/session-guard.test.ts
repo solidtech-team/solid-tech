@@ -6,7 +6,18 @@ import { routeTree } from "../routeTree.gen";
 // The real route tree, run without drawing anything: what the `_app` and `/login` routes decide
 // from the API's answer to GET /api/v1/staff/session (AC4, AC5).
 
-const employee = { id: 7, fullName: "Sophea Chan", username: "sophea", role: "employee" };
+const employee = {
+  id: 7,
+  fullName: "Sophea Chan",
+  username: "sophea",
+  role: "employee",
+  mustChangePassword: false,
+};
+
+const resetEmployee = {
+  ...employee,
+  mustChangePassword: true,
+};
 
 function answerSessionWith(status: number, body: unknown) {
   vi.stubGlobal(
@@ -54,6 +65,15 @@ describe("pages behind login", () => {
     const app = router.state.matches.find((match) => match.routeId === "/_app");
     expect(app?.context).toMatchObject({ session: employee });
   });
+
+  test("when mustChangePassword is true they send you to /change-password, remembering the page", async () => {
+    answerSessionWith(200, resetEmployee);
+
+    const router = await open("/orders");
+
+    expect(router.state.location.pathname).toBe("/change-password");
+    expect(router.state.location.search).toEqual({ redirect: "/orders" });
+  });
 });
 
 describe("/login", () => {
@@ -63,5 +83,48 @@ describe("/login", () => {
     const router = await open("/login?redirect=%2Fstock");
 
     expect(router.state.location.pathname).toBe("/stock");
+  });
+
+  test("while signed in with mustChangePassword it sends you to /change-password", async () => {
+    answerSessionWith(200, resetEmployee);
+
+    const router = await open("/login?redirect=%2Fstock");
+
+    expect(router.state.location.pathname).toBe("/change-password");
+    expect(router.state.location.search).toEqual({ redirect: "/stock" });
+  });
+});
+
+describe("/change-password", () => {
+  test("opens when mustChangePassword is true", async () => {
+    answerSessionWith(200, resetEmployee);
+
+    const router = await open("/change-password?redirect=%2Forders");
+
+    expect(router.state.location.pathname).toBe("/change-password");
+  });
+
+  test("redirects away when mustChangePassword is false", async () => {
+    answerSessionWith(200, employee);
+
+    const router = await open("/change-password?redirect=%2Forders");
+
+    expect(router.state.location.pathname).toBe("/orders");
+  });
+});
+
+describe("/staff", () => {
+  test("validates tab search param and falls back to active", async () => {
+    answerSessionWith(200, { ...employee, role: "admin" });
+
+    const deactivated = await open("/staff?tab=deactivated");
+    const deactivatedMatch = deactivated.state.matches.find(
+      (match) => match.routeId === "/_app/staff",
+    );
+    expect(deactivatedMatch?.search).toEqual({ tab: "deactivated" });
+
+    const invalid = await open("/staff?tab=other");
+    const invalidMatch = invalid.state.matches.find((match) => match.routeId === "/_app/staff");
+    expect(invalidMatch?.search).toEqual({ tab: "active" });
   });
 });

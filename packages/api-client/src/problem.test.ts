@@ -135,6 +135,37 @@ describe("problemNotice", () => {
       title: "That category name was just taken.",
       description: "Try saving again.",
     });
+    expect(problemNotice(problem("STAFF_USERNAME_TAKEN"))).toEqual({
+      kind: "problem",
+      title: "That username is already taken.",
+      description: "Pick a different username and try again.",
+    });
+    expect(problemNotice(problem("LAST_ACTIVE_ADMIN"))).toEqual({
+      kind: "problem",
+      title: "Keep at least one active admin.",
+      description: "Make someone else an admin first.",
+    });
+    expect(problemNotice(problem("STAFF_DEACTIVATED"))).toEqual({
+      kind: "problem",
+      title: "This account is deactivated.",
+      description: "Reactivate the account before resetting its password.",
+    });
+    expect(problemNotice(problem("PASSWORD_CHANGE_REQUIRED", 403))).toEqual({
+      kind: "problem",
+      title: "Choose a new password first.",
+      description: "Set a new password before using the admin app.",
+    });
+    expect(problemNotice(problem("PASSWORD_TOO_WEAK", 400))).toEqual({
+      kind: "problem",
+      title: "That password doesn't meet the rules.",
+      description:
+        "Use at least 8 characters with an uppercase letter, a lowercase letter, a number and a symbol.",
+    });
+    expect(problemNotice(problem("PASSWORD_SAME_AS_CURRENT", 400))).toEqual({
+      kind: "problem",
+      title: "Choose a different password.",
+      description: "Your new password can't match the temporary password.",
+    });
   });
 
   it("never shows the server's detail", () => {

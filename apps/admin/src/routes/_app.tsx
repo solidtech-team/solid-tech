@@ -40,6 +40,9 @@ export const Route = createFileRoute("/_app")({
         staleTime: "static",
         retry: false,
       });
+      if (session.mustChangePassword) {
+        throw redirect({ to: "/change-password", search: { redirect: location.href } });
+      }
       return { session };
     } catch (error) {
       if (isSignedOut(error)) {

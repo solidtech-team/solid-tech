@@ -29,6 +29,9 @@ class Staff {
     @Column(name = "password_hash", nullable = false, length = 255)
     private String passwordHash;
 
+    @Column(name = "must_change_password", nullable = false)
+    private boolean mustChangePassword = false;
+
     @Enumerated(EnumType.STRING)
     @Column(name = "role", nullable = false, length = 30)
     private StaffRole role;
@@ -46,6 +49,7 @@ class Staff {
         this.username = username;
         this.passwordHash = passwordHash;
         this.role = role;
+        this.mustChangePassword = false;
         this.isActive = true;
     }
 
@@ -57,6 +61,10 @@ class Staff {
         return fullName;
     }
 
+    void setFullName(String fullName) {
+        this.fullName = fullName;
+    }
+
     String getUsername() {
         return username;
     }
@@ -65,11 +73,35 @@ class Staff {
         return passwordHash;
     }
 
+    void setPasswordHash(String passwordHash) {
+        this.passwordHash = passwordHash;
+    }
+
+    boolean isMustChangePassword() {
+        return mustChangePassword;
+    }
+
+    void setMustChangePassword(boolean mustChangePassword) {
+        this.mustChangePassword = mustChangePassword;
+    }
+
     StaffRole getRole() {
         return role;
     }
 
+    void setRole(StaffRole role) {
+        this.role = role;
+    }
+
     boolean isActive() {
         return isActive;
+    }
+
+    void setActive(boolean active) {
+        isActive = active;
+    }
+
+    Instant getCreatedAt() {
+        return createdAt;
     }
 }

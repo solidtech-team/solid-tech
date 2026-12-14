@@ -29,7 +29,9 @@ import org.springframework.test.web.servlet.assertj.MvcTestResult;
 class StaffSessionApiTest {
 
     private static final String SESSION = "/api/v1/staff/session";
+    private static final String SESSION_PASSWORD = "/api/v1/staff/session/password";
     private static final String CATEGORIES = "/api/v1/staff/categories";
+    private static final String ACCOUNTS = "/api/v1/staff/accounts";
     private static final String SESSION_COOKIE = "SESSION";
     // Test-only passwords for throwaway accounts in a throwaway database.
     private static final String ADMIN_PASSWORD = "Shelf-Blue-41";
@@ -242,6 +244,120 @@ class StaffSessionApiTest {
     @Test
     void signingOutWithoutASessionIsFine() {
         assertThat(mvc.delete().uri(SESSION).with(csrf())).hasStatus(HttpStatus.NO_CONTENT);
+    }
+
+    // SET-1 (#89) AC2 & AC3: after an admin resets a password, the staff member must choose a new
+    // password (different from the temporary one) before using any other staff endpoint.
+    @Test
+    void passwordResetForcesChoosingANewPasswordAtNextSignIn() {
+        Cookie adminCookie = sessionCookie(signIn("chanthy", ADMIN_PASSWORD));
+        Long sopheaId =
+                jdbc.sql("select id from staff where username = 'sophea'")
+                        .query(Long.class)
+                        .single();
+        String temporaryPassword = "Temp-Reset-77!";
+        String chosenPassword = "Chosen-Secret-99#";
+
+        assertThat(
+                        mvc.post()
+                                .uri(ACCOUNTS + "/{id}/reset-password", sopheaId)
+                                .cookie(adminCookie)
+                                .with(csrf())
+                                .contentType(MediaType.APPLICATION_JSON)
+                                .content(
+                                        """
+                                        {"temporaryPassword": "%s"}
+                                        """
+                                                .formatted(temporaryPassword)))
+                .hasStatusOk();
+
+        MvcTestResult firstSignIn = signIn("sophea", temporaryPassword);
+        assertThat(firstSignIn)
+                .hasStatusOk()
+                .bodyJson()
+                .isLenientlyEqualTo(
+                        """
+                        {"username": "sophea", "mustChangePassword": true}
+                        """);
+        Cookie restrictedSession = sessionCookie(firstSignIn);
+
+        // Other staff endpoints are blocked until the password is changed.
+        assertThat(mvc.get().uri(CATEGORIES).cookie(restrictedSession))
+                .hasStatus(HttpStatus.FORBIDDEN)
+                .hasContentTypeCompatibleWith(MediaType.APPLICATION_PROBLEM_JSON)
+                .bodyJson()
+                .extractingPath("$.code")
+                .isEqualTo("PASSWORD_CHANGE_REQUIRED");
+
+        // Reusing the temporary password is refused.
+        assertThat(
+                        mvc.post()
+                                .uri(SESSION_PASSWORD)
+                                .cookie(restrictedSession)
+                                .with(csrf())
+                                .contentType(MediaType.APPLICATION_JSON)
+                                .content(
+                                        """
+                                        {"newPassword": "%s"}
+                                        """
+                                                .formatted(temporaryPassword)))
+                .hasStatus(HttpStatus.BAD_REQUEST)
+                .hasContentTypeCompatibleWith(MediaType.APPLICATION_PROBLEM_JSON)
+                .bodyJson()
+                .extractingPath("$.code")
+                .isEqualTo("PASSWORD_SAME_AS_CURRENT");
+
+        // A weak password is refused.
+        assertThat(
+                        mvc.post()
+                                .uri(SESSION_PASSWORD)
+                                .cookie(restrictedSession)
+                                .with(csrf())
+                                .contentType(MediaType.APPLICATION_JSON)
+                                .content("{\"newPassword\": \"NoSymbol123\"}"))
+                .hasStatus(HttpStatus.BAD_REQUEST)
+                .hasContentTypeCompatibleWith(MediaType.APPLICATION_PROBLEM_JSON)
+                .bodyJson()
+                .extractingPath("$.code")
+                .isEqualTo("PASSWORD_TOO_WEAK");
+
+        // Choosing a valid new password clears mustChangePassword and unlocks the app.
+        assertThat(
+                        mvc.post()
+                                .uri(SESSION_PASSWORD)
+                                .cookie(restrictedSession)
+                                .with(csrf())
+                                .contentType(MediaType.APPLICATION_JSON)
+                                .content(
+                                        """
+                                        {"newPassword": "%s"}
+                                        """
+                                                .formatted(chosenPassword)))
+                .hasStatusOk()
+                .bodyJson()
+                .isLenientlyEqualTo(
+                        """
+                        {"username": "sophea", "mustChangePassword": false}
+                        """);
+
+        assertThat(mvc.get().uri(CATEGORIES).cookie(restrictedSession)).hasStatusOk();
+        assertThat(signIn("sophea", temporaryPassword)).hasStatus(HttpStatus.UNAUTHORIZED);
+        assertThat(signIn("sophea", chosenPassword))
+                .hasStatusOk()
+                .bodyJson()
+                .isLenientlyEqualTo(
+                        """
+                        {"username": "sophea", "mustChangePassword": false}
+                        """);
+    }
+
+    @Test
+    void staffWhoMustChangePasswordCanStillSignOut() {
+        jdbc.sql("update staff set must_change_password = true where username = 'sophea'").update();
+        Cookie restrictedSession = sessionCookie(signIn("sophea", EMPLOYEE_PASSWORD));
+
+        assertThat(mvc.delete().uri(SESSION).cookie(restrictedSession).with(csrf()))
+                .hasStatus(HttpStatus.NO_CONTENT);
     }
 
     private MvcTestResult signIn(String username, String password) {

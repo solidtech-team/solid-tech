@@ -67,7 +67,7 @@ class ProblemDetailSecurityHandler implements AuthenticationEntryPoint, AccessDe
                 "FORBIDDEN");
     }
 
-    private void write(
+    void write(
             HttpServletRequest request,
             HttpServletResponse response,
             HttpStatus status,
