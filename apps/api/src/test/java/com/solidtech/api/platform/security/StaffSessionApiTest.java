@@ -174,7 +174,7 @@ class StaffSessionApiTest {
                 .hasStatus(HttpStatus.FORBIDDEN)
                 .bodyJson()
                 .extractingPath("$.code")
-                .isEqualTo("FORBIDDEN");
+                .isEqualTo("CSRF_TOKEN_INVALID");
     }
 
     // AC3: an employee is refused on admin-only endpoints, and can still read.

@@ -154,7 +154,10 @@ nobody can sign in. A password that breaks the rule stops the API with a message
 Staff stay signed in until they sign out or the session sits idle for 12 hours. Sessions are
 stored in the database (`spring_session`, through Spring Session JDBC), so restarting the API
 signs no one out. The browser holds only the `SESSION` cookie (HttpOnly, Secure,
-SameSite=Strict); expired rows are deleted every minute.
+SameSite=Strict); expired rows are deleted every minute. To sign in from a phone that opens
+the dev server by your laptop's network address over plain http, set
+`SESSION_COOKIE_SECURE=false` in your `.env` (local development only, never in production;
+the API logs a warning while it's off).
 
 ### Test the API by hand (Yaak, Postman or curl)
 

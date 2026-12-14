@@ -20,7 +20,10 @@
   the contract, never an optional field on a shared one.
 - Map every response field by hand from a service record. Never serialise an entity, and never
   copy a request object into an entity wholesale: set each field the story allows.
-- Password hashes, session ids and tokens never leave the module that owns them.
+- Password hashes, session ids and tokens never leave the module that owns them. The one
+  exception: `StaffService.findLogin` hands a hash to `platform/security`, because Spring
+  Security checks the password there. Nothing else calls it, and the hash never goes into a
+  response or a log.
 
 ## What comes in
 

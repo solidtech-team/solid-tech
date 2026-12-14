@@ -1,5 +1,8 @@
 package com.solidtech.api.platform.security;
 
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.http.HttpMethod;
@@ -13,7 +16,9 @@ import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.security.web.SecurityFilterChain;
 import org.springframework.security.web.context.HttpSessionSecurityContextRepository;
 import org.springframework.security.web.context.SecurityContextRepository;
+import org.springframework.security.web.csrf.CookieCsrfTokenRepository;
 import org.springframework.security.web.csrf.CsrfFilter;
+import org.springframework.security.web.csrf.CsrfTokenRepository;
 import org.springframework.session.web.http.CookieSerializer;
 import org.springframework.session.web.http.DefaultCookieSerializer;
 
@@ -36,13 +41,16 @@ import org.springframework.session.web.http.DefaultCookieSerializer;
 @EnableMethodSecurity
 class SecurityConfig {
 
+    private static final Logger log = LoggerFactory.getLogger(SecurityConfig.class);
+
     static final String SESSION_PATH = "/api/v1/staff/session";
 
     @Bean
     SecurityFilterChain securityFilterChain(
             HttpSecurity http,
             ProblemDetailSecurityHandler problemDetails,
-            SecurityContextRepository securityContextRepository) {
+            SecurityContextRepository securityContextRepository,
+            CsrfTokenRepository csrfTokenRepository) {
         http.authorizeHttpRequests(auth ->
                         auth.requestMatchers(
                                         "/api/v1/public/**",
@@ -58,7 +66,10 @@ class SecurityConfig {
                                 .authenticated())
                 .securityContext(
                         context -> context.securityContextRepository(securityContextRepository))
-                .csrf(csrf -> csrf.spa().ignoringRequestMatchers("/api/v1/public/**"))
+                .csrf(csrf ->
+                        csrf.spa()
+                                .csrfTokenRepository(csrfTokenRepository)
+                                .ignoringRequestMatchers("/api/v1/public/**"))
                 .addFilterAfter(new CsrfCookieFilter(), CsrfFilter.class)
                 // A 401 must not open a session to remember the request.
                 .requestCache(cache -> cache.disable())
@@ -76,14 +87,32 @@ class SecurityConfig {
      * (browsers accept it on http://localhost too) and SameSite=Strict so other sites can't send
      * it. Declared here rather than through server.servlet.session.cookie, which Spring Boot only
      * applies to Spring Session when an embedded server runs (so tests would see another cookie).
+     *
+     * <p>{@code secure} is false only when a developer sets SESSION_COOKIE_SECURE=false, to sign in
+     * from a phone over plain http (application.yml).
      */
     @Bean
-    CookieSerializer sessionCookieSerializer() {
+    CookieSerializer sessionCookieSerializer(
+            @Value("${solidtech.session.secure-cookie:true}") boolean secure) {
+        if (!secure) {
+            log.warn(
+                    "The SESSION cookie is not Secure (SESSION_COOKIE_SECURE=false). For local"
+                            + " development only: never in production.");
+        }
         DefaultCookieSerializer cookie = new DefaultCookieSerializer();
         cookie.setUseHttpOnlyCookie(true);
-        cookie.setUseSecureCookie(true);
+        cookie.setUseSecureCookie(secure);
         cookie.setSameSite("Strict");
         return cookie;
+    }
+
+    /**
+     * The XSRF-TOKEN cookie, readable by the admin app's scripts. It is the same store {@code
+     * csrf.spa()} uses; a bean so signing in can replace the token (StaffSessionController).
+     */
+    @Bean
+    CsrfTokenRepository csrfTokenRepository() {
+        return CookieCsrfTokenRepository.withHttpOnlyFalse();
     }
 
     @Bean

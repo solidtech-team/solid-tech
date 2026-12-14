@@ -125,6 +125,11 @@ describe("problemNotice", () => {
       title: "Wrong username or password.",
       description: "Try again.",
     });
+    expect(problemNotice(problem("CSRF_TOKEN_INVALID", 403))).toEqual({
+      kind: "problem",
+      title: "That didn't go through.",
+      description: "Try again.",
+    });
     expect(problemNotice(problem("CATEGORY_SLUG_CONFLICT"))).toEqual({
       kind: "problem",
       title: "That category name was just taken.",

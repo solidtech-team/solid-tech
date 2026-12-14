@@ -37,6 +37,12 @@ export const problemMessages: Record<string, Message> = {
     title: "Wrong username or password.",
     description: "Try again.",
   },
+  // The X-XSRF-TOKEN header was missing or old (e.g. the API was still starting when the page
+  // loaded). The answer sets a fresh token, so trying again works.
+  CSRF_TOKEN_INVALID: {
+    title: "That didn't go through.",
+    description: "Try again.",
+  },
   FORBIDDEN: {
     title: "Your account can't do this.",
     description: "Ask an admin if you need it done.",

@@ -19,7 +19,9 @@ tags:
       Staff sign in and out. Signing in starts a server session held in an httpOnly, Secure,
       SameSite=Strict cookie; every /api/v1/staff/** request sends it. Requests that change
       something (POST, PATCH, PUT, DELETE) on /api/v1/staff/** also send the XSRF-TOKEN cookie's
-      value in an X-XSRF-TOKEN header.
+      value in an X-XSRF-TOKEN header; without it, or with an old one, they answer 403 with the
+      code CSRF_TOKEN_INVALID (and a fresh cookie, so trying again works). Signing in replaces
+      the XSRF-TOKEN cookie.
 paths:
   /api/v1/public/ping:
     get:
@@ -308,6 +310,12 @@ paths:
                 $ref: "#/components/schemas/ProblemDetail"
         "401":
           description: Wrong username or password, or a deactivated account (code INVALID_CREDENTIALS).
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+        "403":
+          description: The X-XSRF-TOKEN header is missing or doesn't match the cookie (code CSRF_TOKEN_INVALID).
           content:
             application/problem+json:
               schema:

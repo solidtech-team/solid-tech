@@ -43,7 +43,8 @@ server:
       # day). Sessions are stored in the database (spring.session above), so restarting the API
       # signs no one out.
       timeout: 12h
-      # The session cookie (httpOnly, Secure, SameSite=Strict) is set in SecurityConfig.
+      # The session cookie (httpOnly, Secure, SameSite=Strict) is set in SecurityConfig; see
+      # solidtech.session.secure-cookie below.
   mime-mappings:
     # Serve the contract (/v3/api-docs/openapi.yaml) as YAML, not as a download.
     yaml: application/yaml
@@ -55,6 +56,11 @@ solidtech:
     full-name: ${FIRST_ADMIN_FULL_NAME:}
     username: ${FIRST_ADMIN_USERNAME:}
     password: ${FIRST_ADMIN_PASSWORD:}
+  session:
+    # The SESSION cookie is Secure unless SESSION_COOKIE_SECURE=false. Only for local development,
+    # to sign in from a phone that opens the dev server over plain http by the laptop's network
+    # address. Never set it in production; the API logs a warning while it is off.
+    secure-cookie: ${SESSION_COOKIE_SECURE:true}
 
 springdoc:
   swagger-ui:

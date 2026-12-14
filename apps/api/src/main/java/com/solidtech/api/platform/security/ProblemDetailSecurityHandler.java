@@ -11,6 +11,7 @@ import org.springframework.security.access.AccessDeniedException;
 import org.springframework.security.core.AuthenticationException;
 import org.springframework.security.web.AuthenticationEntryPoint;
 import org.springframework.security.web.access.AccessDeniedHandler;
+import org.springframework.security.web.csrf.CsrfException;
 import org.springframework.stereotype.Component;
 import tools.jackson.databind.json.JsonMapper;
 
@@ -47,6 +48,17 @@ class ProblemDetailSecurityHandler implements AuthenticationEntryPoint, AccessDe
             HttpServletResponse response,
             AccessDeniedException accessDeniedException)
             throws IOException {
+        // A missing or old CSRF token isn't about the account's rights: the screen says "try
+        // again" (the answer carries a fresh XSRF-TOKEN cookie), not "your account can't do this".
+        if (accessDeniedException instanceof CsrfException) {
+            write(
+                    request,
+                    response,
+                    HttpStatus.FORBIDDEN,
+                    "The X-XSRF-TOKEN header is missing or doesn't match the XSRF-TOKEN cookie.",
+                    "CSRF_TOKEN_INVALID");
+            return;
+        }
         write(
                 request,
                 response,

@@ -17,7 +17,12 @@ export const Route = createFileRoute("/login")({
     // cookie, which signing in sends back.
     let signedIn = false;
     try {
-      await context.queryClient.query({ ...getGetStaffSessionQueryOptions(), staleTime: "static" });
+      // No retries: with the API down, show the form now (signing in will say what's wrong).
+      await context.queryClient.query({
+        ...getGetStaffSessionQueryOptions(),
+        staleTime: "static",
+        retry: false,
+      });
       signedIn = true;
     } catch {
       // No session (or the API is down; signing in will say so).

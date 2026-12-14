@@ -20,6 +20,7 @@ import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.security.core.context.SecurityContextHolderStrategy;
 import org.springframework.security.web.authentication.logout.SecurityContextLogoutHandler;
 import org.springframework.security.web.context.SecurityContextRepository;
+import org.springframework.security.web.csrf.CsrfTokenRepository;
 import org.springframework.web.bind.annotation.RestController;
 import org.springframework.web.context.request.RequestContextHolder;
 import org.springframework.web.context.request.ServletRequestAttributes;
@@ -38,15 +39,18 @@ class StaffSessionController implements SessionApi {
 
     private final AuthenticationManager authenticationManager;
     private final SecurityContextRepository securityContextRepository;
+    private final CsrfTokenRepository csrfTokenRepository;
     private final SecurityContextHolderStrategy contextHolder =
             SecurityContextHolder.getContextHolderStrategy();
     private final SecurityContextLogoutHandler logoutHandler = new SecurityContextLogoutHandler();
 
     StaffSessionController(
             AuthenticationManager authenticationManager,
-            SecurityContextRepository securityContextRepository) {
+            SecurityContextRepository securityContextRepository,
+            CsrfTokenRepository csrfTokenRepository) {
         this.authenticationManager = authenticationManager;
         this.securityContextRepository = securityContextRepository;
+        this.csrfTokenRepository = csrfTokenRepository;
     }
 
     @Override
@@ -73,7 +77,12 @@ class StaffSessionController implements SessionApi {
         SecurityContext context = contextHolder.createEmptyContext();
         context.setAuthentication(authentication);
         contextHolder.setContext(context);
-        securityContextRepository.saveContext(context, request, currentResponse());
+        HttpServletResponse response = currentResponse();
+        securityContextRepository.saveContext(context, request, response);
+        // A new CSRF token too, so a token picked up before signing in is worthless after it
+        // (Spring Security's own login does the same).
+        csrfTokenRepository.saveToken(
+                csrfTokenRepository.generateToken(request), request, response);
 
         return ResponseEntity.ok(toModel((StaffPrincipal) authentication.getPrincipal()));
     }

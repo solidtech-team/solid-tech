@@ -33,10 +33,12 @@ export const Route = createFileRoute("/_app")({
   beforeLoad: async ({ context, location }) => {
     try {
       // A cached session is used as is ("static"); a 401 from any later request clears it, and
-      // the next navigation asks again (lib/query-client.ts).
+      // the next navigation asks again (lib/query-client.ts). No retries: with the API down,
+      // "Couldn't reach Solid Tech" and its Try again show at once instead of after ~7 seconds.
       const session = await context.queryClient.query({
         ...getGetStaffSessionQueryOptions(),
         staleTime: "static",
+        retry: false,
       });
       return { session };
     } catch (error) {
