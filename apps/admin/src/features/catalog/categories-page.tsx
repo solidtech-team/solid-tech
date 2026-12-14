@@ -15,7 +15,7 @@ import {
   noticeTone,
 } from "@solid-tech/ui/components/callout";
 import { Card, CardFooter } from "@solid-tech/ui/components/card";
-import { toastNotice } from "@solid-tech/ui/components/sonner";
+import { toast, toastNotice } from "@solid-tech/ui/components/sonner";
 import {
   Table,
   TableBody,
@@ -37,6 +37,7 @@ export type CategoryTab = "active" | "archived";
 interface DisplayCategoryRow {
   category: Category;
   parentName?: string;
+  parentIsArchived?: boolean;
   children: Category[];
 }
 
@@ -97,9 +98,23 @@ export function CategoriesPage({ tab }: { tab: CategoryTab }) {
   const [defaultParentId, setDefaultParentId] = useState<number | null>(null);
 
   const categoriesQuery = useListStaffCategories();
+  const categories = categoriesQuery.data ?? [];
   const unarchiveMutation = useUnarchiveCategory({
     mutation: {
-      onSuccess: async () => {
+      onSuccess: async (unarchived) => {
+        if (unarchived.parentId == null) {
+          const archivedChildren = categories.filter(
+            (cat) => cat.parentId === unarchived.id && !cat.isActive,
+          ).length;
+          if (archivedChildren > 0) {
+            toast.success(`${unarchived.name} is back on the website.`, {
+              description:
+                archivedChildren === 1
+                  ? "Its 1 sub-category stays archived; unarchive it if you still need it."
+                  : `Its ${archivedChildren} sub-categories stay archived; unarchive the ones you still need.`,
+            });
+          }
+        }
         await queryClient.invalidateQueries({ queryKey: getListStaffCategoriesQueryKey() });
       },
       onError: (error) => {
@@ -107,7 +122,6 @@ export function CategoriesPage({ tab }: { tab: CategoryTab }) {
       },
     },
   });
-  const categories = categoriesQuery.data ?? [];
 
   const { activeRows, archivedRows, activeMainCategories, activeCount, totalActiveProducts } =
     useMemo(() => {
@@ -118,11 +132,15 @@ export function CategoriesPage({ tab }: { tab: CategoryTab }) {
       const total = active.reduce((sum, c) => sum + c.activeProductCount, 0);
       return {
         activeRows: buildActiveRows(active),
-        archivedRows: archived.map<DisplayCategoryRow>((cat) => ({
-          category: cat,
-          parentName: cat.parentId != null ? allById.get(cat.parentId)?.name : undefined,
-          children: [],
-        })),
+        archivedRows: archived.map<DisplayCategoryRow>((cat) => {
+          const parent = cat.parentId != null ? allById.get(cat.parentId) : undefined;
+          return {
+            category: cat,
+            parentName: parent?.name,
+            parentIsArchived: parent != null && !parent.isActive,
+            children: [],
+          };
+        }),
         activeMainCategories: mains,
         activeCount: active.length,
         totalActiveProducts: total,
@@ -150,6 +168,7 @@ export function CategoriesPage({ tab }: { tab: CategoryTab }) {
   const editingChildren =
     editingCategory == null ? [] : categories.filter((cat) => cat.parentId === editingCategory.id);
   const editingHasChildren = editingChildren.length > 0;
+  const editingActiveChildCount = editingChildren.filter((child) => child.isActive).length;
   const editingBranchActiveProducts =
     editingCategory == null
       ? 0
@@ -250,6 +269,7 @@ export function CategoriesPage({ tab }: { tab: CategoryTab }) {
         onOpenChange={setSheetOpen}
         editingCategory={editingCategory}
         hasChildren={editingHasChildren}
+        activeChildCount={editingActiveChildCount}
         branchActiveProducts={editingBranchActiveProducts}
         defaultParentId={defaultParentId}
         mainCategories={activeMainCategories}
@@ -271,8 +291,9 @@ function CategoryRow({
   onUnarchive: (id: number) => void;
   unarchiving: boolean;
 }) {
-  const { category, parentName, children } = row;
+  const { category, parentName, parentIsArchived, children } = row;
   const isSubCategory = category.parentId != null;
+  const unarchiveBlockedByParent = !category.isActive && Boolean(parentIsArchived && parentName);
   const childSummary =
     category.isActive && !isSubCategory
       ? formatChildrenProductSummary(category.activeProductCount, children)
@@ -304,7 +325,7 @@ function CategoryRow({
         {childSummary && <span className="block type-caption text-ink-muted">{childSummary}</span>}
       </TableCell>
       <TableCell className="py-2 text-right">
-        <div className="inline-flex items-center justify-end gap-1">
+        <div className="inline-flex flex-wrap items-center justify-end gap-x-2 gap-y-1">
           {category.isActive && !isSubCategory && (
             <Button
               type="button"
@@ -328,16 +349,21 @@ function CategoryRow({
               Edit
             </Button>
           ) : (
-            <Button
-              type="button"
-              variant="ghost"
-              size="sm"
-              disabled={unarchiving}
-              aria-label={`Unarchive ${category.name}`}
-              onClick={() => onUnarchive(category.id)}
-            >
-              {unarchiving ? "Unarchiving…" : "Unarchive"}
-            </Button>
+            <>
+              {unarchiveBlockedByParent && (
+                <span className="type-caption text-ink-muted">Unarchive {parentName} first.</span>
+              )}
+              <Button
+                type="button"
+                variant="ghost"
+                size="sm"
+                disabled={unarchiving || unarchiveBlockedByParent}
+                aria-label={`Unarchive ${category.name}`}
+                onClick={() => onUnarchive(category.id)}
+              >
+                {unarchiving ? "Unarchiving…" : "Unarchive"}
+              </Button>
+            </>
           )}
         </div>
       </TableCell>

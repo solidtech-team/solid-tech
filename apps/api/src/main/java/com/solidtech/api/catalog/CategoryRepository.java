@@ -19,7 +19,7 @@ interface CategoryRepository extends JpaRepository<Category, Long> {
     @Query(
             """
             select p.categoryId as categoryId, count(p.id) as activeCount
-            from CatalogProduct p
+            from Product p
             where p.isActive = true
             group by p.categoryId
             """)
@@ -28,7 +28,7 @@ interface CategoryRepository extends JpaRepository<Category, Long> {
     @Query(
             """
             select count(p.id)
-            from CatalogProduct p
+            from Product p
             where p.isActive = true and p.categoryId in :categoryIds
             """)
     long countActiveProductsInCategories(@Param("categoryIds") Collection<Long> categoryIds);

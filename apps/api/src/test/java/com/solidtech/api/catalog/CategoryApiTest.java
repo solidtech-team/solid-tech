@@ -4,6 +4,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.csrf;
 
 import com.solidtech.api.TestDatabase;
+import java.math.BigDecimal;
 import java.util.ArrayList;
 import java.util.HashSet;
 import java.util.List;
@@ -34,9 +35,11 @@ class CategoryApiTest {
     @Autowired MockMvcTester mvc;
     @Autowired JdbcClient jdbc;
     @Autowired CategoryService categoryService;
+    @Autowired ProductService productService;
 
     @AfterEach
     void cleanUp() {
+        jdbc.sql("delete from product_variants").update();
         jdbc.sql("delete from products").update();
         jdbc.sql("update categories set parent_id = null").update();
         jdbc.sql("delete from categories").update();
@@ -159,6 +162,8 @@ class CategoryApiTest {
     void subCategoryNestsInsideParentOnPublicEndpointAndRejectsTwoLevels() {
         long miceId = createCategoryId("Mice", null);
         long gamingMiceId = createCategoryId("Gaming mice", miceId);
+        productService.create(
+                "Smallwolf Pro", gamingMiceId, null, 180, null, new BigDecimal("29.00"));
 
         assertThat(
                         mvc.post()
@@ -412,7 +417,8 @@ class CategoryApiTest {
                 .extractingPath("$.code")
                 .isEqualTo("CATEGORY_PARENT_ARCHIVED");
 
-        // Unarchiving parent then child brings both back to the storefront.
+        // Unarchiving parent then child brings both back, and once a product is on sale in the
+        // sub-category they appear on the storefront again.
         assertThat(mvc.post().uri("/api/v1/staff/categories/{id}/unarchive", cablesId).with(csrf()))
                 .hasStatusOk();
         assertThat(mvc.post().uri("/api/v1/staff/categories/{id}/unarchive", usbCId).with(csrf()))
@@ -420,8 +426,160 @@ class CategoryApiTest {
         assertThat(mvc.get().uri("/api/v1/public/categories"))
                 .hasStatusOk()
                 .bodyJson()
+                .extractingPath("$.length()")
+                .isEqualTo(0);
+
+        jdbc.sql("update products set is_active = true where slug = 'ugreen-2m-usb-c'").update();
+        assertThat(mvc.get().uri("/api/v1/public/categories"))
+                .hasStatusOk()
+                .bodyJson()
                 .extractingPath("$[0].children[0].slug")
                 .isEqualTo("usb-c");
+    }
+
+    @Test
+    @WithMockUser(roles = "ADMIN")
+    void publicTreeHidesEmptyCategoriesAndKeepsZeroStockActiveProductsVisible() {
+        long emptyMainId = createCategoryId("Speakers", null);
+        long miceId = createCategoryId("Mice", null);
+        long wirelessMiceId = createCategoryId("Wireless mice", miceId);
+        createCategoryId("Gaming mice", miceId);
+
+        // With no active products yet, public tree is empty while staff still sees all 4.
+        assertThat(mvc.get().uri("/api/v1/public/categories"))
+                .hasStatusOk()
+                .bodyJson()
+                .extractingPath("$.length()")
+                .isEqualTo(0);
+        assertThat(mvc.get().uri("/api/v1/staff/categories"))
+                .hasStatusOk()
+                .bodyJson()
+                .extractingPath("$.length()")
+                .isEqualTo(4);
+
+        // Creating a product (default variant has stock_on_hand = 0) in Wireless mice shows Mice
+        // with only Wireless mice; Speakers and Gaming mice stay hidden.
+        long productId =
+                productService
+                        .create(
+                                "Smallwolf Air",
+                                wirelessMiceId,
+                                null,
+                                180,
+                                null,
+                                new BigDecimal("25.00"))
+                        .id();
+
+        assertThat(mvc.get().uri("/api/v1/public/categories"))
+                .hasStatusOk()
+                .bodyJson()
+                .isStrictlyEqualTo(
+                        """
+                        [
+                          {
+                            "id": %d,
+                            "name": "Mice",
+                            "slug": "mice",
+                            "children": [
+                              {
+                                "id": %d,
+                                "name": "Wireless mice",
+                                "slug": "wireless-mice"
+                              }
+                            ]
+                          }
+                        ]
+                        """
+                                .formatted(miceId, wirelessMiceId));
+
+        // Archiving the last product hides Wireless mice and Mice from the storefront.
+        jdbc.sql("update products set is_active = false where id = :id")
+                .param("id", productId)
+                .update();
+        assertThat(mvc.get().uri("/api/v1/public/categories"))
+                .hasStatusOk()
+                .bodyJson()
+                .extractingPath("$.length()")
+                .isEqualTo(0);
+
+        // A direct active product on Speakers shows Speakers with an empty children list.
+        productService.create("Desk Speaker", emptyMainId, null, 90, null, new BigDecimal("40.00"));
+        assertThat(mvc.get().uri("/api/v1/public/categories"))
+                .hasStatusOk()
+                .bodyJson()
+                .isStrictlyEqualTo(
+                        """
+                        [
+                          {
+                            "id": %d,
+                            "name": "Speakers",
+                            "slug": "speakers",
+                            "children": []
+                          }
+                        ]
+                        """
+                                .formatted(emptyMainId));
+    }
+
+    @Test
+    @WithMockUser(roles = "EMPLOYEE")
+    void employeeCanReadCategoriesButGetsForbiddenOnEveryCategoryWrite() {
+        long activeId = categoryService.create("Mice", null).id();
+        long archivedId = categoryService.create("Legacy", null).id();
+        categoryService.archive(archivedId);
+
+        assertThat(mvc.get().uri("/api/v1/staff/categories"))
+                .hasStatusOk()
+                .bodyJson()
+                .extractingPath("$.length()")
+                .isEqualTo(2);
+
+        assertThat(
+                        mvc.post()
+                                .uri("/api/v1/staff/categories")
+                                .with(csrf())
+                                .contentType(MediaType.APPLICATION_JSON)
+                                .content(
+                                        """
+                                        { "name": "Cables" }
+                                        """))
+                .hasStatus(HttpStatus.FORBIDDEN)
+                .hasContentTypeCompatibleWith(MediaType.APPLICATION_PROBLEM_JSON)
+                .bodyJson()
+                .extractingPath("$.code")
+                .isEqualTo("FORBIDDEN");
+
+        assertThat(
+                        mvc.patch()
+                                .uri("/api/v1/staff/categories/{id}", activeId)
+                                .with(csrf())
+                                .contentType(MediaType.APPLICATION_JSON)
+                                .content(
+                                        """
+                                        { "name": "Gaming mice", "parentId": null }
+                                        """))
+                .hasStatus(HttpStatus.FORBIDDEN)
+                .hasContentTypeCompatibleWith(MediaType.APPLICATION_PROBLEM_JSON)
+                .bodyJson()
+                .extractingPath("$.code")
+                .isEqualTo("FORBIDDEN");
+
+        assertThat(mvc.post().uri("/api/v1/staff/categories/{id}/archive", activeId).with(csrf()))
+                .hasStatus(HttpStatus.FORBIDDEN)
+                .hasContentTypeCompatibleWith(MediaType.APPLICATION_PROBLEM_JSON)
+                .bodyJson()
+                .extractingPath("$.code")
+                .isEqualTo("FORBIDDEN");
+
+        assertThat(
+                        mvc.post()
+                                .uri("/api/v1/staff/categories/{id}/unarchive", archivedId)
+                                .with(csrf()))
+                .hasStatus(HttpStatus.FORBIDDEN)
+                .hasContentTypeCompatibleWith(MediaType.APPLICATION_PROBLEM_JSON)
+                .bodyJson()
+                .extractingPath("$.code")
+                .isEqualTo("FORBIDDEN");
     }
 
     private long createCategoryId(String name, Long parentId) {
