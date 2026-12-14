@@ -110,6 +110,13 @@ export interface AdminOnlySection {
 
 const ADMIN_ONLY_ROUTES: ReadonlyArray<{ prefix: string; section: AdminOnlySection }> = [
   {
+    prefix: "/products/categories",
+    section: {
+      title: "Categories",
+      detail: "Ask an admin if a category needs adding, renaming or archiving.",
+    },
+  },
+  {
     prefix: "/reports",
     section: {
       title: "Reports",
