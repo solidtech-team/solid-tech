@@ -96,6 +96,7 @@ hit. A hit is a lead, not a verdict.
 | **Design tokens** | `pnpm lint:tokens` passes. New UI matches its artboard and `DESIGN.md`; a size or colour that isn't a token is a finding. |
 | **No secrets** | No `.env` file, and no added line like `password = "…"`, `token: "…"`, `apiKey` with a literal value. |
 | **No AI attribution (rule 9)** | `git log origin/main..HEAD --format=%B` and the PR body: no `Co-Authored-By` for an AI tool, no "Generated with", no robot emoji footer. Code comments too. |
+| **API code shape** | Java follows the `spring-api` skill: package-private entity, repository and controller; services take plain values and return their own records; one `find<Thing>` for load-or-404; `@PreAuthorize` on admin-only methods with an employee-403 test; tests through `MockMvcTester` on `TestDatabase`. Code that reads differently from the skill's examples is a Should fix. |
 | **Commits and branch** | Branch `<type>/<issue>-<slug>`; Conventional Commits `type(scope): summary`. |
 
 ## 4. Does it work?
