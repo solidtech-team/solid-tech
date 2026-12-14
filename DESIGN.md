@@ -430,8 +430,9 @@ Write like the person at the counter who knows every product: plain, specific an
   deal named in a line ("Bundle price applied"). Kraft never fills a button, link, background or
   heading.
 - **Status colours mean state, and always come with a word.** `success`: in stock, paid,
-  completed. `warning`: low stock, waiting for payment, pending cost. `danger`: out of stock,
-  cancelled, failed, expired. The `-soft` tokens are their badge grounds.
+  completed, arrived. `warning`: low stock, waiting for payment, needs costs. `danger`: out of
+  stock, cancelled, failed, expired. Badges also take `primary` (brand) for something held or on
+  its way: reserved, ordered, on the way. The `-soft` tokens are their badge grounds.
 - **Logo colours are fixed.** `logo-top`, `logo-front`, `logo-side` and `logo-plane` are for the
   mark and the box motif only, never interface elements.
 - **Overlays.** `scrim` behind sheets and dialogs. `photo-edge` is a 1px inset outline on product
@@ -548,12 +549,23 @@ components in `packages/ui`.
   when they can ("Out of stock"). Icon-only buttons are 44 × 44 with an `aria-label`.
 - **Badge.** One to three words of state; the word carries the meaning, the colour repeats it.
   A 6px dot in the text colour leads, except for `neutral` labels marked plain and for `deal`.
-  Tones: `success` (In stock, Paid, Completed), `warning` (3 left, Waiting for payment, Pending
-  cost, Partly paid), `danger` (Out of stock, Cancelled, Failed, Expired), `brand` (Reserved,
-  Acknowledged), `neutral` (Archived, Pickup), `deal` (Bundle deal, Set price: only for a deal the
-  API reports, never urgency). A status not listed here: ask before picking a tone.
+  Tones: `success` (In stock, Paid, Completed, Arrived, Costed, Matched, Current), `warning`
+  (3 left, Low stock, Waiting for payment, Needs costs, Partly paid), `danger` (Out of stock,
+  Cancelled, Failed, Expired), `brand` (Reserved, Acknowledged, Ordered, Sent, On the way),
+  `neutral` (Archived, Pickup, Collecting, Not matched, Not current), `deal` (Bundle deal, Set
+  price: only for a deal the API reports, never urgency). A status not listed here: ask before
+  picking a tone.
+- **Receiving statuses** (admin only, except On the way): a China order is Ordered, Arrived or
+  Cancelled; a batch is Collecting, Sent, Needs costs or Costed; a received box is Matched or Not
+  matched to its China order; a product link is Current or Not current. In a stock history the
+  movement's reason is a plain label: Sale and Gift `neutral`, Received `brand`, Count correction
+  `warning`, Damaged `danger`.
 - **Stock badge** (storefront and POS) shows *available* stock: "In stock" from 6 up, "N left"
   for 1 to 5, "Out of stock" at 0.
+- **On the way** (`brand`) sits next to Low stock or Out of stock on staff screens (POS cards,
+  the employee's stock list) while the variant is on an open China order. Never a quantity, a
+  date or a status with it, and never on the storefront. Admins see the quantity still to come
+  and the order date in their stock list instead.
 - **Chip.** A filter toggle; one is always selected and "All" comes first. 36px tall (hit area
   44px), 1px `line` border; selected is `primary-soft` with a `primary` border and text. An
   optional count (POS and admin) in `ink-muted`. Rows scroll sideways on phones.
@@ -594,10 +606,10 @@ Every size in these patterns is a type style; the social posts use the post temp
 | Panel | `surface-raised`, `shadow-border`, `lg` radius. Header 56px min, padding 0 20, `title`. Body padding 0 20 20. Footer: `line` top border, padding 12/20, `ink-muted` note on the left, actions on the right | Most admin boards |
 | Data table | Header row 40px, `surface-sunken`, `label` in `ink-muted`. Rows 48px (56px with a second line in `caption` `ink-muted`), `line` dividers, 20px padding on the first and last cells, numbers right-aligned and tabular. Thumbnails 40 or 48px on `shelf`, `sm` radius. Row hover `shelf` (pointer only); archived rows in `ink-muted`; whole-row links. Admin-only columns carry a 16px lock icon. Sub-categories indent 44px | Most admin boards |
 | Tabs | 44px, `label` in `ink-muted`; selected `ink` with a 2px `primary` underline; counts weight 500 `ink-muted`. Page tabs look the same and use links with `aria-current` | Settings, Products, order boards |
-| Side sheet | From the right, 520px, `surface-raised`, `shadow-pop`, over `scrim`. Header 64px with a `line` bottom border and a close button; body padding 24, gap 24; footer `line` top border, padding 16/24, actions right. In 250ms, out 200ms | Bundles, staff, category, supplier edits |
+| Side sheet | From the right, 520px, `surface-raised`, `shadow-pop`, over `scrim`. Header 64px with a `line` bottom border and a close button; body padding 24, gap 24; footer `line` top border, padding 16/24, actions right. In 250ms, out 200ms | Bundles, staff, category, forwarder edits; adding China orders to a batch |
 | Dialog | Max 480px (520 over a page), `surface-raised`, `lg` radius, `shadow-pop`. Header padding 12 12 0 24 (title + close); body padding 20 24 24, gap 20; footer `line` top border, actions right. Destructive: `danger` button and `role="alertdialog"`. Fade + scale from 0.96, in 200ms, out 150ms | Stock count/damage, claim, POS discount and release, courier return, deactivate staff |
 | Callout | `lg` radius, padding 16/20, gap 12, 20px icon. Tones: warning (`warning-soft`/`warning`), danger, success, quiet (`surface-sunken`/`ink-muted`). Optional small buttons; `role="alert"` or `status`. Error summary: danger tone with links to the fields, and it takes focus; any other failure shows one notice (bold what happened, then what to do), in the warning tone with a Wi-Fi icon when the API can't be reached | Expired/released orders, form errors, sign-in |
-| Toast | Top centre, `surface-raised`, `lg` radius, `shadow-pop`, padding 16/20, gap 12, 20px icon in the tone's colour, `label` title and `body-sm` `ink-muted` description, optional small text button. In a polite live region. Only for an action with no form to show its result in; a form shows a Callout | Failed row and menu actions, "Stock received" |
+| Toast | Top centre, `surface-raised`, `lg` radius, `shadow-pop`, padding 16/20, gap 12, 20px icon in the tone's colour, `label` title and `body-sm` `ink-muted` description, optional small text button. In a polite live region. Only for an action with no form to show its result in; a form shows a Callout | Failed row and menu actions, "Box 2 saved" while receiving a batch |
 | Progress steps | A 4px bar per step (`full` radius), `line` turning `primary` when done or current, label under it. Order status (staff screens only, 4 steps: Pending, Acknowledged, Confirmed, Completed; never "Paid", payment is its own badge): labels `caption`; the current step is a filled pill (`primary`/`on-primary`, `caption-strong`, 6px dot) with a 3px `primary-soft` ring on its bar; a stopped order keeps the step's name in an `ink-muted` pill on `surface-raised`, and its status badge says Expired or Cancelled. Flow steps (3): labels `body-sm` weight 500, current weight 600 `ink` | Order detail boards, Checkout, claims |
 | KHR total row | USD in `price-lg` (or `stat`), the riel directly under it in `khr-lg` `ink-muted`, labelled "In KHR" in `body-sm` `ink-muted` | Order boards, Telegram order, POS payment/discount/done/release |
 | Key–value list | Grid, gap 8/16, `body-sm`; terms `ink-muted`, values right-aligned and tabular | Totals and summaries |
@@ -605,9 +617,9 @@ Every size in these patterns is a type style; the social posts use the post temp
 | Choice card | Padding 16, `md` radius, `shadow-border` or a `line-strong` border, 20px radio dot. Selected: 2px `primary` ring + `primary-soft`. Disabled: `surface-sunken`, `ink-muted` label | Telegram order (paid / hold), claims, courier return |
 | Method chip | Two-line chip, at least 128 × 56: label + fee in `caption`. `line` border, `md` radius; selected like a chip. Roving tabindex | Telegram order (delivery method), courier return |
 | Steppers | Quantity: 44px buttons around a 48px input. Count: 48 × 52 secondary buttons around a 72 × 52 input, number in `number-md` | Telegram order, stock count/damage |
-| Compare tiles | 2 columns, padding 16, `md` radius, `shadow-border`; the tile being changed in `primary-soft`; number in `stat`. Result row `surface-sunken`, `md` radius, padding 12/16. Delta badge 28px, `price` | Stock count/damage, arrival detail |
+| Compare tiles | 2 columns, padding 16, `md` radius, `shadow-border`; the tile being changed in `primary-soft`; number in `stat`. Result row `surface-sunken`, `md` radius, padding 12/16. Delta badge 28px, `price` | Stock count/damage |
 | Money input | Large (POS): 64px, `price-lg`, `$` prefix in `ink-muted`. Inline (admin): 104–140px, `$` prefix, right-aligned, tabular | POS payment/discount; product, bundle, refund forms |
-| Order-code chip | A `brand` badge that is a link, 28px, 14px icon; hover `primary` fill with `on-primary` text | Stock, claims, customers, arrivals |
+| Order-code chip | A `brand` badge that is a link, 28px, 14px icon; hover `primary` fill with `on-primary` text | Stock, claims, customers, batches |
 | Activity log | 6px `line-strong` dot, padding-left 16, gap 12; time `ink-muted`, tabular | Order and claim boards |
 | Fact list | 20px `ink-muted` icon + `body-sm` text, gap 10 | Courier return, POS release |
 | POS product card | Product card states: in ticket = inset 2px `primary`; disabled opacity 0.55; reserved = inset 1px `warning`, content at 0.7, a footer with the hold text and "Ask to release" | POS |
