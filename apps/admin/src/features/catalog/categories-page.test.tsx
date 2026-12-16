@@ -1,0 +1,204 @@
+import type { Category } from "@solid-tech/api-client";
+import { toast } from "@solid-tech/ui/components/sonner";
+import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import { createMemoryHistory, createRouter, RouterProvider } from "@tanstack/react-router";
+import { act } from "react";
+import { createRoot } from "react-dom/client";
+import { afterEach, describe, expect, test, vi } from "vite-plus/test";
+import { routeTree } from "@/routeTree.gen";
+
+(globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
+
+const adminSession = { id: 1, fullName: "Chanthy Admin", username: "chanthy", role: "admin" };
+
+function jsonResponse(body: unknown, status = 200) {
+  return new Response(JSON.stringify(body), {
+    status,
+    headers: { "Content-Type": "application/json" },
+  });
+}
+
+async function waitFor<T>(check: () => T | null | undefined, timeoutMs = 2000): Promise<T> {
+  const start = Date.now();
+  while (Date.now() - start < timeoutMs) {
+    const value = check();
+    if (value != null && value !== false) return value;
+    await act(async () => {
+      await new Promise((resolve) => setTimeout(resolve, 15));
+    });
+  }
+  throw new Error("Timed out waiting for condition");
+}
+
+async function mountRoute(initialPath: string) {
+  const queryClient = new QueryClient({
+    defaultOptions: { queries: { retry: false }, mutations: { retry: false } },
+  });
+  const router = createRouter({
+    routeTree,
+    history: createMemoryHistory({ initialEntries: [initialPath] }),
+    context: { queryClient },
+  });
+  await router.load();
+  const container = document.createElement("div");
+  document.body.appendChild(container);
+  const root = createRoot(container);
+
+  await act(async () => {
+    root.render(
+      <QueryClientProvider client={queryClient}>
+        <RouterProvider router={router} />
+      </QueryClientProvider>,
+    );
+  });
+
+  return {
+    container,
+    unmount: async () => {
+      await act(async () => {
+        root.unmount();
+      });
+    },
+  };
+}
+
+afterEach(() => {
+  vi.restoreAllMocks();
+  vi.unstubAllGlobals();
+  document.body.innerHTML = "";
+});
+
+describe("CategoriesPage Part 3 rules", () => {
+  test("archive confirmation dialog explains that unarchiving later restores only the main category", async () => {
+    const categories: Category[] = [
+      { id: 1, parentId: null, name: "Mice", slug: "mice", isActive: true, activeProductCount: 0 },
+      {
+        id: 2,
+        parentId: 1,
+        name: "Gaming mice",
+        slug: "gaming-mice",
+        isActive: true,
+        activeProductCount: 0,
+      },
+      {
+        id: 3,
+        parentId: 1,
+        name: "Wireless mice",
+        slug: "wireless-mice",
+        isActive: true,
+        activeProductCount: 0,
+      },
+    ];
+
+    vi.stubGlobal(
+      "fetch",
+      vi.fn((input: RequestInfo | URL) => {
+        const url =
+          typeof input === "string" ? input : input instanceof URL ? input.href : input.url;
+        if (url.endsWith("/api/v1/staff/session"))
+          return Promise.resolve(jsonResponse(adminSession));
+        if (url.endsWith("/api/v1/staff/categories"))
+          return Promise.resolve(jsonResponse(categories));
+        return Promise.resolve(jsonResponse({ code: "NOT_FOUND" }, 404));
+      }),
+    );
+
+    const view = await mountRoute("/products/categories");
+    const editMice = await waitFor(() =>
+      view.container.querySelector<HTMLButtonElement>('button[aria-label="Edit Mice"]'),
+    );
+
+    await act(async () => {
+      editMice.click();
+    });
+
+    const archiveButton = await waitFor(() =>
+      Array.from(document.querySelectorAll("button")).find(
+        (btn) => btn.textContent?.trim() === "Archive category",
+      ),
+    );
+
+    await act(async () => {
+      archiveButton.click();
+    });
+
+    const dialog = await waitFor(() => document.querySelector('[role="alertdialog"]'));
+    expect(dialog.textContent).toContain(
+      "It and its 2 sub-categories disappear from the website menu. Past products keep their history. Unarchiving it later brings back only Mice; you unarchive the sub-categories you still need one by one.",
+    );
+
+    await view.unmount();
+  });
+
+  test("archived sub-category disables Unarchive with parent hint, and unarchiving main shows a toast", async () => {
+    const categories: Category[] = [
+      { id: 1, parentId: null, name: "Mice", slug: "mice", isActive: false, activeProductCount: 0 },
+      {
+        id: 2,
+        parentId: 1,
+        name: "Gaming mice",
+        slug: "gaming-mice",
+        isActive: false,
+        activeProductCount: 0,
+      },
+      {
+        id: 3,
+        parentId: 1,
+        name: "Wireless mice",
+        slug: "wireless-mice",
+        isActive: false,
+        activeProductCount: 0,
+      },
+    ];
+    const unarchivedMice: Category = { ...categories[0], isActive: true };
+    const toastSpy = vi.spyOn(toast, "success");
+
+    vi.stubGlobal(
+      "fetch",
+      vi.fn((input: RequestInfo | URL, init?: RequestInit) => {
+        const url =
+          typeof input === "string" ? input : input instanceof URL ? input.href : input.url;
+        if (url.endsWith("/api/v1/staff/session"))
+          return Promise.resolve(jsonResponse(adminSession));
+        if (url.endsWith("/api/v1/staff/categories/1/unarchive") && init?.method === "POST") {
+          return Promise.resolve(jsonResponse(unarchivedMice));
+        }
+        if (url.endsWith("/api/v1/staff/categories"))
+          return Promise.resolve(jsonResponse(categories));
+        return Promise.resolve(jsonResponse({ code: "NOT_FOUND" }, 404));
+      }),
+    );
+
+    const view = await mountRoute("/products/categories?tab=archived");
+
+    // Both table and stacked phone views disable Unarchive for archived child under archived Mice.
+    const unarchiveGamingButtons = await waitFor(() => {
+      const buttons = view.container.querySelectorAll<HTMLButtonElement>(
+        'button[aria-label="Unarchive Gaming mice"]',
+      );
+      return buttons.length >= 2 ? buttons : null;
+    });
+    for (const button of unarchiveGamingButtons) {
+      expect(button.disabled).toBe(true);
+    }
+    expect(view.container.textContent).toContain("Unarchive Mice first.");
+
+    // Unarchiving Mice succeeds and fires the Sonner toast about its 2 archived sub-categories.
+    const unarchiveMice = view.container.querySelector<HTMLButtonElement>(
+      'button[aria-label="Unarchive Mice"]',
+    );
+    expect(unarchiveMice).not.toBeNull();
+    expect(unarchiveMice?.disabled).toBe(false);
+
+    await act(async () => {
+      unarchiveMice?.click();
+    });
+
+    await waitFor(() => toastSpy.mock.calls.length > 0);
+    expect(toastSpy).toHaveBeenCalledWith("Mice is back on the website.", {
+      description: "Its 2 sub-categories stay archived; unarchive the ones you still need.",
+    });
+
+    await view.unmount();
+  });
+});

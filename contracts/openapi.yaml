@@ -767,7 +767,7 @@ components:
           $ref: "#/components/schemas/Money"
     UpdateProductRequest:
       type: object
-      required: [name, categoryId, warrantyDays, flatDeliveryFee]
+      required: [name, categoryId, warrantyDays]
       properties:
         name:
           type: string
@@ -780,6 +780,7 @@ components:
         description:
           type: [string, "null"]
           maxLength: 5000
+          description: Omit or send null to keep the current description; send "" to clear it.
           examples: [Updated description.]
         warrantyDays:
           type: integer
@@ -789,13 +790,13 @@ components:
           examples: [365]
         flatDeliveryFee:
           type: [string, "null"]
-          pattern: "^\\d{1,8}(\\.\\d{1,2})?$"
-          description: Optional flat USD delivery fee, e.g. "2.00". Send null to clear and use the delivery method fee.
+          pattern: "^(|\\d{1,8}(\\.\\d{1,2})?)$"
+          description: Optional flat USD delivery fee, e.g. "2.00". Omit or send null to keep the current fee; send "" to clear it and use the delivery method fee.
           examples: ["2.00"]
         price:
           type: [string, "null"]
           pattern: "^\\d{1,8}(\\.\\d{1,2})?$"
-          description: Optional default variant USD price (applied when the product has a single default variant).
+          description: Default variant USD price (applied when the product has a single default variant). Omit or send null to keep the current price; price cannot be cleared.
           examples: ["29.00"]
     StaffRole:
       type: string

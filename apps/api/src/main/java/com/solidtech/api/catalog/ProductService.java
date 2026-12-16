@@ -195,7 +195,9 @@ public class ProductService {
 
     /**
      * Updates a product's details or moves it to another active category without changing its slug
-     * (business-flow, Catalog).
+     * (business-flow, Catalog). Missing/null optional fields keep their existing values; setting
+     * {@code clearDescription} or {@code clearFlatDeliveryFee} clears them to {@code null}. Keeping
+     * the same category is allowed even when archived (so an archived product can still be edited).
      */
     @Transactional
     public ProductDetailView update(
@@ -203,17 +205,37 @@ public class ProductService {
             @NotBlank String name,
             @NotNull Long categoryId,
             String description,
+            boolean clearDescription,
             @Min(0) int warrantyDays,
             BigDecimal flatDeliveryFee,
+            boolean clearFlatDeliveryFee,
             BigDecimal price) {
         Product product = findProduct(id);
-        CategoryService.CategoryView category = categoryService.requireActiveCategory(categoryId);
+        String categoryName;
+        if (!categoryId.equals(product.getCategoryId())) {
+            CategoryService.CategoryView category =
+                    categoryService.requireActiveCategory(categoryId);
+            product.setCategoryId(category.id());
+            categoryName = category.name();
+        } else {
+            categoryName =
+                    categoryService
+                            .namesById(List.of(product.getCategoryId()))
+                            .getOrDefault(product.getCategoryId(), "");
+        }
 
         product.setName(name.trim());
-        product.setCategoryId(category.id());
-        product.setDescription(normalizeDescription(description));
+        if (clearDescription) {
+            product.setDescription(null);
+        } else if (description != null) {
+            product.setDescription(normalizeDescription(description));
+        }
         product.setWarrantyDays(warrantyDays);
-        product.setFlatDeliveryFee(normalizeMoney(flatDeliveryFee));
+        if (clearFlatDeliveryFee) {
+            product.setFlatDeliveryFee(null);
+        } else if (flatDeliveryFee != null) {
+            product.setFlatDeliveryFee(normalizeMoney(flatDeliveryFee));
+        }
         Product saved = productRepository.save(product);
 
         List<ProductVariant> variants = variantRepository.findByProductIdOrderByIdAsc(id);
@@ -222,7 +244,7 @@ public class ProductService {
             defaultVariant.setPrice(normalizeMoney(price));
             variantRepository.save(defaultVariant);
         }
-        return toDetailView(saved, category.name(), variants);
+        return toDetailView(saved, categoryName, variants);
     }
 
     private Product findProduct(Long id) {

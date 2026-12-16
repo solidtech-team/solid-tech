@@ -170,13 +170,13 @@ public class CategoryService {
     public CategoryView archive(Long id) {
         Category category =
                 repository
-                        .findById(id)
+                        .findByIdForUpdate(id)
                         .orElseThrow(() ->
                                 new ApiException(
                                         HttpStatus.NOT_FOUND,
                                         "NOT_FOUND",
                                         "Category " + id + " not found"));
-        List<Category> children = repository.findByParentId(id);
+        List<Category> children = repository.findByParentIdForUpdate(id);
         List<Long> branchIds = new ArrayList<>();
         branchIds.add(id);
         for (Category child : children) {
@@ -235,14 +235,15 @@ public class CategoryService {
     }
 
     /**
-     * Ensures a category exists and is active before a product is added to or moved into it
-     * (business-flow, Catalog → Categories).
+     * Locks and checks that a category exists and is active before a product is added to or moved
+     * into it, so a concurrent archive waits and sees the new product (business-flow, Catalog →
+     * Categories).
      */
-    @Transactional(readOnly = true)
+    @Transactional
     public CategoryView requireActiveCategory(Long id) {
         Category category =
                 repository
-                        .findById(id)
+                        .findByIdForUpdate(id)
                         .orElseThrow(() ->
                                 new ApiException(
                                         HttpStatus.NOT_FOUND,

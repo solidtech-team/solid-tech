@@ -61,14 +61,20 @@ class ProductController implements ProductsApi {
     @Override
     @PreAuthorize("hasRole('ADMIN')")
     public ResponseEntity<ProductDetail> updateProduct(Long id, UpdateProductRequest request) {
+        String rawDescription = request.getDescription();
+        boolean clearDescription = rawDescription != null && rawDescription.trim().isEmpty();
+        String rawFee = request.getFlatDeliveryFee();
+        boolean clearFee = rawFee != null && rawFee.isEmpty();
         ProductService.ProductDetailView updated =
                 service.update(
                         id,
                         request.getName(),
                         request.getCategoryId(),
-                        request.getDescription(),
+                        clearDescription ? null : rawDescription,
+                        clearDescription,
                         request.getWarrantyDays(),
-                        parseMoney(request.getFlatDeliveryFee()),
+                        rawFee == null || clearFee ? null : parseMoney(rawFee),
+                        clearFee,
                         parseMoney(request.getPrice()));
         return ResponseEntity.ok(toDetailModel(updated));
     }

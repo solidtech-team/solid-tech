@@ -24,7 +24,7 @@ import {
   NoticeIcon,
   noticeTone,
 } from "@solid-tech/ui/components/callout";
-import { Card, CardContent, CardFooter } from "@solid-tech/ui/components/card";
+import { Card, CardContent, CardHeader, CardTitle } from "@solid-tech/ui/components/card";
 import { ErrorSummary, type ErrorSummaryItem } from "@solid-tech/ui/components/error-summary";
 import {
   Field,
@@ -118,6 +118,26 @@ export function buildActiveCategoryOptions(categories: Category[]): CategoryOpti
   return options;
 }
 
+export function buildEditCategoryOptions(
+  categories: Category[],
+  currentCategoryId: number,
+  fallbackName: string,
+): CategoryOption[] {
+  const activeOptions = buildActiveCategoryOptions(categories);
+  if (activeOptions.some((option) => option.id === currentCategoryId)) {
+    return activeOptions;
+  }
+  const byId = new Map(categories.map((cat) => [cat.id, cat]));
+  const current = byId.get(currentCategoryId);
+  const parent = current?.parentId != null ? byId.get(current.parentId) : undefined;
+  const baseName = current
+    ? parent
+      ? `${parent.name} › ${current.name}`
+      : current.name
+    : fallbackName;
+  return [{ id: currentCategoryId, label: `${baseName} (archived)` }, ...activeOptions];
+}
+
 export function CreateProductPage() {
   const queryClient = useQueryClient();
   const navigate = useNavigate();
@@ -164,6 +184,9 @@ export function EditProductPage({ productId }: { productId: number }) {
   const productQuery = useGetStaffProduct(productId, {
     query: { enabled: Number.isInteger(productId) && productId > 0 },
   });
+  const categoriesQuery = useListStaffCategories({
+    query: { enabled: Number.isInteger(productId) && productId > 0 },
+  });
 
   const updateMutation = useUpdateProduct({
     mutation: {
@@ -187,7 +210,7 @@ export function EditProductPage({ productId }: { productId: number }) {
     );
   }
 
-  if (productQuery.isPending) {
+  if (productQuery.isPending || categoriesQuery.isPending) {
     return (
       <div className="flex max-w-3xl flex-col gap-6">
         <BackToProducts />
@@ -198,8 +221,8 @@ export function EditProductPage({ productId }: { productId: number }) {
     );
   }
 
-  if (productQuery.isError) {
-    const notice = problemNotice(productQuery.error);
+  if (productQuery.isError || categoriesQuery.isError) {
+    const notice = problemNotice(productQuery.isError ? productQuery.error : categoriesQuery.error);
     return (
       <div className="flex max-w-3xl flex-col gap-6">
         <BackToProducts />
@@ -212,7 +235,10 @@ export function EditProductPage({ productId }: { productId: number }) {
               type="button"
               variant="secondary"
               size="sm"
-              onClick={() => void productQuery.refetch()}
+              onClick={() => {
+                if (productQuery.isError) void productQuery.refetch();
+                if (categoriesQuery.isError) void categoriesQuery.refetch();
+              }}
             >
               Try again
             </Button>
@@ -226,6 +252,7 @@ export function EditProductPage({ productId }: { productId: number }) {
     <ProductFormLayout
       mode="edit"
       product={productQuery.data}
+      initialCategories={categoriesQuery.data}
       isPending={updateMutation.isPending}
       onSubmit={(payload, onError) => {
         updateMutation.mutate(
@@ -236,8 +263,8 @@ export function EditProductPage({ productId }: { productId: number }) {
               categoryId: payload.categoryId,
               price: payload.price,
               warrantyDays: payload.warrantyDays,
-              flatDeliveryFee: payload.flatDeliveryFee,
-              description: payload.description,
+              flatDeliveryFee: payload.flatDeliveryFee ?? "",
+              description: payload.description ?? "",
             },
           },
           { onError },
@@ -259,11 +286,13 @@ interface ProductSubmitPayload {
 function ProductFormLayout({
   mode,
   product,
+  initialCategories,
   isPending,
   onSubmit,
 }: {
   mode: "create" | "edit";
   product?: ProductDetail;
+  initialCategories?: Category[];
   isPending: boolean;
   onSubmit: (payload: ProductSubmitPayload, onError: (error: unknown) => void) => void;
 }) {
@@ -272,10 +301,18 @@ function ProductFormLayout({
     {},
   );
 
-  const categoriesQuery = useListStaffCategories();
+  const categoriesQuery = useListStaffCategories({
+    query: { enabled: initialCategories == null },
+  });
+  const allCategories = initialCategories ?? categoriesQuery.data ?? [];
+  const categoriesLoaded = initialCategories != null || categoriesQuery.isSuccess;
+  const categoriesLoading = initialCategories == null && categoriesQuery.isPending;
   const categoryOptions = useMemo(
-    () => buildActiveCategoryOptions(categoriesQuery.data ?? []),
-    [categoriesQuery.data],
+    () =>
+      isEditing
+        ? buildEditCategoryOptions(allCategories, product.categoryId, product.categoryName)
+        : buildActiveCategoryOptions(allCategories),
+    [allCategories, isEditing, product],
   );
 
   const singleDefaultVariant = product != null && product.variants.length === 1;
@@ -287,7 +324,7 @@ function ProductFormLayout({
       name: product?.name ?? "",
       categoryId: product != null ? String(product.categoryId) : "",
       price: defaultPrice,
-      warrantyDays: product != null ? String(product.warrantyDays) : "0",
+      warrantyDays: product != null ? String(product.warrantyDays) : "7",
       flatDeliveryFee: product?.flatDeliveryFee ?? "",
       description: product?.description ?? "",
     },
@@ -307,9 +344,9 @@ function ProductFormLayout({
   }, [product, form]);
 
   const watchedName = form.watch("name");
-  const displayedSlug = isEditing ? product.slug : slugPreview(watchedName.trim() || "new-product");
+  const displayedSlug = isEditing ? product.slug : slugPreview(watchedName.trim(), 158, "product");
   const { errors } = form.formState;
-  const noActiveCategories = categoriesQuery.isSuccess && categoryOptions.length === 0;
+  const noActiveCategories = categoriesLoaded && categoryOptions.length === 0;
 
   const handleSaveError = (error: unknown) => {
     const fields = applyFieldErrors(error, form.setError);
@@ -341,7 +378,7 @@ function ProductFormLayout({
         <BackToProducts />
         <div className="flex flex-col gap-1">
           <h1 className="type-headline text-balance text-ink">
-            {isEditing ? `Edit ${product.name}` : "Add a product"}
+            {isEditing ? `Edit ${product.name}` : "New product"}
           </h1>
           {!isEditing && (
             <p className="type-body-sm text-pretty text-ink-muted">
@@ -370,22 +407,20 @@ function ProductFormLayout({
         </Callout>
       )}
 
-      <Card>
-        <form noValidate onSubmit={submitForm}>
-          <CardContent className="flex flex-col gap-6 pt-6">
-            <ErrorSummary {...summary}>
-              {summary.notice?.kind === "offline" && (
-                <Button
-                  type="button"
-                  variant="secondary"
-                  size="sm"
-                  onClick={() => void submitForm()}
-                >
-                  Try again
-                </Button>
-              )}
-            </ErrorSummary>
+      <form noValidate onSubmit={submitForm} className="flex flex-col gap-6">
+        <ErrorSummary {...summary}>
+          {summary.notice?.kind === "offline" && (
+            <Button type="button" variant="secondary" size="sm" onClick={() => void submitForm()}>
+              Try again
+            </Button>
+          )}
+        </ErrorSummary>
 
+        <Card>
+          <CardHeader>
+            <CardTitle>Details</CardTitle>
+          </CardHeader>
+          <CardContent>
             <FieldGroup>
               <Field data-invalid={!!errors.name}>
                 <FieldLabel htmlFor="product-name">Name</FieldLabel>
@@ -416,50 +451,37 @@ function ProductFormLayout({
                 </FieldDescription>
               </Field>
 
-              <div className="grid grid-cols-1 gap-6 md:grid-cols-2">
-                <Field data-invalid={!!errors.categoryId} data-disabled={noActiveCategories}>
-                  <FieldLabel htmlFor="product-category">Category</FieldLabel>
-                  <Select
-                    id="product-category"
-                    disabled={categoriesQuery.isPending || noActiveCategories}
-                    aria-invalid={!!errors.categoryId}
-                    {...form.register("categoryId")}
-                  >
-                    <option value="">
-                      {categoriesQuery.isPending ? "Loading categories…" : "Pick a category"}
-                    </option>
-                    {categoryOptions.map((option) => (
-                      <option key={option.id} value={String(option.id)}>
-                        {option.label}
-                      </option>
-                    ))}
-                  </Select>
-                  <FieldDescription>Only active categories are shown.</FieldDescription>
-                  <FieldError errors={[errors.categoryId]} />
-                </Field>
-
-                <Field
-                  data-invalid={!!errors.price}
-                  data-disabled={isEditing && !singleDefaultVariant}
+              <Field data-invalid={!!errors.categoryId} data-disabled={noActiveCategories}>
+                <FieldLabel htmlFor="product-category">Category</FieldLabel>
+                <Select
+                  id="product-category"
+                  disabled={categoriesLoading || noActiveCategories}
+                  aria-invalid={!!errors.categoryId}
+                  {...form.register("categoryId")}
                 >
-                  <FieldLabel htmlFor="product-price">Price (USD)</FieldLabel>
-                  <Input
-                    id="product-price"
-                    inputMode="decimal"
-                    placeholder="25.00"
-                    autoComplete="off"
-                    disabled={isEditing && !singleDefaultVariant}
-                    aria-invalid={!!errors.price}
-                    {...form.register("price")}
-                  />
-                  <FieldDescription>
-                    {isEditing && !singleDefaultVariant
-                      ? "Prices are managed per variant."
-                      : "Sale price for the default variant."}
-                  </FieldDescription>
-                  <FieldError errors={[errors.price]} />
-                </Field>
-              </div>
+                  <option value="">
+                    {categoriesLoading ? "Loading categories…" : "Pick a category"}
+                  </option>
+                  {categoryOptions.map((option) => (
+                    <option key={option.id} value={String(option.id)}>
+                      {option.label}
+                    </option>
+                  ))}
+                </Select>
+                <FieldDescription>Only active categories are shown.</FieldDescription>
+                <FieldError errors={[errors.categoryId]} />
+              </Field>
+
+              <Field data-invalid={!!errors.description}>
+                <FieldLabel htmlFor="product-description">Description (Optional)</FieldLabel>
+                <Textarea
+                  id="product-description"
+                  placeholder="Key specs, box contents and compatibility notes."
+                  aria-invalid={!!errors.description}
+                  {...form.register("description")}
+                />
+                <FieldError errors={[errors.description]} />
+              </Field>
 
               <div className="grid grid-cols-1 gap-6 md:grid-cols-2">
                 <Field data-invalid={!!errors.warrantyDays}>
@@ -467,7 +489,7 @@ function ProductFormLayout({
                   <Input
                     id="product-warranty-days"
                     inputMode="numeric"
-                    placeholder="0"
+                    placeholder="7"
                     autoComplete="off"
                     aria-invalid={!!errors.warrantyDays}
                     {...form.register("warrantyDays")}
@@ -494,36 +516,50 @@ function ProductFormLayout({
                   <FieldError errors={[errors.flatDeliveryFee]} />
                 </Field>
               </div>
+            </FieldGroup>
+          </CardContent>
+        </Card>
 
-              <Field data-invalid={!!errors.description}>
-                <FieldLabel htmlFor="product-description">Description (Optional)</FieldLabel>
-                <Textarea
-                  id="product-description"
-                  placeholder="Key specs, box contents and compatibility notes."
-                  aria-invalid={!!errors.description}
-                  {...form.register("description")}
+        <Card>
+          <CardHeader>
+            <CardTitle>Price</CardTitle>
+          </CardHeader>
+          <CardContent>
+            <FieldGroup>
+              <Field
+                data-invalid={!!errors.price}
+                data-disabled={isEditing && !singleDefaultVariant}
+              >
+                <FieldLabel htmlFor="product-price">Price (USD)</FieldLabel>
+                <Input
+                  id="product-price"
+                  inputMode="decimal"
+                  placeholder="25.00"
+                  autoComplete="off"
+                  disabled={isEditing && !singleDefaultVariant}
+                  aria-invalid={!!errors.price}
+                  {...form.register("price")}
                 />
-                <FieldError errors={[errors.description]} />
+                <FieldDescription>
+                  {isEditing && !singleDefaultVariant
+                    ? "Prices are managed per variant."
+                    : "Sale price for the default variant."}
+                </FieldDescription>
+                <FieldError errors={[errors.price]} />
               </Field>
             </FieldGroup>
           </CardContent>
+        </Card>
 
-          <CardFooter className="flex flex-wrap justify-end gap-3 border-t border-line pt-4">
-            <Link to="/products" className={buttonVariants({ variant: "secondary" })}>
-              Cancel
-            </Link>
-            <Button type="submit" disabled={isPending || noActiveCategories}>
-              {isPending
-                ? isEditing
-                  ? "Saving…"
-                  : "Adding…"
-                : isEditing
-                  ? "Save changes"
-                  : "Add product"}
-            </Button>
-          </CardFooter>
-        </form>
-      </Card>
+        <div className="flex flex-wrap justify-end gap-3">
+          <Link to="/products" className={buttonVariants({ variant: "secondary" })}>
+            Cancel
+          </Link>
+          <Button type="submit" disabled={isPending || noActiveCategories}>
+            {isPending ? "Saving…" : isEditing ? "Save changes" : "Save product"}
+          </Button>
+        </div>
+      </form>
     </div>
   );
 }

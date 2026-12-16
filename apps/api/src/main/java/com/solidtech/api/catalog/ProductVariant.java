@@ -9,12 +9,14 @@ import jakarta.persistence.Table;
 import java.math.BigDecimal;
 import java.math.RoundingMode;
 import java.time.Instant;
+import org.hibernate.annotations.DynamicUpdate;
 
 /**
  * A concrete sellable variant of a product. Products with no options still get one default variant.
  * Stock is never mutated here: only inventory stock movements change {@code stock_on_hand}.
  */
 @Entity
+@DynamicUpdate // a price edit must never write stock_on_hand or avg_cost back
 @Table(name = "product_variants")
 class ProductVariant {
 

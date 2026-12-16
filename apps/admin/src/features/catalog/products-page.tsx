@@ -27,6 +27,7 @@ import {
 } from "@solid-tech/ui/components/table";
 import { Link, useNavigate } from "@tanstack/react-router";
 import { ChevronLeftIcon, ChevronRightIcon, PackageIcon, PlusIcon } from "lucide-react";
+import type { MouseEvent } from "react";
 import { ProductsHeader } from "@/features/catalog/products-header";
 import { useStaffSession } from "@/lib/staff-session";
 import { cn } from "@/lib/utils";
@@ -103,7 +104,7 @@ export function ProductsPage({
           isAdmin ? (
             <Link to="/products/new" className={buttonVariants({ variant: "primary" })}>
               <PlusIcon strokeWidth={2} aria-hidden="true" data-icon="inline-start" />
-              Add product
+              New product
             </Link>
           ) : undefined
         }
@@ -148,7 +149,14 @@ export function ProductsPage({
           {productsQuery.isPending ? (
             <div className="px-5 py-8 type-body-sm text-ink-muted">Loading products…</div>
           ) : items.length === 0 ? (
-            <EmptyProducts isAdmin={isAdmin} />
+            totalItems > 0 ? (
+              <EmptyProductsPage
+                totalItems={totalItems}
+                onGoToFirstPage={() => updateSearch({ page: 0 })}
+              />
+            ) : (
+              <EmptyProducts isAdmin={isAdmin} />
+            )
           ) : (
             <>
               <div className="hidden md:block">
@@ -170,7 +178,14 @@ export function ProductsPage({
                   </TableHeader>
                   <TableBody>
                     {items.map((product) => (
-                      <ProductTableRow key={product.id} product={product} isAdmin={isAdmin} />
+                      <ProductTableRow
+                        key={product.id}
+                        product={product}
+                        isAdmin={isAdmin}
+                        onOpenProduct={(id) =>
+                          void navigate({ to: "/products/$id/edit", params: { id: String(id) } })
+                        }
+                      />
                     ))}
                   </TableBody>
                 </Table>
@@ -219,14 +234,45 @@ export function ProductsPage({
   );
 }
 
-function ProductTableRow({ product, isAdmin }: { product: ProductSummary; isAdmin: boolean }) {
+function ProductTableRow({
+  product,
+  isAdmin,
+  onOpenProduct,
+}: {
+  product: ProductSummary;
+  isAdmin: boolean;
+  onOpenProduct: (id: number) => void;
+}) {
   const badge = stockBadge(product.totalStockOnHand);
 
+  const handleRowClick = (event: MouseEvent<HTMLTableRowElement>) => {
+    if (!isAdmin) return;
+    if ((event.target as HTMLElement).closest("a, button")) return;
+    if (window.getSelection()?.toString()) return;
+    onOpenProduct(product.id);
+  };
+
   return (
-    <TableRow className={cn(!product.isActive && "text-ink-muted")}>
+    <TableRow
+      onClick={handleRowClick}
+      className={cn(
+        !product.isActive && "text-ink-muted",
+        isAdmin && "cursor-pointer transition-control hover:bg-shelf",
+      )}
+    >
       <TableCell className="py-3">
         <div className="min-w-0">
-          <span className="block type-label text-ink">{product.name}</span>
+          {isAdmin ? (
+            <Link
+              to="/products/$id/edit"
+              params={{ id: String(product.id) }}
+              className="block type-label text-ink no-underline hover:text-primary"
+            >
+              {product.name}
+            </Link>
+          ) : (
+            <span className="block type-label text-ink">{product.name}</span>
+          )}
           <span className="block type-caption text-ink-muted">/p/{product.slug}</span>
         </div>
       </TableCell>
@@ -266,9 +312,8 @@ function ProductTableRow({ product, isAdmin }: { product: ProductSummary; isAdmi
 
 function ProductStackedRow({ product, isAdmin }: { product: ProductSummary; isAdmin: boolean }) {
   const badge = stockBadge(product.totalStockOnHand);
-
-  return (
-    <li className="flex flex-col gap-2 p-4">
+  const content = (
+    <>
       <div className="flex items-start justify-between gap-3">
         <div className="min-w-0">
           <p className="type-label text-ink">{product.name}</p>
@@ -278,24 +323,55 @@ function ProductStackedRow({ product, isAdmin }: { product: ProductSummary; isAd
         </div>
         <Badge tone={badge.tone}>{badge.label}</Badge>
       </div>
-      <div className="flex items-center justify-between gap-3">
-        <p className="type-body-sm text-ink-muted tabular-nums">
-          Price <span className="font-semibold text-ink">${product.defaultPrice}</span> · On hand{" "}
-          {product.totalStockOnHand} · {formatWarranty(product.warrantyDays)}
-          {product.flatDeliveryFee != null ? ` · Delivery $${product.flatDeliveryFee}` : ""}
-        </p>
-        {isAdmin && (
-          <Link
-            to="/products/$id/edit"
-            params={{ id: String(product.id) }}
-            aria-label={`Edit ${product.name}`}
-            className={buttonVariants({ variant: "ghost", size: "sm" })}
-          >
-            Edit
-          </Link>
-        )}
-      </div>
-    </li>
+      <p className="type-body-sm text-ink-muted tabular-nums">
+        Price <span className="font-semibold text-ink">${product.defaultPrice}</span> · On hand{" "}
+        {product.totalStockOnHand} · {formatWarranty(product.warrantyDays)}
+        {product.flatDeliveryFee != null ? ` · Delivery $${product.flatDeliveryFee}` : ""}
+      </p>
+    </>
+  );
+
+  if (isAdmin) {
+    return (
+      <li>
+        <Link
+          to="/products/$id/edit"
+          params={{ id: String(product.id) }}
+          className="flex flex-col gap-2 p-4 no-underline transition-control hover:bg-shelf"
+        >
+          {content}
+        </Link>
+      </li>
+    );
+  }
+
+  return <li className="flex flex-col gap-2 p-4">{content}</li>;
+}
+
+function EmptyProductsPage({
+  totalItems,
+  onGoToFirstPage,
+}: {
+  totalItems: number;
+  onGoToFirstPage: () => void;
+}) {
+  return (
+    <div className="flex flex-col items-center gap-3 px-6 py-12 text-center">
+      <span
+        aria-hidden="true"
+        className="grid size-14 place-items-center rounded-full bg-shelf text-ink-muted"
+      >
+        <PackageIcon className="size-6" strokeWidth={2} />
+      </span>
+      <p className="type-title text-ink">Nothing on this page</p>
+      <p className="max-w-sm type-body-sm text-pretty text-ink-muted">
+        There {totalItems === 1 ? "is 1 product" : `are ${totalItems} products`} in the catalog. Go
+        back to the first page to see {totalItems === 1 ? "it" : "them"}.
+      </p>
+      <Button type="button" variant="secondary" onClick={onGoToFirstPage} className="mt-2">
+        Go to first page
+      </Button>
+    </div>
   );
 }
 
@@ -317,7 +393,7 @@ function EmptyProducts({ isAdmin }: { isAdmin: boolean }) {
       {isAdmin && (
         <Link to="/products/new" className={cn(buttonVariants({ variant: "secondary" }), "mt-2")}>
           <PlusIcon strokeWidth={2} aria-hidden="true" data-icon="inline-start" />
-          Add product
+          New product
         </Link>
       )}
     </div>

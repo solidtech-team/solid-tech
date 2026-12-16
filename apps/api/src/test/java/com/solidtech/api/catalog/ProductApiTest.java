@@ -5,6 +5,7 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.csrf;
 
 import com.solidtech.api.TestDatabase;
+import com.solidtech.api.platform.web.ApiException;
 import java.math.BigDecimal;
 import java.util.ArrayList;
 import java.util.HashSet;
@@ -29,6 +30,9 @@ import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.security.test.context.support.WithMockUser;
 import org.springframework.test.web.servlet.assertj.MockMvcTester;
 import org.springframework.test.web.servlet.assertj.MvcTestResult;
+import org.springframework.transaction.PlatformTransactionManager;
+import org.springframework.transaction.TransactionDefinition;
+import org.springframework.transaction.support.TransactionTemplate;
 
 /**
  * CAT-2 (#42): creating and listing products with unique slugs, default variants, and category
@@ -43,6 +47,9 @@ class ProductApiTest {
     @Autowired JdbcClient jdbc;
     @Autowired ProductService productService;
     @Autowired CategoryService categoryService;
+    @Autowired ProductRepository productRepository;
+    @Autowired ProductVariantRepository variantRepository;
+    @Autowired PlatformTransactionManager transactionManager;
 
     @AfterEach
     void cleanUp() {
@@ -422,28 +429,8 @@ class ProductApiTest {
                 .extractingPath("$.code")
                 .isEqualTo("CATEGORY_ARCHIVED");
 
-        // Omitting flatDeliveryFee is rejected so PATCH never clears it by accident.
-        assertThat(
-                        mvc.patch()
-                                .uri("/api/v1/staff/products/{id}", productId)
-                                .with(csrf())
-                                .contentType(MediaType.APPLICATION_JSON)
-                                .content(
-                                        """
-                                        {
-                                          "name": "Smallwolf Mouse Pro",
-                                          "categoryId": %d,
-                                          "warrantyDays": 180
-                                        }
-                                        """
-                                                .formatted(keyboardsId)))
-                .hasStatus(HttpStatus.BAD_REQUEST)
-                .bodyJson()
-                .extractingPath("$.code")
-                .isEqualTo("VALIDATION_FAILED");
-
-        // Moving the product to Keyboards preserves its slug, clears flatDeliveryFee, and unblocks
-        // archiving Mice.
+        // Moving the product to Keyboards preserves its slug, clears flatDeliveryFee with "", and
+        // unblocks archiving Mice.
         MvcTestResult updated =
                 mvc.patch()
                         .uri("/api/v1/staff/products/{id}", productId)
@@ -456,7 +443,7 @@ class ProductApiTest {
                                   "categoryId": %d,
                                   "description": "Updated spec.",
                                   "warrantyDays": 365,
-                                  "flatDeliveryFee": null,
+                                  "flatDeliveryFee": "",
                                   "price": "32.50"
                                 }
                                 """
@@ -493,6 +480,199 @@ class ProductApiTest {
                 .bodyJson()
                 .extractingPath("$.isActive")
                 .isEqualTo(false);
+    }
+
+    @Test
+    @WithMockUser(roles = "ADMIN")
+    void patchKeepsOmittedOrNullOptionalFieldsClearsEmptyStringsAndReportsAllFieldErrors() {
+        long categoryId = categoryService.create("Mice", null).id();
+        long productId =
+                productService
+                        .create(
+                                "Smallwolf Mouse",
+                                categoryId,
+                                "Original description.",
+                                180,
+                                new BigDecimal("2.00"),
+                                new BigDecimal("25.00"))
+                        .id();
+
+        // Leaving out description, flatDeliveryFee and price keeps all three unchanged.
+        assertThat(
+                        mvc.patch()
+                                .uri("/api/v1/staff/products/{id}", productId)
+                                .with(csrf())
+                                .contentType(MediaType.APPLICATION_JSON)
+                                .content(
+                                        """
+                                        {
+                                          "name": "Smallwolf Mouse v2",
+                                          "categoryId": %d,
+                                          "warrantyDays": 180
+                                        }
+                                        """
+                                                .formatted(categoryId)))
+                .hasStatusOk()
+                .bodyJson()
+                .isLenientlyEqualTo(
+                        """
+                        {
+                          "name": "Smallwolf Mouse v2",
+                          "description": "Original description.",
+                          "flatDeliveryFee": "2.00",
+                          "variants": [{ "price": "25.00" }]
+                        }
+                        """);
+
+        // Explicit null also keeps description, flatDeliveryFee and price unchanged.
+        assertThat(
+                        mvc.patch()
+                                .uri("/api/v1/staff/products/{id}", productId)
+                                .with(csrf())
+                                .contentType(MediaType.APPLICATION_JSON)
+                                .content(
+                                        """
+                                        {
+                                          "name": "Smallwolf Mouse v3",
+                                          "categoryId": %d,
+                                          "description": null,
+                                          "warrantyDays": 180,
+                                          "flatDeliveryFee": null,
+                                          "price": null
+                                        }
+                                        """
+                                                .formatted(categoryId)))
+                .hasStatusOk()
+                .bodyJson()
+                .isLenientlyEqualTo(
+                        """
+                        {
+                          "name": "Smallwolf Mouse v3",
+                          "description": "Original description.",
+                          "flatDeliveryFee": "2.00",
+                          "variants": [{ "price": "25.00" }]
+                        }
+                        """);
+
+        // Sending "" clears description and flatDeliveryFee, while leaving out price keeps it.
+        assertThat(
+                        mvc.patch()
+                                .uri("/api/v1/staff/products/{id}", productId)
+                                .with(csrf())
+                                .contentType(MediaType.APPLICATION_JSON)
+                                .content(
+                                        """
+                                        {
+                                          "name": "Smallwolf Mouse v4",
+                                          "categoryId": %d,
+                                          "description": "",
+                                          "warrantyDays": 180,
+                                          "flatDeliveryFee": ""
+                                        }
+                                        """
+                                                .formatted(categoryId)))
+                .hasStatusOk()
+                .bodyJson()
+                .isLenientlyEqualTo(
+                        """
+                        {
+                          "name": "Smallwolf Mouse v4",
+                          "description": null,
+                          "flatDeliveryFee": null,
+                          "variants": [{ "price": "25.00" }]
+                        }
+                        """);
+
+        // Two wrong fields in one PATCH return both field errors together.
+        assertThat(
+                        mvc.patch()
+                                .uri("/api/v1/staff/products/{id}", productId)
+                                .with(csrf())
+                                .contentType(MediaType.APPLICATION_JSON)
+                                .content(
+                                        """
+                                        {
+                                          "name": "",
+                                          "categoryId": %d,
+                                          "warrantyDays": -1
+                                        }
+                                        """
+                                                .formatted(categoryId)))
+                .hasStatus(HttpStatus.BAD_REQUEST)
+                .hasContentTypeCompatibleWith(MediaType.APPLICATION_PROBLEM_JSON)
+                .bodyJson()
+                .satisfies(json -> {
+                    assertThat(json).extractingPath("$.code").isEqualTo("VALIDATION_FAILED");
+                    assertThat(json).extractingPath("$.errors.length()").isEqualTo(2);
+                });
+    }
+
+    @Test
+    @WithMockUser(roles = "ADMIN")
+    void archivedProductInArchivedCategoryCanBeRenamedWithoutMoving() {
+        long miceId = categoryService.create("Mice", null).id();
+        long otherArchivedId = categoryService.create("Old Stock", null).id();
+        categoryService.archive(otherArchivedId);
+
+        long productId =
+                productService
+                        .create("Old Mouse", miceId, null, 30, null, new BigDecimal("10.00"))
+                        .id();
+
+        // Archive the product, then archive its category.
+        jdbc.sql("update products set is_active = false where id = :id")
+                .param("id", productId)
+                .update();
+        categoryService.archive(miceId);
+
+        // Renaming while keeping the same archived category succeeds.
+        assertThat(
+                        mvc.patch()
+                                .uri("/api/v1/staff/products/{id}", productId)
+                                .with(csrf())
+                                .contentType(MediaType.APPLICATION_JSON)
+                                .content(
+                                        """
+                                        {
+                                          "name": "Old Mouse (Renamed)",
+                                          "categoryId": %d,
+                                          "warrantyDays": 30
+                                        }
+                                        """
+                                                .formatted(miceId)))
+                .hasStatusOk()
+                .bodyJson()
+                .isLenientlyEqualTo(
+                        """
+                        {
+                          "id": %d,
+                          "name": "Old Mouse (Renamed)",
+                          "categoryId": %d,
+                          "categoryName": "Mice"
+                        }
+                        """
+                                .formatted(productId, miceId));
+
+        // Moving it into a different archived category is still refused.
+        assertThat(
+                        mvc.patch()
+                                .uri("/api/v1/staff/products/{id}", productId)
+                                .with(csrf())
+                                .contentType(MediaType.APPLICATION_JSON)
+                                .content(
+                                        """
+                                        {
+                                          "name": "Old Mouse (Renamed)",
+                                          "categoryId": %d,
+                                          "warrantyDays": 30
+                                        }
+                                        """
+                                                .formatted(otherArchivedId)))
+                .hasStatus(HttpStatus.CONFLICT)
+                .hasContentTypeCompatibleWith(MediaType.APPLICATION_PROBLEM_JSON)
+                .bodyJson()
+                .extractingPath("$.code")
+                .isEqualTo("CATEGORY_ARCHIVED");
     }
 
     @Test
@@ -557,5 +737,118 @@ class ProductApiTest {
                 .bodyJson()
                 .extractingPath("$.code")
                 .isEqualTo("FORBIDDEN");
+    }
+
+    @Test
+    void priceEditDoesNotOverwriteConcurrentStockChange() {
+        long categoryId = categoryService.create("Mice", null).id();
+        long variantId =
+                productService
+                        .create(
+                                "Smallwolf Mouse",
+                                categoryId,
+                                null,
+                                90,
+                                null,
+                                new BigDecimal("25.00"))
+                        .variants()
+                        .getFirst()
+                        .id();
+
+        TransactionTemplate tx = new TransactionTemplate(transactionManager);
+        tx.executeWithoutResult(status -> {
+            ProductVariant variant = variantRepository.findById(variantId).orElseThrow();
+            jdbc.sql("update product_variants set stock_on_hand = 5 where id = :id")
+                    .param("id", variantId)
+                    .update();
+            variant.setPrice(new BigDecimal("32.50"));
+        });
+
+        int stockAfter =
+                jdbc.sql("select stock_on_hand from product_variants where id = :id")
+                        .param("id", variantId)
+                        .query(Integer.class)
+                        .single();
+        BigDecimal priceAfter =
+                jdbc.sql("select price from product_variants where id = :id")
+                        .param("id", variantId)
+                        .query(BigDecimal.class)
+                        .single();
+
+        assertThat(stockAfter).isEqualTo(5);
+        assertThat(priceAfter).isEqualByComparingTo("32.50");
+    }
+
+    @Test
+    void concurrentArchiveWaitsForProductInsertAndFailsWithCategoryInUse() throws Exception {
+        long categoryId = categoryService.create("Cables", null).id();
+        CountDownLatch categoryLocked = new CountDownLatch(1);
+        CountDownLatch archiveStarted = new CountDownLatch(1);
+        CountDownLatch insertCommitted = new CountDownLatch(1);
+
+        TransactionTemplate requiresNew = new TransactionTemplate(transactionManager);
+        requiresNew.setPropagationBehavior(TransactionDefinition.PROPAGATION_REQUIRES_NEW);
+
+        try (ExecutorService pool = Executors.newFixedThreadPool(2)) {
+            Future<Void> adder =
+                    pool.submit(() -> {
+                        requiresNew.executeWithoutResult(status -> {
+                            categoryService.requireActiveCategory(categoryId);
+                            categoryLocked.countDown();
+                            try {
+                                assertThat(archiveStarted.await(10, TimeUnit.SECONDS)).isTrue();
+                                // Give the archive transaction a moment to hit the
+                                // row lock before inserting and committing.
+                                Thread.sleep(200);
+                            } catch (InterruptedException ex) {
+                                Thread.currentThread().interrupt();
+                                throw new RuntimeException(ex);
+                            }
+                            Product saved =
+                                    productRepository.saveAndFlush(
+                                            new Product(
+                                                    categoryId,
+                                                    "Ugreen Cable",
+                                                    "ugreen-cable",
+                                                    null,
+                                                    30,
+                                                    null));
+                            variantRepository.saveAndFlush(
+                                    new ProductVariant(saved.getId(), new BigDecimal("5.00")));
+                        });
+                        insertCommitted.countDown();
+                        return null;
+                    });
+
+            Future<Throwable> archiver =
+                    pool.submit(() -> {
+                        assertThat(categoryLocked.await(10, TimeUnit.SECONDS)).isTrue();
+                        archiveStarted.countDown();
+                        try {
+                            categoryService.archive(categoryId);
+                            return null;
+                        } catch (Throwable ex) {
+                            assertThat(insertCommitted.await(10, TimeUnit.SECONDS)).isTrue();
+                            return ex;
+                        }
+                    });
+
+            adder.get(30, TimeUnit.SECONDS);
+            Throwable archiveError = archiver.get(30, TimeUnit.SECONDS);
+            assertThat(archiveError)
+                    .isInstanceOf(ApiException.class)
+                    .satisfies(err -> {
+                        ApiException apiEx = (ApiException) err;
+                        assertThat(apiEx.getStatus()).isEqualTo(HttpStatus.CONFLICT);
+                        assertThat(apiEx.getCode()).isEqualTo("CATEGORY_IN_USE");
+                    });
+        }
+
+        Boolean stillActive =
+                jdbc.sql("select is_active from categories where id = :id")
+                        .param("id", categoryId)
+                        .query(Boolean.class)
+                        .single();
+        assertThat(stillActive).isTrue();
     }
 }
