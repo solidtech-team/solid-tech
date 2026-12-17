@@ -447,6 +447,26 @@ class StaffSessionApiTest {
         assertThat(mvc.get().uri(SESSION).cookie(sopheaCookie)).hasStatusOk();
     }
 
+    @Test
+    void changingPasswordWhenNotRequiredIsRefused() {
+        Cookie sopheaCookie = sessionCookie(signIn("sophea", EMPLOYEE_PASSWORD));
+
+        assertThat(
+                        mvc.post()
+                                .uri(SESSION_PASSWORD)
+                                .cookie(sopheaCookie)
+                                .with(csrf())
+                                .contentType(MediaType.APPLICATION_JSON)
+                                .content("{\"newPassword\": \"New-Secret-88!\"}"))
+                .hasStatus(HttpStatus.CONFLICT)
+                .hasContentTypeCompatibleWith(MediaType.APPLICATION_PROBLEM_JSON)
+                .bodyJson()
+                .extractingPath("$.code")
+                .isEqualTo("PASSWORD_CHANGE_NOT_REQUIRED");
+
+        assertThat(signIn("sophea", EMPLOYEE_PASSWORD)).hasStatusOk();
+    }
+
     private Long staffId(String username) {
         return jdbc.sql("select id from staff where username = :username")
                 .param("username", username)

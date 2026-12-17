@@ -365,7 +365,7 @@ paths:
               schema:
                 $ref: "#/components/schemas/ProblemDetail"
         "409":
-          description: Account is deactivated (STAFF_DEACTIVATED).
+          description: Account is deactivated (STAFF_DEACTIVATED), or a password change is not required (PASSWORD_CHANGE_NOT_REQUIRED).
           content:
             application/problem+json:
               schema:

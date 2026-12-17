@@ -182,6 +182,12 @@ public class StaffService {
         if (!staff.isActive()) {
             throw deactivatedConflict(id);
         }
+        if (!staff.isMustChangePassword()) {
+            throw new ApiException(
+                    HttpStatus.CONFLICT,
+                    "PASSWORD_CHANGE_NOT_REQUIRED",
+                    "A password change is not required for this account.");
+        }
         requireValidPassword(newPassword);
         if (passwordEncoder.matches(newPassword, staff.getPasswordHash())) {
             throw new ApiException(

@@ -95,6 +95,10 @@ export const problemMessages: Record<string, Message> = {
     title: "Choose a new password first.",
     description: "Set a new password before using the admin app.",
   },
+  PASSWORD_CHANGE_NOT_REQUIRED: {
+    title: "Your password is already changed.",
+    description: "Sign out, then sign in with your new password.",
+  },
   PASSWORD_TOO_WEAK: {
     title: "That password doesn't meet the rules.",
     description:

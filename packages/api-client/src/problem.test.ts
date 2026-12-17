@@ -155,6 +155,11 @@ describe("problemNotice", () => {
       title: "Choose a new password first.",
       description: "Set a new password before using the admin app.",
     });
+    expect(problemNotice(problem("PASSWORD_CHANGE_NOT_REQUIRED", 409))).toEqual({
+      kind: "problem",
+      title: "Your password is already changed.",
+      description: "Sign out, then sign in with your new password.",
+    });
     expect(problemNotice(problem("PASSWORD_TOO_WEAK", 400))).toEqual({
       kind: "problem",
       title: "That password doesn't meet the rules.",
