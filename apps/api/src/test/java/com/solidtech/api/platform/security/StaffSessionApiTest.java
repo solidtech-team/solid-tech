@@ -360,6 +360,100 @@ class StaffSessionApiTest {
                 .hasStatus(HttpStatus.NO_CONTENT);
     }
 
+    @Test
+    void deactivatingAnAccountEndsItsOpenSession() {
+        Cookie adminCookie = sessionCookie(signIn("chanthy", ADMIN_PASSWORD));
+        Cookie sopheaCookie = sessionCookie(signIn("sophea", EMPLOYEE_PASSWORD));
+        Long sopheaId = staffId("sophea");
+
+        assertThat(
+                        mvc.post()
+                                .uri(ACCOUNTS + "/{id}/deactivate", sopheaId)
+                                .cookie(adminCookie)
+                                .with(csrf()))
+                .hasStatusOk();
+
+        assertThat(mvc.get().uri(SESSION).cookie(sopheaCookie))
+                .hasStatus(HttpStatus.UNAUTHORIZED)
+                .hasContentTypeCompatibleWith(MediaType.APPLICATION_PROBLEM_JSON)
+                .bodyJson()
+                .extractingPath("$.code")
+                .isEqualTo("UNAUTHENTICATED");
+    }
+
+    @Test
+    void demotingAnAdminEndsItsOpenSession() {
+        insertStaff("Davy Admin", "davy", ADMIN_PASSWORD, "admin", true);
+        Cookie chanthyCookie = sessionCookie(signIn("chanthy", ADMIN_PASSWORD));
+        Cookie davyCookie = sessionCookie(signIn("davy", ADMIN_PASSWORD));
+        Long davyId = staffId("davy");
+
+        assertThat(
+                        mvc.patch()
+                                .uri(ACCOUNTS + "/{id}", davyId)
+                                .cookie(chanthyCookie)
+                                .with(csrf())
+                                .contentType(MediaType.APPLICATION_JSON)
+                                .content("{\"fullName\": \"Davy Admin\", \"role\": \"employee\"}"))
+                .hasStatusOk();
+
+        assertThat(mvc.get().uri(SESSION).cookie(davyCookie))
+                .hasStatus(HttpStatus.UNAUTHORIZED)
+                .hasContentTypeCompatibleWith(MediaType.APPLICATION_PROBLEM_JSON)
+                .bodyJson()
+                .extractingPath("$.code")
+                .isEqualTo("UNAUTHENTICATED");
+    }
+
+    @Test
+    void resettingAPasswordEndsOpenSessions() {
+        Cookie adminCookie = sessionCookie(signIn("chanthy", ADMIN_PASSWORD));
+        Cookie sopheaCookie = sessionCookie(signIn("sophea", EMPLOYEE_PASSWORD));
+        Long sopheaId = staffId("sophea");
+
+        assertThat(
+                        mvc.post()
+                                .uri(ACCOUNTS + "/{id}/reset-password", sopheaId)
+                                .cookie(adminCookie)
+                                .with(csrf())
+                                .contentType(MediaType.APPLICATION_JSON)
+                                .content("{\"temporaryPassword\": \"Temp-Reset-77!\"}"))
+                .hasStatusOk();
+
+        assertThat(mvc.get().uri(SESSION).cookie(sopheaCookie))
+                .hasStatus(HttpStatus.UNAUTHORIZED)
+                .hasContentTypeCompatibleWith(MediaType.APPLICATION_PROBLEM_JSON)
+                .bodyJson()
+                .extractingPath("$.code")
+                .isEqualTo("UNAUTHENTICATED");
+    }
+
+    @Test
+    void changingOnlyFullNameKeepsTheOpenSessionAlive() {
+        Cookie adminCookie = sessionCookie(signIn("chanthy", ADMIN_PASSWORD));
+        Cookie sopheaCookie = sessionCookie(signIn("sophea", EMPLOYEE_PASSWORD));
+        Long sopheaId = staffId("sophea");
+
+        assertThat(
+                        mvc.patch()
+                                .uri(ACCOUNTS + "/{id}", sopheaId)
+                                .cookie(adminCookie)
+                                .with(csrf())
+                                .contentType(MediaType.APPLICATION_JSON)
+                                .content(
+                                        "{\"fullName\": \"Sophea Renamed\", \"role\": \"employee\"}"))
+                .hasStatusOk();
+
+        assertThat(mvc.get().uri(SESSION).cookie(sopheaCookie)).hasStatusOk();
+    }
+
+    private Long staffId(String username) {
+        return jdbc.sql("select id from staff where username = :username")
+                .param("username", username)
+                .query(Long.class)
+                .single();
+    }
+
     private MvcTestResult signIn(String username, String password) {
         return mvc.post()
                 .uri(SESSION)

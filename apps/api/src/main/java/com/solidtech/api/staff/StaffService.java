@@ -6,6 +6,7 @@ import jakarta.validation.constraints.NotBlank;
 import java.time.Instant;
 import java.util.List;
 import java.util.Optional;
+import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.http.HttpStatus;
 import org.springframework.security.crypto.password.PasswordEncoder;
@@ -44,6 +45,12 @@ public class StaffService {
             boolean mustChangePassword,
             Instant createdAt) {}
 
+    /**
+     * Published when a staff account's access changes (deactivated, role or username changed, or
+     * password reset) so any open sessions for {@code username} are ended after commit.
+     */
+    public record StaffAccessChanged(String username) {}
+
     /** What {@link #createFirstAdminIfNone} did. */
     public enum FirstAdminResult {
         /** No admin existed, so the account was created. */
@@ -56,18 +63,21 @@ public class StaffService {
     private final PasswordEncoder passwordEncoder;
     private final EntityManager entityManager;
     private final TransactionTemplate requiresNewTransaction;
+    private final ApplicationEventPublisher eventPublisher;
 
     StaffService(
             StaffRepository repository,
             PasswordEncoder passwordEncoder,
             EntityManager entityManager,
-            PlatformTransactionManager transactionManager) {
+            PlatformTransactionManager transactionManager,
+            ApplicationEventPublisher eventPublisher) {
         this.repository = repository;
         this.passwordEncoder = passwordEncoder;
         this.entityManager = entityManager;
         this.requiresNewTransaction = new TransactionTemplate(transactionManager);
         this.requiresNewTransaction.setPropagationBehavior(
                 TransactionDefinition.PROPAGATION_REQUIRES_NEW);
+        this.eventPublisher = eventPublisher;
     }
 
     /** The account with exactly this username (usernames are case-sensitive), active or not. */
@@ -133,11 +143,15 @@ public class StaffService {
     @Transactional
     public StaffView update(Long id, @NotBlank String fullName, StaffRole role) {
         Staff staff = findStaff(id);
-        if (staff.isActive() && staff.getRole() == StaffRole.admin && role != StaffRole.admin) {
+        StaffRole previousRole = staff.getRole();
+        if (staff.isActive() && previousRole == StaffRole.admin && role != StaffRole.admin) {
             requireNotLastActiveAdmin(staff);
         }
         staff.setFullName(fullName.strip());
         staff.setRole(role);
+        if (previousRole != role) {
+            eventPublisher.publishEvent(new StaffAccessChanged(staff.getUsername()));
+        }
         return toView(staff);
     }
 
@@ -154,6 +168,7 @@ public class StaffService {
         requireValidPassword(temporaryPassword);
         staff.setPasswordHash(passwordEncoder.encode(temporaryPassword));
         staff.setMustChangePassword(true);
+        eventPublisher.publishEvent(new StaffAccessChanged(staff.getUsername()));
         return toView(staff);
     }
 
@@ -193,6 +208,7 @@ public class StaffService {
             }
         }
         staff.setActive(false);
+        eventPublisher.publishEvent(new StaffAccessChanged(staff.getUsername()));
         return toView(staff);
     }
 
