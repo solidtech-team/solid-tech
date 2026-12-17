@@ -47,7 +47,7 @@ import {
 import { toastNotice } from "@solid-tech/ui/components/sonner";
 import { useQueryClient } from "@tanstack/react-query";
 import { CheckCircle2Icon, EyeIcon, EyeOffIcon, InfoIcon } from "lucide-react";
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { Controller, useForm } from "react-hook-form";
 import * as z from "zod";
 import { PasswordChecklist } from "@/components/password-checklist";
@@ -355,6 +355,8 @@ function EditStaffSheet({
 }) {
   const queryClient = useQueryClient();
   const currentSession = useStaffSession();
+  const openAccountIdRef = useRef<number | null>(open ? staff.id : null);
+  openAccountIdRef.current = open ? staff.id : null;
   const [confirmDeactivateOpen, setConfirmDeactivateOpen] = useState(false);
   const [showTemporaryPassword, setShowTemporaryPassword] = useState(false);
   const [savedTemporaryPassword, setSavedTemporaryPassword] = useState<string | null>(null);
@@ -422,8 +424,10 @@ function EditStaffSheet({
     mutation: {
       onSuccess: async (_updated, variables) => {
         await queryClient.invalidateQueries({ queryKey: getListStaffAccountsQueryKey() });
-        setSavedTemporaryPassword(variables.data.temporaryPassword);
-        resetForm.reset({ temporaryPassword: "" });
+        if (openAccountIdRef.current === variables.id) {
+          setSavedTemporaryPassword(variables.data.temporaryPassword);
+          resetForm.reset({ temporaryPassword: "" });
+        }
       },
       onError: (error) => {
         const fields = applyFieldErrors(error, resetForm.setError);
