@@ -119,6 +119,17 @@ export function ChangePasswordPage({
         onSubmit={onSubmit}
         className="flex w-full max-w-110 flex-col gap-6 rounded-lg bg-surface-raised p-8 shadow-border"
       >
+        <input
+          type="text"
+          name="username"
+          autoComplete="username"
+          value={session.username}
+          readOnly
+          tabIndex={-1}
+          aria-hidden="true"
+          className="sr-only"
+        />
+
         <div className="flex items-center gap-3">
           <BrandMark />
           <span className="flex min-w-0 flex-col">
@@ -184,7 +195,7 @@ export function ChangePasswordPage({
           </Field>
 
           <Field data-invalid={!!errors.confirmPassword}>
-            <FieldLabel htmlFor={inputIds.confirmPassword}>Confirm new password</FieldLabel>
+            <FieldLabel htmlFor={inputIds.confirmPassword}>Type it again</FieldLabel>
             <div className="relative">
               <Input
                 id={inputIds.confirmPassword}
@@ -221,7 +232,7 @@ export function ChangePasswordPage({
             disabled={isPending}
             aria-busy={changePassword.isPending}
           >
-            {changePassword.isPending ? "Saving…" : "Save new password"}
+            {changePassword.isPending ? "Saving…" : "Save and continue"}
           </Button>
           <Button
             type="button"
@@ -230,7 +241,7 @@ export function ChangePasswordPage({
             disabled={isPending}
             onClick={() => signOut.mutate()}
           >
-            Sign out
+            Not {session.fullName}? Sign out
           </Button>
         </div>
       </form>

@@ -491,7 +491,7 @@ paths:
               schema:
                 $ref: "#/components/schemas/ProblemDetail"
         "409":
-          description: Cannot demote the last active admin (LAST_ACTIVE_ADMIN).
+          description: Cannot demote the last active admin (LAST_ACTIVE_ADMIN), or username is already taken (STAFF_USERNAME_TAKEN).
           content:
             application/problem+json:
               schema:
@@ -801,6 +801,7 @@ components:
           type: string
           minLength: 1
           maxLength: 50
+          pattern: "^[A-Za-z0-9]+$"
           examples: [sophea]
         password:
           type: string
@@ -811,13 +812,19 @@ components:
           $ref: "#/components/schemas/StaffRole"
     UpdateStaffAccountRequest:
       type: object
-      required: [fullName, role]
+      required: [fullName, username, role]
       properties:
         fullName:
           type: string
           minLength: 1
           maxLength: 100
           examples: [Sophea Chan]
+        username:
+          type: string
+          minLength: 1
+          maxLength: 50
+          pattern: "^[A-Za-z0-9]+$"
+          examples: [sophea]
         role:
           $ref: "#/components/schemas/StaffRole"
     ResetStaffPasswordRequest:

@@ -6,6 +6,7 @@ import jakarta.validation.constraints.NotBlank;
 import java.time.Instant;
 import java.util.List;
 import java.util.Optional;
+import java.util.regex.Pattern;
 import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.http.HttpStatus;
@@ -58,6 +59,8 @@ public class StaffService {
         /** An admin already exists; nothing changed. */
         ADMIN_EXISTS
     }
+
+    private static final Pattern USERNAME_PATTERN = Pattern.compile("^[A-Za-z0-9]+$");
 
     private final StaffRepository repository;
     private final PasswordEncoder passwordEncoder;
@@ -140,20 +143,44 @@ public class StaffService {
         }
     }
 
-    /** Updates a staff member's display name and role, keeping at least one active admin. */
-    @Transactional
-    public StaffView update(Long id, @NotBlank String fullName, StaffRole role) {
-        Staff staff = findStaff(id);
-        StaffRole previousRole = staff.getRole();
-        if (staff.isActive() && previousRole == StaffRole.admin && role != StaffRole.admin) {
-            requireNotLastActiveAdmin(staff);
+    /**
+     * Updates a staff member's display name, username and role, keeping at least one active admin.
+     */
+    public StaffView update(
+            Long id, @NotBlank String fullName, @NotBlank String username, StaffRole role) {
+        String cleanFullName = fullName.strip();
+        String cleanUsername = username.strip();
+        try {
+            Staff saved =
+                    requiresNewTransaction.execute(status -> {
+                        Staff staff = findStaff(id);
+                        StaffRole previousRole = staff.getRole();
+                        String previousUsername = staff.getUsername();
+                        if (staff.isActive()
+                                && previousRole == StaffRole.admin
+                                && role != StaffRole.admin) {
+                            requireNotLastActiveAdmin(staff);
+                        }
+                        if (!previousUsername.equals(cleanUsername)
+                                && repository.existsByUsernameAndIdNot(cleanUsername, id)) {
+                            throw usernameTaken(cleanUsername);
+                        }
+                        staff.setFullName(cleanFullName);
+                        staff.setUsername(cleanUsername);
+                        staff.setRole(role);
+                        Staff flushed = repository.saveAndFlush(staff);
+                        if (previousRole != role || !previousUsername.equals(cleanUsername)) {
+                            eventPublisher.publishEvent(new StaffAccessChanged(previousUsername));
+                        }
+                        return flushed;
+                    });
+            return toView(saved);
+        } catch (DataIntegrityViolationException ex) {
+            if (isUsernameConflictForOther(cleanUsername, id)) {
+                throw usernameTaken(cleanUsername);
+            }
+            throw ex;
         }
-        staff.setFullName(fullName.strip());
-        staff.setRole(role);
-        if (previousRole != role) {
-            eventPublisher.publishEvent(new StaffAccessChanged(staff.getUsername()));
-        }
-        return toView(staff);
     }
 
     /**
@@ -249,6 +276,10 @@ public class StaffService {
                     "The first admin's full name is at most 100 characters and the username at"
                             + " most 50.");
         }
+        if (!USERNAME_PATTERN.matcher(username.strip()).matches()) {
+            throw new IllegalArgumentException(
+                    "The first admin's username can use letters and numbers only, with no spaces.");
+        }
         if (!PasswordRule.isMetBy(password)) {
             throw new IllegalArgumentException(
                     "The first admin's password needs at least 8 characters with an uppercase"
@@ -295,6 +326,12 @@ public class StaffService {
     private boolean isUsernameConflict(String username) {
         return Boolean.TRUE.equals(
                 requiresNewTransaction.execute(status -> repository.existsByUsername(username)));
+    }
+
+    private boolean isUsernameConflictForOther(String username, Long id) {
+        return Boolean.TRUE.equals(
+                requiresNewTransaction.execute(
+                        status -> repository.existsByUsernameAndIdNot(username, id)));
     }
 
     private static void requireValidPassword(String password) {

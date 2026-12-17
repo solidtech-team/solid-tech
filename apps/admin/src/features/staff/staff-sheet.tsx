@@ -6,20 +6,24 @@ import {
   problemNotice,
   useCreateStaffAccount,
   useDeactivateStaffAccount,
+  useResetStaffPassword,
   useUpdateStaffAccount,
   type FormFieldError,
   type ProblemNotice,
   type StaffAccount,
   type StaffRole,
 } from "@solid-tech/api-client";
-import { CreateStaffAccountRequest, UpdateStaffAccountRequest } from "@solid-tech/api-client/zod";
+import {
+  CreateStaffAccountRequest,
+  ResetStaffPasswordRequest,
+  UpdateStaffAccountRequest,
+} from "@solid-tech/api-client/zod";
 import { Button } from "@solid-tech/ui/components/button";
 import { Callout, CalloutDescription, CalloutTitle } from "@solid-tech/ui/components/callout";
 import {
   Dialog,
   DialogClose,
   DialogContent,
-  DialogDescription,
   DialogFooter,
   DialogHeader,
   DialogTitle,
@@ -42,14 +46,24 @@ import {
 } from "@solid-tech/ui/components/sheet";
 import { toastNotice } from "@solid-tech/ui/components/sonner";
 import { useQueryClient } from "@tanstack/react-query";
-import { EyeIcon, EyeOffIcon, InfoIcon } from "lucide-react";
+import { CheckCircle2Icon, EyeIcon, EyeOffIcon, InfoIcon } from "lucide-react";
 import { useEffect, useState } from "react";
 import { Controller, useForm } from "react-hook-form";
 import * as z from "zod";
 import { PasswordChecklist } from "@/components/password-checklist";
+import { CopyLine } from "@/features/staff/copy-line";
 import { RoleSegmentedControl } from "@/features/staff/role-segmented-control";
 import { hasRequiredPasswordClasses, isPasswordWithinByteLimit } from "@/lib/password-rules";
 import { useStaffSession } from "@/lib/staff-session";
+
+const usernamePattern = /^[A-Za-z0-9]+$/;
+
+const usernameField = z
+  .string()
+  .trim()
+  .min(1, "Enter a username.")
+  .max(50, "Enter a username of up to 50 characters.")
+  .regex(usernamePattern, "Use letters and numbers only, with no spaces.");
 
 const createStaffSchema = CreateStaffAccountRequest.extend({
   fullName: z
@@ -57,11 +71,7 @@ const createStaffSchema = CreateStaffAccountRequest.extend({
     .trim()
     .min(1, "Enter a full name.")
     .max(100, "Enter a full name of up to 100 characters."),
-  username: z
-    .string()
-    .trim()
-    .min(1, "Enter a username.")
-    .max(50, "Enter a username of up to 50 characters."),
+  username: usernameField,
   password: z
     .string()
     .min(1, "Enter a password.")
@@ -78,16 +88,30 @@ const updateStaffSchema = UpdateStaffAccountRequest.extend({
     .trim()
     .min(1, "Enter a full name.")
     .max(100, "Enter a full name of up to 100 characters."),
+  username: usernameField,
+});
+
+const resetPasswordSchema = ResetStaffPasswordRequest.extend({
+  temporaryPassword: z
+    .string()
+    .min(1, "Enter a temporary password.")
+    .refine(isPasswordWithinByteLimit, "Keep passwords within 72 bytes.")
+    .refine(
+      hasRequiredPasswordClasses,
+      "Use at least 8 characters with uppercase, lowercase, a number and a symbol.",
+    ),
 });
 
 type CreateStaffValues = z.infer<typeof createStaffSchema>;
 type UpdateStaffValues = z.infer<typeof updateStaffSchema>;
+type ResetPasswordValues = z.infer<typeof resetPasswordSchema>;
 
 const inputIds: Record<string, string> = {
   fullName: "staff-full-name",
   username: "staff-username",
   password: "staff-password",
   role: "staff-role",
+  temporaryPassword: "staff-temporary-password",
 };
 
 const toSummary = (errors: FormFieldError[]): ErrorSummaryItem[] =>
@@ -234,7 +258,9 @@ function CreateStaffSheet({
                   aria-invalid={!!errors.username}
                   {...form.register("username")}
                 />
-                <FieldDescription>Used to sign in. Case-sensitive.</FieldDescription>
+                <FieldDescription>
+                  What they type to sign in. Letters and numbers, no spaces.
+                </FieldDescription>
                 <FieldError errors={[errors.username]} />
               </Field>
 
@@ -330,28 +356,47 @@ function EditStaffSheet({
   const queryClient = useQueryClient();
   const currentSession = useStaffSession();
   const [confirmDeactivateOpen, setConfirmDeactivateOpen] = useState(false);
+  const [showTemporaryPassword, setShowTemporaryPassword] = useState(false);
+  const [savedTemporaryPassword, setSavedTemporaryPassword] = useState<string | null>(null);
   const [summary, setSummary] = useState<{ items?: ErrorSummaryItem[]; notice?: ProblemNotice }>(
     {},
   );
+  const [resetSummary, setResetSummary] = useState<{
+    items?: ErrorSummaryItem[];
+    notice?: ProblemNotice;
+  }>({});
 
   const form = useForm<UpdateStaffValues>({
     resolver: zodResolver(updateStaffSchema),
     defaultValues: {
       fullName: staff.fullName,
+      username: staff.username,
       role: staff.role,
     },
+  });
+
+  const resetForm = useForm<ResetPasswordValues>({
+    resolver: zodResolver(resetPasswordSchema),
+    defaultValues: { temporaryPassword: "" },
   });
 
   useEffect(() => {
     if (open) {
       form.reset({
         fullName: staff.fullName,
+        username: staff.username,
         role: staff.role,
       });
+      resetForm.reset({ temporaryPassword: "" });
       setSummary({});
+      setResetSummary({});
+      setShowTemporaryPassword(false);
+      setSavedTemporaryPassword(null);
       setConfirmDeactivateOpen(false);
+    } else {
+      setSavedTemporaryPassword(null);
     }
-  }, [open, staff, form]);
+  }, [open, staff.id, staff.fullName, staff.username, staff.role, form, resetForm]);
 
   const updateMutation = useUpdateStaffAccount({
     mutation: {
@@ -365,6 +410,24 @@ function EditStaffSheet({
       onError: (error) => {
         const fields = applyFieldErrors(error, form.setError);
         setSummary(
+          fields.length > 0
+            ? { items: toSummary(fields) }
+            : { notice: problemNotice(error, "form") },
+        );
+      },
+    },
+  });
+
+  const resetMutation = useResetStaffPassword({
+    mutation: {
+      onSuccess: async (_updated, variables) => {
+        await queryClient.invalidateQueries({ queryKey: getListStaffAccountsQueryKey() });
+        setSavedTemporaryPassword(variables.data.temporaryPassword);
+        resetForm.reset({ temporaryPassword: "" });
+      },
+      onError: (error) => {
+        const fields = applyFieldErrors(error, resetForm.setError);
+        setResetSummary(
           fields.length > 0
             ? { items: toSummary(fields) }
             : { notice: problemNotice(error, "form") },
@@ -387,8 +450,13 @@ function EditStaffSheet({
     },
   });
 
-  const isPending = updateMutation.isPending || deactivateMutation.isPending;
+  const isPending =
+    updateMutation.isPending || resetMutation.isPending || deactivateMutation.isPending;
   const { errors } = form.formState;
+  const { errors: resetErrors } = resetForm.formState;
+  const watchedUsername = form.watch("username");
+  const watchedTemporaryPassword = resetForm.watch("temporaryPassword");
+  const usernameChanged = watchedUsername.trim() !== staff.username;
 
   const submitForm = form.handleSubmit((values) => {
     setSummary({});
@@ -396,8 +464,17 @@ function EditStaffSheet({
       id: staff.id,
       data: {
         fullName: values.fullName.trim(),
+        username: values.username.trim(),
         role: values.role as StaffRole,
       },
+    });
+  });
+
+  const submitResetPassword = resetForm.handleSubmit((values) => {
+    setResetSummary({});
+    resetMutation.mutate({
+      id: staff.id,
+      data: { temporaryPassword: values.temporaryPassword },
     });
   });
 
@@ -406,75 +483,185 @@ function EditStaffSheet({
       <Sheet open={open} onOpenChange={onOpenChange}>
         <SheetContent side="right">
           <SheetHeader>
-            <SheetTitle>Edit staff member</SheetTitle>
+            <SheetTitle>Edit {staff.fullName}</SheetTitle>
           </SheetHeader>
 
-          <form
-            id="edit-staff-form"
-            noValidate
-            onSubmit={submitForm}
-            className="flex flex-1 flex-col overflow-hidden"
-          >
+          <div className="flex flex-1 flex-col overflow-hidden">
             <div className="flex flex-1 flex-col gap-6 overflow-y-auto overscroll-contain p-6">
-              <ErrorSummary {...summary}>
-                {summary.notice?.kind === "offline" && (
-                  <Button
-                    type="button"
-                    variant="secondary"
-                    size="sm"
-                    onClick={() => void submitForm()}
-                  >
-                    Try again
-                  </Button>
-                )}
-              </ErrorSummary>
+              <form
+                id="edit-staff-form"
+                noValidate
+                onSubmit={submitForm}
+                className="flex flex-col gap-6"
+              >
+                <ErrorSummary {...summary}>
+                  {summary.notice?.kind === "offline" && (
+                    <Button
+                      type="button"
+                      variant="secondary"
+                      size="sm"
+                      onClick={() => void submitForm()}
+                    >
+                      Try again
+                    </Button>
+                  )}
+                </ErrorSummary>
 
-              <FieldGroup>
-                <Field data-invalid={!!errors.fullName}>
-                  <FieldLabel htmlFor={inputIds.fullName}>Full name</FieldLabel>
-                  <Input
-                    id={inputIds.fullName}
-                    autoComplete="name"
-                    aria-invalid={!!errors.fullName}
-                    {...form.register("fullName")}
-                  />
-                  <FieldError errors={[errors.fullName]} />
-                </Field>
+                <FieldGroup>
+                  <Field data-invalid={!!errors.fullName}>
+                    <FieldLabel htmlFor={inputIds.fullName}>Full name</FieldLabel>
+                    <Input
+                      id={inputIds.fullName}
+                      autoComplete="name"
+                      aria-invalid={!!errors.fullName}
+                      {...form.register("fullName")}
+                    />
+                    <FieldError errors={[errors.fullName]} />
+                  </Field>
 
-                <Field>
-                  <FieldLabel htmlFor="staff-username-readonly">Username</FieldLabel>
-                  <output
-                    id="staff-username-readonly"
-                    className="flex min-h-control-md items-center rounded-md border border-line bg-surface-sunken px-3 type-body text-ink-muted"
-                  >
-                    @{staff.username}
-                  </output>
-                  <FieldDescription>Usernames stay fixed after creation.</FieldDescription>
-                </Field>
-
-                <Field data-invalid={!!errors.role}>
-                  <FieldLabel id="edit-staff-role-label">Role</FieldLabel>
-                  <Controller
-                    control={form.control}
-                    name="role"
-                    render={({ field }) => (
-                      <RoleSegmentedControl
-                        id={inputIds.role}
-                        labelledBy="edit-staff-role-label"
-                        value={field.value}
-                        onChange={field.onChange}
-                        disabled={isLastActiveAdmin}
-                      />
+                  <Field data-invalid={!!errors.username}>
+                    <FieldLabel htmlFor={inputIds.username}>Username</FieldLabel>
+                    <Input
+                      id={inputIds.username}
+                      autoComplete="off"
+                      autoCapitalize="none"
+                      autoCorrect="off"
+                      spellCheck={false}
+                      aria-invalid={!!errors.username}
+                      {...form.register("username")}
+                    />
+                    <FieldDescription>
+                      What they type to sign in. Letters and numbers, no spaces.
+                    </FieldDescription>
+                    {usernameChanged && (
+                      <p className="type-caption text-warning">
+                        They&apos;ll be signed out and must use the new username.
+                      </p>
                     )}
-                  />
-                  <FieldDescription>
-                    {isLastActiveAdmin
-                      ? "Make someone else an admin first before changing this role."
-                      : "Admins see cost, profit, reports and settings. Employees sell and handle stock."}
-                  </FieldDescription>
-                  <FieldError errors={[errors.role]} />
-                </Field>
-              </FieldGroup>
+                    <FieldError errors={[errors.username]} />
+                  </Field>
+
+                  <Field data-invalid={!!errors.role}>
+                    <FieldLabel id="edit-staff-role-label">Role</FieldLabel>
+                    <Controller
+                      control={form.control}
+                      name="role"
+                      render={({ field }) => (
+                        <RoleSegmentedControl
+                          id={inputIds.role}
+                          labelledBy="edit-staff-role-label"
+                          value={field.value}
+                          onChange={field.onChange}
+                          disabled={isLastActiveAdmin}
+                        />
+                      )}
+                    />
+                    <FieldDescription>
+                      {isLastActiveAdmin
+                        ? "Make someone else an admin first before changing this role."
+                        : "Admins see cost, profit, reports and settings. Employees sell and handle stock."}
+                    </FieldDescription>
+                    <FieldError errors={[errors.role]} />
+                  </Field>
+                </FieldGroup>
+              </form>
+
+              {staff.isActive && (
+                <div className="flex flex-col gap-4 border-t border-line pt-6">
+                  <div className="flex flex-col gap-1">
+                    <h2 className="type-label text-ink">Password</h2>
+                    <p className="type-body-sm text-pretty text-ink-muted">
+                      Reset it when {staff.fullName} has forgotten theirs. Staff can&apos;t reset
+                      their own.
+                    </p>
+                  </div>
+
+                  {savedTemporaryPassword != null ? (
+                    <div className="flex flex-col gap-3">
+                      <Callout tone="success">
+                        <CheckCircle2Icon strokeWidth={2} />
+                        <CalloutTitle>Temporary password saved</CalloutTitle>
+                        <CalloutDescription>
+                          Give it to {staff.fullName} in person, not in a chat. When they sign in
+                          with it, they must choose their own password before they can do anything
+                          else.
+                        </CalloutDescription>
+                      </Callout>
+                      <CopyLine
+                        value={savedTemporaryPassword}
+                        label={`Temporary password for ${staff.username}`}
+                      />
+                    </div>
+                  ) : (
+                    <form
+                      id="reset-password-form"
+                      noValidate
+                      onSubmit={submitResetPassword}
+                      className="flex flex-col gap-4"
+                    >
+                      <ErrorSummary {...resetSummary}>
+                        {resetSummary.notice?.kind === "offline" && (
+                          <Button
+                            type="button"
+                            variant="secondary"
+                            size="sm"
+                            onClick={() => void submitResetPassword()}
+                          >
+                            Try again
+                          </Button>
+                        )}
+                      </ErrorSummary>
+
+                      <Field data-invalid={!!resetErrors.temporaryPassword}>
+                        <FieldLabel htmlFor={inputIds.temporaryPassword}>
+                          Temporary password
+                        </FieldLabel>
+                        <div className="relative">
+                          <Input
+                            id={inputIds.temporaryPassword}
+                            type={showTemporaryPassword ? "text" : "password"}
+                            autoComplete="new-password"
+                            autoCapitalize="none"
+                            autoCorrect="off"
+                            spellCheck={false}
+                            aria-invalid={!!resetErrors.temporaryPassword}
+                            className="pr-12"
+                            {...resetForm.register("temporaryPassword")}
+                          />
+                          <Button
+                            type="button"
+                            variant="ghost"
+                            size="icon"
+                            aria-label={showTemporaryPassword ? "Hide password" : "Show password"}
+                            aria-controls={inputIds.temporaryPassword}
+                            onClick={() => setShowTemporaryPassword((shown) => !shown)}
+                            className="absolute top-0 right-0 text-ink-muted hover:bg-transparent hover:text-ink"
+                          >
+                            {showTemporaryPassword ? (
+                              <EyeOffIcon strokeWidth={2} />
+                            ) : (
+                              <EyeIcon strokeWidth={2} />
+                            )}
+                          </Button>
+                        </div>
+                        <FieldError errors={[resetErrors.temporaryPassword]} />
+                        <PasswordChecklist value={watchedTemporaryPassword} />
+                      </Field>
+
+                      <div>
+                        <Button
+                          type="submit"
+                          variant="secondary"
+                          disabled={isPending}
+                          aria-busy={resetMutation.isPending}
+                        >
+                          {resetMutation.isPending ? "Saving…" : "Set temporary password"}
+                        </Button>
+                      </div>
+                    </form>
+                  )}
+                </div>
+              )}
 
               {staff.isActive && (
                 <div className="flex flex-col gap-3 border-t border-line pt-6">
@@ -519,11 +706,16 @@ function EditStaffSheet({
               >
                 Cancel
               </Button>
-              <Button type="submit" disabled={isPending} aria-busy={updateMutation.isPending}>
+              <Button
+                type="submit"
+                form="edit-staff-form"
+                disabled={isPending}
+                aria-busy={updateMutation.isPending}
+              >
                 {updateMutation.isPending ? "Saving…" : "Save changes"}
               </Button>
             </SheetFooter>
-          </form>
+          </div>
         </SheetContent>
       </Sheet>
 
@@ -531,11 +723,17 @@ function EditStaffSheet({
         <DialogContent role="alertdialog">
           <DialogHeader>
             <DialogTitle>Deactivate {staff.fullName}?</DialogTitle>
-            <DialogDescription>
-              They will no longer be able to sign in. Their past sales and order history stay in
-              reports, and you can reactivate the account later.
-            </DialogDescription>
           </DialogHeader>
+          <ul className="list-disc space-y-2 pl-5 type-body-sm text-pretty text-ink-muted">
+            <li>
+              {staff.fullName} can&apos;t sign in from now on, and is signed out if they&apos;re
+              signed in somewhere.
+            </li>
+            <li>Their sales stay on their orders and in reports.</li>
+            <li>
+              You can reactivate {staff.fullName} later from the Staff list. Nothing is deleted.
+            </li>
+          </ul>
           <DialogFooter>
             <DialogClose render={<Button type="button" variant="secondary" />}>Cancel</DialogClose>
             <Button
@@ -545,7 +743,7 @@ function EditStaffSheet({
               aria-busy={deactivateMutation.isPending}
               onClick={() => deactivateMutation.mutate({ id: staff.id })}
             >
-              {deactivateMutation.isPending ? "Deactivating…" : "Deactivate"}
+              {deactivateMutation.isPending ? "Deactivating…" : `Deactivate ${staff.fullName}`}
             </Button>
           </DialogFooter>
         </DialogContent>

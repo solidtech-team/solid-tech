@@ -91,7 +91,7 @@ class StaffApiTest {
                         .contentType(MediaType.APPLICATION_JSON)
                         .content(
                                 """
-                                {"fullName": "Chanthy", "role": "admin"}
+                                {"fullName": "Chanthy", "username": "chanthy", "role": "admin"}
                                 """));
         assertForbidden(
                 mvc.post()
@@ -395,7 +395,7 @@ class StaffApiTest {
                                 .contentType(MediaType.APPLICATION_JSON)
                                 .content(
                                         """
-                                        {"fullName": "Chanthy Admin", "role": "employee"}
+                                        {"fullName": "Chanthy Admin", "username": "chanthy", "role": "employee"}
                                         """))
                 .hasStatus(HttpStatus.CONFLICT)
                 .hasContentTypeCompatibleWith(MediaType.APPLICATION_PROBLEM_JSON)
@@ -418,7 +418,7 @@ class StaffApiTest {
                                 .contentType(MediaType.APPLICATION_JSON)
                                 .content(
                                         """
-                                        {"fullName": "Chanthy Store Admin", "role": "admin"}
+                                        {"fullName": "Chanthy Store Admin", "username": "chanthy", "role": "admin"}
                                         """))
                 .hasStatusOk()
                 .bodyJson()
@@ -438,7 +438,7 @@ class StaffApiTest {
                                 .contentType(MediaType.APPLICATION_JSON)
                                 .content(
                                         """
-                                        {"fullName": "Sothcheat Updated", "role": "employee"}
+                                        {"fullName": "Sothcheat Updated", "username": "sothcheat", "role": "employee"}
                                         """))
                 .hasStatusOk()
                 .bodyJson()
@@ -451,9 +451,9 @@ class StaffApiTest {
     @Test
     void concurrentDeactivationOfTwoRemainingAdminsKeepsOneActive() throws Exception {
         StaffService.StaffView first =
-                staffService.create("First Admin", "admin-one", INITIAL_PASSWORD, StaffRole.admin);
+                staffService.create("First Admin", "adminone", INITIAL_PASSWORD, StaffRole.admin);
         StaffService.StaffView second =
-                staffService.create("Second Admin", "admin-two", INITIAL_PASSWORD, StaffRole.admin);
+                staffService.create("Second Admin", "admintwo", INITIAL_PASSWORD, StaffRole.admin);
 
         CountDownLatch ready = new CountDownLatch(2);
         CountDownLatch start = new CountDownLatch(1);
@@ -480,6 +480,81 @@ class StaffApiTest {
 
     @Test
     @WithMockUser(roles = "ADMIN")
+    void usernameCanBeEditedAndMustBeAlphanumericAndUnique() {
+        StaffService.StaffView sophea =
+                staffService.create("Sophea Chan", "sophea", INITIAL_PASSWORD, StaffRole.employee);
+        staffService.create("Dara Sok", "dara", INITIAL_PASSWORD, StaffRole.employee);
+
+        assertThat(
+                        mvc.patch()
+                                .uri(ACCOUNTS + "/{id}", sophea.id())
+                                .with(csrf())
+                                .contentType(MediaType.APPLICATION_JSON)
+                                .content(
+                                        """
+                                        {"fullName": "Sophea Chan", "username": "sophea2", "role": "employee"}
+                                        """))
+                .hasStatusOk()
+                .bodyJson()
+                .isLenientlyEqualTo(
+                        """
+                        {"username": "sophea2"}
+                        """);
+
+        assertThat(
+                        mvc.patch()
+                                .uri(ACCOUNTS + "/{id}", sophea.id())
+                                .with(csrf())
+                                .contentType(MediaType.APPLICATION_JSON)
+                                .content(
+                                        """
+                                        {"fullName": "Sophea Chan", "username": "dara", "role": "employee"}
+                                        """))
+                .hasStatus(HttpStatus.CONFLICT)
+                .hasContentTypeCompatibleWith(MediaType.APPLICATION_PROBLEM_JSON)
+                .bodyJson()
+                .extractingPath("$.code")
+                .isEqualTo("STAFF_USERNAME_TAKEN");
+
+        assertThat(
+                        mvc.patch()
+                                .uri(ACCOUNTS + "/{id}", sophea.id())
+                                .with(csrf())
+                                .contentType(MediaType.APPLICATION_JSON)
+                                .content(
+                                        """
+                                        {"fullName": "Sophea Chan", "username": "sophea-chan", "role": "employee"}
+                                        """))
+                .hasStatus(HttpStatus.BAD_REQUEST)
+                .hasContentTypeCompatibleWith(MediaType.APPLICATION_PROBLEM_JSON)
+                .bodyJson()
+                .extractingPath("$.code")
+                .isEqualTo("VALIDATION_FAILED");
+
+        assertThat(
+                        mvc.post()
+                                .uri(ACCOUNTS)
+                                .with(csrf())
+                                .contentType(MediaType.APPLICATION_JSON)
+                                .content(
+                                        """
+                                        {
+                                          "fullName": "Bad Name",
+                                          "username": "bad name",
+                                          "password": "%s",
+                                          "role": "employee"
+                                        }
+                                        """
+                                                .formatted(INITIAL_PASSWORD)))
+                .hasStatus(HttpStatus.BAD_REQUEST)
+                .hasContentTypeCompatibleWith(MediaType.APPLICATION_PROBLEM_JSON)
+                .bodyJson()
+                .extractingPath("$.code")
+                .isEqualTo("VALIDATION_FAILED");
+    }
+
+    @Test
+    @WithMockUser(roles = "ADMIN")
     void unknownAccountIdAnswers404OnWriteEndpoints() {
         long missingId = 999_999L;
 
@@ -488,7 +563,8 @@ class StaffApiTest {
                         .uri(ACCOUNTS + "/{id}", missingId)
                         .with(csrf())
                         .contentType(MediaType.APPLICATION_JSON)
-                        .content("{\"fullName\": \"Nobody\", \"role\": \"employee\"}"));
+                        .content(
+                                "{\"fullName\": \"Nobody\", \"username\": \"nobody\", \"role\": \"employee\"}"));
         assertNotFound(
                 mvc.post()
                         .uri(ACCOUNTS + "/{id}/reset-password", missingId)

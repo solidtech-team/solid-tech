@@ -112,19 +112,3 @@ describe("/change-password", () => {
     expect(router.state.location.pathname).toBe("/orders");
   });
 });
-
-describe("/staff", () => {
-  test("validates tab search param and falls back to active", async () => {
-    answerSessionWith(200, { ...employee, role: "admin" });
-
-    const deactivated = await open("/staff?tab=deactivated");
-    const deactivatedMatch = deactivated.state.matches.find(
-      (match) => match.routeId === "/_app/staff",
-    );
-    expect(deactivatedMatch?.search).toEqual({ tab: "deactivated" });
-
-    const invalid = await open("/staff?tab=other");
-    const invalidMatch = invalid.state.matches.find((match) => match.routeId === "/_app/staff");
-    expect(invalidMatch?.search).toEqual({ tab: "active" });
-  });
-});

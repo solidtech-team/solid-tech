@@ -69,6 +69,10 @@ class Staff {
         return username;
     }
 
+    void setUsername(String username) {
+        this.username = username;
+    }
+
     String getPasswordHash() {
         return passwordHash;
     }

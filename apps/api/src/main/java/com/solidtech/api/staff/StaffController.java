@@ -46,7 +46,11 @@ class StaffController implements StaffApi {
     public ResponseEntity<StaffAccount> updateStaffAccount(
             Long id, UpdateStaffAccountRequest request) {
         StaffService.StaffView updated =
-                service.update(id, request.getFullName(), toDomainRole(request.getRole()));
+                service.update(
+                        id,
+                        request.getFullName(),
+                        request.getUsername(),
+                        toDomainRole(request.getRole()));
         return ResponseEntity.ok(toModel(updated));
     }
 

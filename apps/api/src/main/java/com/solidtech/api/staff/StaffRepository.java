@@ -14,6 +14,8 @@ interface StaffRepository extends JpaRepository<Staff, Long> {
 
     boolean existsByUsername(String username);
 
+    boolean existsByUsernameAndIdNot(String username, Long id);
+
     boolean existsByRole(StaffRole role);
 
     @Lock(LockModeType.PESSIMISTIC_WRITE)

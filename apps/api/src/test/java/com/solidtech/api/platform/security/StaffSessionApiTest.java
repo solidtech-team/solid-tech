@@ -395,7 +395,9 @@ class StaffSessionApiTest {
                                 .cookie(chanthyCookie)
                                 .with(csrf())
                                 .contentType(MediaType.APPLICATION_JSON)
-                                .content("{\"fullName\": \"Davy Admin\", \"role\": \"employee\"}"))
+                                .content(
+                                        "{\"fullName\": \"Davy Admin\", \"username\": \"davy\","
+                                                + " \"role\": \"employee\"}"))
                 .hasStatusOk();
 
         assertThat(mvc.get().uri(SESSION).cookie(davyCookie))
@@ -442,7 +444,8 @@ class StaffSessionApiTest {
                                 .with(csrf())
                                 .contentType(MediaType.APPLICATION_JSON)
                                 .content(
-                                        "{\"fullName\": \"Sophea Renamed\", \"role\": \"employee\"}"))
+                                        "{\"fullName\": \"Sophea Renamed\", \"username\":"
+                                                + " \"sophea\", \"role\": \"employee\"}"))
                 .hasStatusOk();
 
         assertThat(mvc.get().uri(SESSION).cookie(sopheaCookie)).hasStatusOk();
@@ -537,6 +540,31 @@ class StaffSessionApiTest {
                 .isEqualTo(false);
 
         assertThat(mvc.get().uri(CATEGORIES).cookie(session)).hasStatusOk();
+    }
+
+    @Test
+    void changingUsernameEndsOpenSessions() {
+        Cookie adminCookie = sessionCookie(signIn("chanthy", ADMIN_PASSWORD));
+        Cookie sopheaCookie = sessionCookie(signIn("sophea", EMPLOYEE_PASSWORD));
+        Long sopheaId = staffId("sophea");
+
+        assertThat(
+                        mvc.patch()
+                                .uri(ACCOUNTS + "/{id}", sopheaId)
+                                .cookie(adminCookie)
+                                .with(csrf())
+                                .contentType(MediaType.APPLICATION_JSON)
+                                .content(
+                                        "{\"fullName\": \"Sophea Chan\", \"username\":"
+                                                + " \"sophea2\", \"role\": \"employee\"}"))
+                .hasStatusOk();
+
+        assertThat(mvc.get().uri(SESSION).cookie(sopheaCookie))
+                .hasStatus(HttpStatus.UNAUTHORIZED)
+                .hasContentTypeCompatibleWith(MediaType.APPLICATION_PROBLEM_JSON)
+                .bodyJson()
+                .extractingPath("$.code")
+                .isEqualTo("UNAUTHENTICATED");
     }
 
     private Long staffId(String username) {
