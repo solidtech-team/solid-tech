@@ -9,6 +9,8 @@ import org.springframework.http.HttpMethod;
 import org.springframework.http.HttpStatus;
 import org.springframework.security.core.Authentication;
 import org.springframework.security.core.context.SecurityContextHolder;
+import org.springframework.security.web.servlet.util.matcher.PathPatternRequestMatcher;
+import org.springframework.security.web.util.matcher.RequestMatcher;
 import org.springframework.web.filter.OncePerRequestFilter;
 
 /**
@@ -17,8 +19,13 @@ import org.springframework.web.filter.OncePerRequestFilter;
  */
 class MustChangePasswordFilter extends OncePerRequestFilter {
 
-    private static final String STAFF_PREFIX = "/api/v1/staff/";
-    private static final String CHANGE_PASSWORD_PATH = "/api/v1/staff/session/password";
+    private static final PathPatternRequestMatcher.Builder MATCHER =
+            PathPatternRequestMatcher.withDefaults();
+    private static final RequestMatcher STAFF_ENDPOINTS = MATCHER.matcher("/api/v1/staff/**");
+    private static final RequestMatcher SESSION_ENDPOINT =
+            MATCHER.matcher(SecurityConfig.SESSION_PATH);
+    private static final RequestMatcher CHANGE_PASSWORD_ENDPOINT =
+            MATCHER.matcher(HttpMethod.POST, "/api/v1/staff/session/password");
 
     private final ProblemDetailSecurityHandler problemDetails;
 
@@ -51,13 +58,9 @@ class MustChangePasswordFilter extends OncePerRequestFilter {
     }
 
     private static boolean isBlockedWhilePasswordChangeRequired(HttpServletRequest request) {
-        String path = request.getRequestURI();
-        if (!path.startsWith(STAFF_PREFIX)) {
+        if (!STAFF_ENDPOINTS.matches(request)) {
             return false;
         }
-        if (SecurityConfig.SESSION_PATH.equals(path)) {
-            return false;
-        }
-        return !(CHANGE_PASSWORD_PATH.equals(path) && HttpMethod.POST.matches(request.getMethod()));
+        return !SESSION_ENDPOINT.matches(request) && !CHANGE_PASSWORD_ENDPOINT.matches(request);
     }
 }

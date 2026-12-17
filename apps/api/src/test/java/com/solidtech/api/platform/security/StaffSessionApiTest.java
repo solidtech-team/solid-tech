@@ -5,6 +5,7 @@ import static org.springframework.security.test.web.servlet.request.SecurityMock
 
 import com.solidtech.api.TestDatabase;
 import jakarta.servlet.http.Cookie;
+import java.net.URI;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -465,6 +466,20 @@ class StaffSessionApiTest {
                 .isEqualTo("PASSWORD_CHANGE_NOT_REQUIRED");
 
         assertThat(signIn("sophea", EMPLOYEE_PASSWORD)).hasStatusOk();
+    }
+
+    @Test
+    void encodedStaffPathsAreStillBlockedWhilePasswordChangeIsRequired() {
+        jdbc.sql("update staff set must_change_password = true where username = 'chanthy'")
+                .update();
+        Cookie restrictedSession = sessionCookie(signIn("chanthy", ADMIN_PASSWORD));
+
+        assertThat(mvc.get().uri(URI.create("/api/v1/%73taff/accounts")).cookie(restrictedSession))
+                .hasStatus(HttpStatus.FORBIDDEN)
+                .hasContentTypeCompatibleWith(MediaType.APPLICATION_PROBLEM_JSON)
+                .bodyJson()
+                .extractingPath("$.code")
+                .isEqualTo("PASSWORD_CHANGE_REQUIRED");
     }
 
     private Long staffId(String username) {
