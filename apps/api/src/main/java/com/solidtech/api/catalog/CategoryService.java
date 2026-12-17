@@ -3,6 +3,7 @@ package com.solidtech.api.catalog;
 import com.solidtech.api.platform.web.ApiException;
 import jakarta.validation.constraints.NotBlank;
 import java.util.ArrayList;
+import java.util.Collection;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
@@ -54,9 +55,14 @@ public class CategoryService {
                 .toList();
     }
 
+    /**
+     * Storefront category tree: only active categories with at least one product on sale (directly
+     * or in a visible sub-category) appear (business-flow, Catalog → Categories).
+     */
     @Transactional(readOnly = true)
     public List<PublicCategoryView> listPublicTree() {
         List<Category> categories = repository.findAllByOrderByNameAscIdAsc();
+        Map<Long, Integer> activeCounts = activeProductCounts();
         Map<Long, List<PublicCategoryChildView>> childrenByParent = new HashMap<>();
         List<Category> activeMains = new ArrayList<>();
         for (Category category : categories) {
@@ -65,7 +71,7 @@ public class CategoryService {
             }
             if (category.getParentId() == null) {
                 activeMains.add(category);
-            } else {
+            } else if (activeCounts.getOrDefault(category.getId(), 0) > 0) {
                 childrenByParent
                         .computeIfAbsent(category.getParentId(), ignored -> new ArrayList<>())
                         .add(
@@ -74,6 +80,11 @@ public class CategoryService {
             }
         }
         return activeMains.stream()
+                .filter(main ->
+                        activeCounts.getOrDefault(main.getId(), 0) > 0
+                                || !childrenByParent
+                                        .getOrDefault(main.getId(), List.of())
+                                        .isEmpty())
                 .map(main ->
                         new PublicCategoryView(
                                 main.getId(),
@@ -159,13 +170,13 @@ public class CategoryService {
     public CategoryView archive(Long id) {
         Category category =
                 repository
-                        .findById(id)
+                        .findByIdForUpdate(id)
                         .orElseThrow(() ->
                                 new ApiException(
                                         HttpStatus.NOT_FOUND,
                                         "NOT_FOUND",
                                         "Category " + id + " not found"));
-        List<Category> children = repository.findByParentId(id);
+        List<Category> children = repository.findByParentIdForUpdate(id);
         List<Long> branchIds = new ArrayList<>();
         branchIds.add(id);
         for (Category child : children) {
@@ -221,6 +232,41 @@ public class CategoryService {
         int activeProducts =
                 Math.toIntExact(repository.countActiveProductsInCategories(List.of(saved.getId())));
         return toView(saved, activeProducts);
+    }
+
+    /**
+     * Locks and checks that a category exists and is active before a product is added to or moved
+     * into it, so a concurrent archive waits and sees the new product (business-flow, Catalog →
+     * Categories).
+     */
+    @Transactional
+    public CategoryView requireActiveCategory(Long id) {
+        Category category =
+                repository
+                        .findByIdForUpdate(id)
+                        .orElseThrow(() ->
+                                new ApiException(
+                                        HttpStatus.NOT_FOUND,
+                                        "CATEGORY_NOT_FOUND",
+                                        "Category " + id + " not found"));
+        if (!category.isActive()) {
+            throw new ApiException(
+                    HttpStatus.CONFLICT, "CATEGORY_ARCHIVED", "Category " + id + " is archived");
+        }
+        return toView(category, 0);
+    }
+
+    /** Batch-loads category names for a set of ids (used by product listings without N+1). */
+    @Transactional(readOnly = true)
+    public Map<Long, String> namesById(Collection<Long> ids) {
+        if (ids.isEmpty()) {
+            return Map.of();
+        }
+        Map<Long, String> names = new HashMap<>();
+        for (Category category : repository.findAllById(ids)) {
+            names.put(category.getId(), category.getName());
+        }
+        return Map.copyOf(names);
     }
 
     private void validateParent(Long parentId) {

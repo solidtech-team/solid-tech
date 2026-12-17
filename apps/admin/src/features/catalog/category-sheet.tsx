@@ -68,6 +68,7 @@ export function CategorySheet({
   onOpenChange,
   editingCategory,
   hasChildren,
+  activeChildCount,
   branchActiveProducts,
   defaultParentId,
   mainCategories,
@@ -76,6 +77,7 @@ export function CategorySheet({
   onOpenChange: (open: boolean) => void;
   editingCategory: Category | null;
   hasChildren: boolean;
+  activeChildCount: number;
   branchActiveProducts: number;
   defaultParentId: number | null;
   mainCategories: Category[];
@@ -314,9 +316,11 @@ export function CategorySheet({
           <DialogHeader>
             <DialogTitle>Archive {editingCategory?.name}?</DialogTitle>
             <DialogDescription>
-              {hasChildren
-                ? "It and any active sub-categories inside it disappear from the website menu. Past products keep their history, and you can unarchive them any time."
-                : "It disappears from the website menu. Its past products keep their history, and you can unarchive it any time."}
+              {activeChildCount > 0
+                ? `It and its ${activeChildCount} ${activeChildCount === 1 ? "sub-category" : "sub-categories"} disappear from the website menu. Past products keep their history. Unarchiving it later brings back only ${editingCategory?.name}; you unarchive the sub-categories you still need one by one.`
+                : hasChildren
+                  ? `It disappears from the website menu. Past products keep their history. Unarchiving it later brings back only ${editingCategory?.name}; you unarchive the sub-categories you still need one by one.`
+                  : "It disappears from the website menu. Its past products keep their history, and you can unarchive it any time."}
             </DialogDescription>
           </DialogHeader>
           <DialogFooter>

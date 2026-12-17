@@ -135,6 +135,21 @@ describe("problemNotice", () => {
       title: "That category name was just taken.",
       description: "Try saving again.",
     });
+    expect(problemNotice(problem("CATEGORY_NOT_FOUND", 404))).toEqual({
+      kind: "problem",
+      title: "That category doesn't exist.",
+      description: "Refresh the page and pick another category.",
+    });
+    expect(problemNotice(problem("CATEGORY_ARCHIVED"))).toEqual({
+      kind: "problem",
+      title: "That category is archived.",
+      description: "Pick another category, or unarchive it first.",
+    });
+    expect(problemNotice(problem("PRODUCT_SLUG_CONFLICT"))).toEqual({
+      kind: "problem",
+      title: "That product name was just taken.",
+      description: "Try saving again.",
+    });
   });
 
   it("never shows the server's detail", () => {

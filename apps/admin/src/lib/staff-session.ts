@@ -114,6 +114,13 @@ const ADMIN_ONLY_ROUTES: ReadonlyArray<{ prefix: string; section: AdminOnlySecti
     },
   },
   {
+    prefix: "/products/new",
+    section: {
+      title: "Adding products",
+      detail: "Ask an admin to add a new product to the catalog.",
+    },
+  },
+  {
     prefix: "/reports",
     section: {
       title: "Reports",
@@ -141,6 +148,12 @@ export function getAdminOnlySection(pathname: string): AdminOnlySection | null {
     if (pathname === entry.prefix || pathname.startsWith(`${entry.prefix}/`)) {
       return entry.section;
     }
+  }
+  if (/^\/products\/[^/]+\/edit(?:\/|$)/.test(pathname)) {
+    return {
+      title: "Editing products",
+      detail: "Ask an admin if a product needs changing.",
+    };
   }
   return null;
 }
