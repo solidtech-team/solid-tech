@@ -100,6 +100,11 @@ public class StaffService {
     }
 
     @Transactional(readOnly = true)
+    public Optional<StaffView> findById(Long id) {
+        return repository.findById(id).map(StaffService::toView);
+    }
+
+    @Transactional(readOnly = true)
     public boolean hasAdmin() {
         return repository.existsByRole(StaffRole.admin);
     }

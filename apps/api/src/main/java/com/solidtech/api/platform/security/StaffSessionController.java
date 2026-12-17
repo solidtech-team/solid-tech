@@ -96,7 +96,19 @@ class StaffSessionController implements SessionApi {
     public ResponseEntity<StaffSession> getStaffSession() {
         Authentication authentication = contextHolder.getContext().getAuthentication();
         // The security rules only let a signed-in request reach this method.
-        return ResponseEntity.ok(toModel((StaffPrincipal) authentication.getPrincipal()));
+        StaffPrincipal principal = (StaffPrincipal) authentication.getPrincipal();
+        String currentFullName =
+                staffService
+                        .findById(principal.id())
+                        .map(StaffService.StaffView::fullName)
+                        .orElse(principal.fullName());
+        return ResponseEntity.ok(
+                new StaffSession(
+                        principal.id(),
+                        currentFullName,
+                        principal.getUsername(),
+                        StaffRole.fromValue(principal.role().name()),
+                        principal.mustChangePassword()));
     }
 
     @Override

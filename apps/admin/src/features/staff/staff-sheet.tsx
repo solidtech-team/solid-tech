@@ -1,7 +1,7 @@
 import { zodResolver } from "@hookform/resolvers/zod";
 import {
   applyFieldErrors,
-  getGetStaffSessionQueryKey,
+  getGetStaffSessionQueryOptions,
   getListStaffAccountsQueryKey,
   problemNotice,
   useCreateStaffAccount,
@@ -46,6 +46,7 @@ import {
 } from "@solid-tech/ui/components/sheet";
 import { toastNotice } from "@solid-tech/ui/components/sonner";
 import { useQueryClient } from "@tanstack/react-query";
+import { useNavigate, useRouter } from "@tanstack/react-router";
 import { CheckCircle2Icon, EyeIcon, EyeOffIcon, InfoIcon } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import { Controller, useForm } from "react-hook-form";
@@ -54,6 +55,7 @@ import { PasswordChecklist } from "@/components/password-checklist";
 import { CopyLine } from "@/features/staff/copy-line";
 import { RoleSegmentedControl } from "@/features/staff/role-segmented-control";
 import { hasRequiredPasswordClasses, isPasswordWithinByteLimit } from "@/lib/password-rules";
+import { isSignedOut } from "@/lib/session-redirect";
 import { useStaffSession } from "@/lib/staff-session";
 
 const usernamePattern = /^[A-Za-z0-9]+$/;
@@ -354,6 +356,8 @@ function EditStaffSheet({
   isLastActiveAdmin: boolean;
 }) {
   const queryClient = useQueryClient();
+  const router = useRouter();
+  const navigate = useNavigate();
   const currentSession = useStaffSession();
   const openAccountIdRef = useRef<number | null>(open ? staff.id : null);
   openAccountIdRef.current = open ? staff.id : null;
@@ -403,10 +407,27 @@ function EditStaffSheet({
   const updateMutation = useUpdateStaffAccount({
     mutation: {
       onSuccess: async () => {
-        await queryClient.invalidateQueries({ queryKey: getListStaffAccountsQueryKey() });
         if (staff.id === currentSession.id) {
-          await queryClient.invalidateQueries({ queryKey: getGetStaffSessionQueryKey() });
+          try {
+            await queryClient.query({
+              ...getGetStaffSessionQueryOptions(),
+              staleTime: 0,
+            });
+            await queryClient.invalidateQueries({ queryKey: getListStaffAccountsQueryKey() });
+            await router.invalidate();
+            onOpenChange(false);
+          } catch (error) {
+            if (isSignedOut(error)) {
+              onOpenChange(false);
+              queryClient.clear();
+              await navigate({ to: "/login", replace: true });
+              return;
+            }
+            throw error;
+          }
+          return;
         }
+        await queryClient.invalidateQueries({ queryKey: getListStaffAccountsQueryKey() });
         onOpenChange(false);
       },
       onError: (error) => {

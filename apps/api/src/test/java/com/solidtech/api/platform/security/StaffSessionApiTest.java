@@ -448,7 +448,13 @@ class StaffSessionApiTest {
                                                 + " \"sophea\", \"role\": \"employee\"}"))
                 .hasStatusOk();
 
-        assertThat(mvc.get().uri(SESSION).cookie(sopheaCookie)).hasStatusOk();
+        assertThat(mvc.get().uri(SESSION).cookie(sopheaCookie))
+                .hasStatusOk()
+                .bodyJson()
+                .isLenientlyEqualTo(
+                        """
+                        {"fullName": "Sophea Renamed", "username": "sophea", "role": "employee"}
+                        """);
     }
 
     @Test
