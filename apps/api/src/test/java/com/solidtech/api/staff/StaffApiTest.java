@@ -137,7 +137,7 @@ class StaffApiTest {
                           "username": "sophea",
                           "role": "employee",
                           "isActive": true,
-                          "mustChangePassword": false
+                          "mustChangePassword": true
                         }
                         """);
         assertThat(answer)
@@ -149,7 +149,7 @@ class StaffApiTest {
         assertThat(stored.getPasswordHash()).startsWith("{bcrypt}");
         assertThat(stored.getPasswordHash()).isNotEqualTo(INITIAL_PASSWORD);
         assertThat(passwordEncoder.matches(INITIAL_PASSWORD, stored.getPasswordHash())).isTrue();
-        assertThat(stored.isMustChangePassword()).isFalse();
+        assertThat(stored.isMustChangePassword()).isTrue();
         assertThat(stored.getCreatedAt()).isNotNull();
     }
 

@@ -259,7 +259,7 @@ function CreateStaffSheet({
               </Field>
 
               <Field data-invalid={!!errors.password}>
-                <FieldLabel htmlFor={inputIds.password}>Password</FieldLabel>
+                <FieldLabel htmlFor={inputIds.password}>Temporary password</FieldLabel>
                 <div className="relative">
                   <Input
                     id={inputIds.password}
@@ -284,6 +284,9 @@ function CreateStaffSheet({
                     {showPassword ? <EyeOffIcon strokeWidth={2} /> : <EyeIcon strokeWidth={2} />}
                   </Button>
                 </div>
+                <FieldDescription>
+                  Give it to them in person. They choose their own the first time they sign in.
+                </FieldDescription>
                 <FieldError errors={[errors.password]} />
                 <PasswordChecklist value={watchedPassword} />
               </Field>

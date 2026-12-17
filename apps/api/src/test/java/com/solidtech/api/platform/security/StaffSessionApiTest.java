@@ -482,6 +482,63 @@ class StaffSessionApiTest {
                 .isEqualTo("PASSWORD_CHANGE_REQUIRED");
     }
 
+    @Test
+    void newAccountMustChoosePasswordAtFirstSignIn() {
+        Cookie adminCookie = sessionCookie(signIn("chanthy", ADMIN_PASSWORD));
+        String temporaryPassword = "Temp-First-44!";
+        String chosenPassword = "Chosen-Own-55#";
+
+        assertThat(
+                        mvc.post()
+                                .uri(ACCOUNTS)
+                                .cookie(adminCookie)
+                                .with(csrf())
+                                .contentType(MediaType.APPLICATION_JSON)
+                                .content(
+                                        """
+                                        {
+                                          "fullName": "Nita Sok",
+                                          "username": "nita",
+                                          "password": "%s",
+                                          "role": "employee"
+                                        }
+                                        """
+                                                .formatted(temporaryPassword)))
+                .hasStatus(HttpStatus.CREATED)
+                .bodyJson()
+                .extractingPath("$.mustChangePassword")
+                .isEqualTo(true);
+
+        MvcTestResult firstSignIn = signIn("nita", temporaryPassword);
+        assertThat(firstSignIn)
+                .hasStatusOk()
+                .bodyJson()
+                .extractingPath("$.mustChangePassword")
+                .isEqualTo(true);
+        Cookie session = sessionCookie(firstSignIn);
+
+        assertThat(mvc.get().uri(CATEGORIES).cookie(session))
+                .hasStatus(HttpStatus.FORBIDDEN)
+                .hasContentTypeCompatibleWith(MediaType.APPLICATION_PROBLEM_JSON)
+                .bodyJson()
+                .extractingPath("$.code")
+                .isEqualTo("PASSWORD_CHANGE_REQUIRED");
+
+        assertThat(
+                        mvc.post()
+                                .uri(SESSION_PASSWORD)
+                                .cookie(session)
+                                .with(csrf())
+                                .contentType(MediaType.APPLICATION_JSON)
+                                .content("{\"newPassword\": \"%s\"}".formatted(chosenPassword)))
+                .hasStatusOk()
+                .bodyJson()
+                .extractingPath("$.mustChangePassword")
+                .isEqualTo(false);
+
+        assertThat(mvc.get().uri(CATEGORIES).cookie(session)).hasStatusOk();
+    }
+
     private Long staffId(String username) {
         return jdbc.sql("select id from staff where username = :username")
                 .param("username", username)

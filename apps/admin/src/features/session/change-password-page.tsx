@@ -136,8 +136,8 @@ export function ChangePasswordPage({
             Choose a new password
           </h1>
           <p className="mt-2 type-body-sm text-pretty text-ink-muted">
-            Your password was reset by an admin. Pick a new password that is different from your
-            temporary one before continuing.
+            Hi {session.fullName}. An admin set your password. Choose one that only you know before
+            you carry on.
           </p>
           <ErrorSummary
             items={summary.items}

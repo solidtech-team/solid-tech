@@ -120,13 +120,14 @@ public class StaffService {
                         if (repository.existsByUsername(cleanUsername)) {
                             throw usernameTaken(cleanUsername);
                         }
-                        Staff created =
-                                repository.saveAndFlush(
-                                        new Staff(
-                                                cleanFullName,
-                                                cleanUsername,
-                                                passwordEncoder.encode(password),
-                                                role));
+                        Staff newStaff =
+                                new Staff(
+                                        cleanFullName,
+                                        cleanUsername,
+                                        passwordEncoder.encode(password),
+                                        role);
+                        newStaff.setMustChangePassword(true);
+                        Staff created = repository.saveAndFlush(newStaff);
                         entityManager.refresh(created);
                         return created;
                     });

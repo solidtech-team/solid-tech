@@ -741,7 +741,7 @@ components:
           $ref: "#/components/schemas/StaffRole"
         mustChangePassword:
           type: boolean
-          description: True after an admin resets the password until the staff member picks a new one.
+          description: True after an admin creates the account or resets its password, until the staff member chooses a new one.
     ChangeStaffPasswordRequest:
       type: object
       required: [newPassword]
@@ -784,7 +784,7 @@ components:
           type: boolean
         mustChangePassword:
           type: boolean
-          description: True after an admin resets the password until the staff member picks a new one.
+          description: True after an admin creates the account or resets its password, until the staff member chooses a new one.
         createdAt:
           type: string
           format: date-time
