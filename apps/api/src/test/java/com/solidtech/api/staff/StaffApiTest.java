@@ -23,6 +23,9 @@ import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.security.test.context.support.WithMockUser;
 import org.springframework.test.web.servlet.assertj.MockMvcTester;
+import org.springframework.transaction.PlatformTransactionManager;
+import org.springframework.transaction.TransactionDefinition;
+import org.springframework.transaction.support.TransactionTemplate;
 
 /**
  * SET-1 (#89): admin staff account management — create, role update, password reset with
@@ -45,6 +48,7 @@ class StaffApiTest {
     @Autowired StaffService staffService;
     @Autowired StaffRepository staffRepository;
     @Autowired PasswordEncoder passwordEncoder;
+    @Autowired PlatformTransactionManager transactionManager;
 
     @AfterEach
     void cleanUp() {
@@ -551,6 +555,27 @@ class StaffApiTest {
                 .bodyJson()
                 .extractingPath("$.code")
                 .isEqualTo("VALIDATION_FAILED");
+    }
+
+    @Test
+    void concurrentPasswordUpdateDoesNotOverwriteDeactivation() {
+        StaffService.StaffView created =
+                staffService.create("Sophea Chan", "sophea", INITIAL_PASSWORD, StaffRole.employee);
+
+        TransactionTemplate outer = new TransactionTemplate(transactionManager);
+        TransactionTemplate inner = new TransactionTemplate(transactionManager);
+        inner.setPropagationBehavior(TransactionDefinition.PROPAGATION_REQUIRES_NEW);
+
+        outer.executeWithoutResult(status -> {
+            Staff loaded = staffRepository.findById(created.id()).orElseThrow();
+            inner.executeWithoutResult(innerStatus -> staffService.deactivate(created.id()));
+            loaded.setPasswordHash(passwordEncoder.encode(NEXT_PASSWORD));
+            loaded.setMustChangePassword(false);
+        });
+
+        Staff stored = staffRepository.findById(created.id()).orElseThrow();
+        assertThat(stored.isActive()).isFalse();
+        assertThat(stored.isMustChangePassword()).isFalse();
     }
 
     @Test

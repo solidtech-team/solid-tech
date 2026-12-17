@@ -9,10 +9,13 @@ import jakarta.persistence.GenerationType;
 import jakarta.persistence.Id;
 import jakarta.persistence.Table;
 import java.time.Instant;
+import org.hibernate.annotations.DynamicUpdate;
 
 /** A staff account. Deactivated, never deleted, so its sales history stays. */
 @Entity
 @Table(name = "staff")
+// Write only changed columns so a password update doesn't overwrite a concurrent deactivation.
+@DynamicUpdate
 class Staff {
 
     @Id
