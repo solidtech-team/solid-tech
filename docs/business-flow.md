@@ -585,7 +585,7 @@ Staff accounts and store-wide settings are managed by admins in the admin app.
 | --- | --- |
 | `categories`: add `is_active` (archive) | CAT-1 #41 |
 | `products`: CHECKs (`warranty_days`, `flat_delivery_fee` not negative) | CAT-2 #42 |
-| `product_variants`: remove `sku` and `barcode`; `avg_cost` to 4 decimals; CHECKs (price, average cost and `stock_on_hand` never below zero) | CAT-3 #43 |
+| `product_variants`: remove `sku` and `barcode`; `avg_cost` to 4 decimals; CHECKs (price, average cost and `stock_on_hand` never below zero) | CAT-2 #42 |
 | `product_images`: `url` becomes `storage_key` (where the file is stored, never a full URL) | CAT-4 #44 |
 | `bundles` / `bundle_items`: remove the fixed `bundle_price`; add a per-unit `discount_amount`; `image_url` becomes `image_key`; CHECKs | CAT-9 #49 |
 | `stock_movements`: CHECKs (never a zero change, `stock_after` not negative, a note for `count_correction`, `damaged`, `gift`) | INV-1 #57 |

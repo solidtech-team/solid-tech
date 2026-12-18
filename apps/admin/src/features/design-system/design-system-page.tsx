@@ -34,6 +34,7 @@ import {
 } from "@solid-tech/ui/components/field";
 import { Input } from "@solid-tech/ui/components/input";
 import { Select } from "@solid-tech/ui/components/select";
+import { Textarea } from "@solid-tech/ui/components/textarea";
 import { Separator } from "@solid-tech/ui/components/separator";
 import {
   Sheet,
@@ -225,6 +226,19 @@ export function DesignSystemPage() {
             <Select id="ds-select-off" defaultValue="" disabled>
               <option value="">Nothing: it’s a main category</option>
             </Select>
+          </Field>
+          <Field>
+            <FieldLabel htmlFor="ds-textarea">Description (Optional)</FieldLabel>
+            <Textarea id="ds-textarea" placeholder="Key specs, box contents and notes." />
+          </Field>
+          <Field data-invalid>
+            <FieldLabel htmlFor="ds-textarea-err">Notes</FieldLabel>
+            <Textarea id="ds-textarea-err" defaultValue="" aria-invalid />
+            <FieldError>Enter a note.</FieldError>
+          </Field>
+          <Field data-disabled>
+            <FieldLabel htmlFor="ds-textarea-off">Disabled notes</FieldLabel>
+            <Textarea id="ds-textarea-off" defaultValue="Read-only details" disabled />
           </Field>
         </FieldGroup>
       </Section>

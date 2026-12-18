@@ -108,6 +108,18 @@ export const problemMessages: Record<string, Message> = {
     title: "Choose a different password.",
     description: "Your new password can't match the temporary password.",
   },
+  CATEGORY_NOT_FOUND: {
+    title: "That category doesn't exist.",
+    description: "Refresh the page and pick another category.",
+  },
+  CATEGORY_ARCHIVED: {
+    title: "That category is archived.",
+    description: "Pick another category, or unarchive it first.",
+  },
+  PRODUCT_SLUG_CONFLICT: {
+    title: "That product name was just taken.",
+    description: "Try saving again.",
+  },
   INTERNAL_ERROR: unexpected,
 };
 

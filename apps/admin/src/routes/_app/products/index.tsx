@@ -1,15 +1,27 @@
+import type { ListStaffProductsSort } from "@solid-tech/api-client";
 import { createFileRoute } from "@tanstack/react-router";
-import { ProductsHeader } from "@/features/catalog/products-header";
+import * as z from "zod";
+import { ProductsPage } from "@/features/catalog/products-page";
 
-// Thin route: the Products list screen arrives in CAT-2 (#42).
+const sortValues: [ListStaffProductsSort, ...ListStaffProductsSort[]] = [
+  "name,asc",
+  "name,desc",
+  "createdAt,desc",
+  "createdAt,asc",
+];
+
+const productsSearchSchema = z.object({
+  page: z.coerce.number().int().min(0).optional().catch(undefined),
+  size: z.coerce.number().int().min(1).max(100).optional().catch(undefined),
+  sort: z.enum(sortValues).optional().catch(undefined),
+});
+
 export const Route = createFileRoute("/_app/products/")({
+  validateSearch: productsSearchSchema,
   component: ProductsIndexRoute,
 });
 
 function ProductsIndexRoute() {
-  return (
-    <div className="flex max-w-content-max flex-col gap-6">
-      <ProductsHeader subtitle="Products list arrives in CAT-2." />
-    </div>
-  );
+  const { page = 0, size = 20, sort = "name,asc" } = Route.useSearch();
+  return <ProductsPage page={page} size={size} sort={sort} />;
 }

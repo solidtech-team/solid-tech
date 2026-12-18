@@ -178,10 +178,12 @@ class CategoryController implements CatalogApi {
 - Each method: unpack the request, call **one** service method, map the result with a
   `private static toModel(...)`, return. 201 for a create, 204 when there is nothing to return
   (sign out), 200 otherwise. No business rule, repository, transaction or try/catch here.
-- Money leaves as a decimal string (`"12.50"`, root `AGENTS.md` rule 3). No endpoint has money
-  yet; the first story that adds one decides how the contract declares it and updates this
-  skill. If the generated field is a `String`, convert with `toPlainString()` after setting the
-  scale, never `toString()` (it can print `1E+3`).
+- Money leaves as a decimal string (`"12.50"`, root `AGENTS.md` rule 3). In `contracts/openapi.yaml`,
+  non-nullable USD fields reference `Money` (`type: string`, `pattern: "^\\d{1,8}(\\.\\d{1,2})?$"`),
+  and nullable USD fields declare `type: [string, "null"]` with the same pattern. Parse requests with
+  `new BigDecimal(value).setScale(2, RoundingMode.UNNECESSARY)`, and format responses with
+  `value.setScale(2, RoundingMode.UNNECESSARY).toPlainString()`, never `toString()` (it can print
+  `1E+3`).
 
 ## Something that runs on its own
 
