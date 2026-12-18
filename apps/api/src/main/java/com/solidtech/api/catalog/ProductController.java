@@ -3,13 +3,19 @@ package com.solidtech.api.catalog;
 import com.solidtech.api.generated.api.ProductsApi;
 import com.solidtech.api.generated.model.CreateProductRequest;
 import com.solidtech.api.generated.model.ProductDetail;
+import com.solidtech.api.generated.model.ProductOption;
+import com.solidtech.api.generated.model.ProductOptionInput;
+import com.solidtech.api.generated.model.ProductOptionValue;
 import com.solidtech.api.generated.model.ProductPage;
 import com.solidtech.api.generated.model.ProductSummary;
+import com.solidtech.api.generated.model.ProductVariantInput;
 import com.solidtech.api.generated.model.ProductVariantSummary;
 import com.solidtech.api.generated.model.UpdateProductRequest;
+import com.solidtech.api.generated.model.VariantOptionSelection;
 import com.solidtech.api.platform.web.ApiException;
 import java.math.BigDecimal;
 import java.math.RoundingMode;
+import java.util.List;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.data.domain.Sort;
 import org.springframework.http.HttpStatus;
@@ -49,7 +55,9 @@ class ProductController implements ProductsApi {
                         request.getDescription(),
                         request.getWarrantyDays(),
                         parseMoney(request.getFlatDeliveryFee()),
-                        parseMoney(request.getPrice()));
+                        parseMoney(request.getPrice()),
+                        toOptionInputs(request.getOptions()),
+                        toVariantInputs(request.getVariants()));
         return ResponseEntity.status(HttpStatus.CREATED).body(toDetailModel(created));
     }
 
@@ -61,21 +69,17 @@ class ProductController implements ProductsApi {
     @Override
     @PreAuthorize("hasRole('ADMIN')")
     public ResponseEntity<ProductDetail> updateProduct(Long id, UpdateProductRequest request) {
-        String rawDescription = request.getDescription();
-        boolean clearDescription = rawDescription != null && rawDescription.trim().isEmpty();
-        String rawFee = request.getFlatDeliveryFee();
-        boolean clearFee = rawFee != null && rawFee.isEmpty();
         ProductService.ProductDetailView updated =
                 service.update(
                         id,
                         request.getName(),
                         request.getCategoryId(),
-                        clearDescription ? null : rawDescription,
-                        clearDescription,
+                        request.getDescription(),
                         request.getWarrantyDays(),
-                        rawFee == null || clearFee ? null : parseMoney(rawFee),
-                        clearFee,
-                        parseMoney(request.getPrice()));
+                        request.getFlatDeliveryFee(),
+                        parseMoney(request.getPrice()),
+                        toOptionInputs(request.getOptions()),
+                        toVariantInputs(request.getVariants()));
         return ResponseEntity.ok(toDetailModel(updated));
     }
 
@@ -106,6 +110,37 @@ class ProductController implements ProductsApi {
             return null;
         }
         return value.setScale(2, RoundingMode.UNNECESSARY).toPlainString();
+    }
+
+    private static List<ProductService.OptionInput> toOptionInputs(
+            List<ProductOptionInput> options) {
+        if (options == null) {
+            return null;
+        }
+        return options.stream()
+                .map(option -> new ProductService.OptionInput(option.getName(), option.getValues()))
+                .toList();
+    }
+
+    private static List<ProductService.VariantInput> toVariantInputs(
+            List<ProductVariantInput> variants) {
+        if (variants == null) {
+            return null;
+        }
+        return variants.stream()
+                .map(variant ->
+                        new ProductService.VariantInput(
+                                variant.getOptionValues() == null
+                                        ? null
+                                        : variant.getOptionValues().stream()
+                                                .map(sel ->
+                                                        new ProductService
+                                                                .VariantOptionSelectionInput(
+                                                                sel.getOptionName(),
+                                                                sel.getValue()))
+                                                .toList(),
+                                parseMoney(variant.getPrice())))
+                .toList();
     }
 
     private static ProductPage toPageModel(ProductService.ProductPageView view) {
@@ -141,13 +176,35 @@ class ProductController implements ProductsApi {
                         view.slug(),
                         view.warrantyDays(),
                         view.isActive(),
+                        view.options().stream()
+                                .map(option ->
+                                        new ProductOption(
+                                                option.id(),
+                                                option.name(),
+                                                option.position(),
+                                                option.values().stream()
+                                                        .map(value ->
+                                                                new ProductOptionValue(
+                                                                        value.id(),
+                                                                        value.value(),
+                                                                        value.position()))
+                                                        .toList()))
+                                .toList(),
                         view.variants().stream()
                                 .map(variant ->
                                         new ProductVariantSummary(
                                                 variant.id(),
                                                 formatMoney(variant.price()),
                                                 variant.stockOnHand(),
-                                                variant.isActive()))
+                                                variant.isActive(),
+                                                variant.optionValues().stream()
+                                                        .map(sel ->
+                                                                new VariantOptionSelection(
+                                                                        sel.optionId(),
+                                                                        sel.optionName(),
+                                                                        sel.optionValueId(),
+                                                                        sel.value()))
+                                                        .toList()))
                                 .toList())
                 .description(view.description())
                 .flatDeliveryFee(formatMoney(view.flatDeliveryFee()));
