@@ -311,7 +311,7 @@ paths:
     post:
       tags: [products]
       operationId: createProduct
-      summary: Create a product with one default variant
+      summary: Create a product with one default variant or with options and per-variant prices
       requestBody:
         required: true
         content:
@@ -320,13 +320,13 @@ paths:
               $ref: "#/components/schemas/CreateProductRequest"
       responses:
         "201":
-          description: Product created with a unique slug and one default variant.
+          description: Product created with a unique slug and its variant(s).
           content:
             application/json:
               schema:
                 $ref: "#/components/schemas/ProductDetail"
         "400":
-          description: Invalid fields.
+          description: Invalid fields or invalid options/variants (VALIDATION_FAILED, PRODUCT_PRICE_REQUIRED, PRODUCT_OPTION_DUPLICATE, PRODUCT_VARIANTS_MISMATCH, PRODUCT_TOO_MANY_VARIANTS).
           content:
             application/problem+json:
               schema:
@@ -411,7 +411,7 @@ paths:
               schema:
                 $ref: "#/components/schemas/ProductDetail"
         "400":
-          description: Invalid fields.
+          description: Invalid fields or invalid options/variants (VALIDATION_FAILED, PRODUCT_PRICE_REQUIRED, PRODUCT_OPTION_DUPLICATE, PRODUCT_VARIANTS_MISMATCH, PRODUCT_TOO_MANY_VARIANTS).
           content:
             application/problem+json:
               schema:
@@ -605,9 +605,100 @@ components:
       pattern: "^\\d{1,8}(\\.\\d{1,2})?$"
       description: Non-negative USD amount as a decimal string with up to two decimal places, e.g. "12.50".
       examples: ["12.50"]
+    ProductOptionValue:
+      type: object
+      required: [id, value, position]
+      properties:
+        id:
+          type: integer
+          format: int64
+        value:
+          type: string
+          examples: [Black]
+        position:
+          type: integer
+          format: int32
+    ProductOption:
+      type: object
+      required: [id, name, position, values]
+      properties:
+        id:
+          type: integer
+          format: int64
+        name:
+          type: string
+          examples: [Color]
+        position:
+          type: integer
+          format: int32
+        values:
+          type: array
+          items:
+            $ref: "#/components/schemas/ProductOptionValue"
+    VariantOptionSelection:
+      type: object
+      required: [optionId, optionName, optionValueId, value]
+      properties:
+        optionId:
+          type: integer
+          format: int64
+        optionName:
+          type: string
+          examples: [Color]
+        optionValueId:
+          type: integer
+          format: int64
+        value:
+          type: string
+          examples: [Black]
+    ProductOptionInput:
+      type: object
+      required: [name, values]
+      properties:
+        name:
+          type: string
+          minLength: 1
+          maxLength: 50
+          examples: [Color]
+        values:
+          type: array
+          minItems: 1
+          maxItems: 50
+          items:
+            type: string
+            minLength: 1
+            maxLength: 50
+          examples: [["Black", "White"]]
+    VariantOptionValueInput:
+      type: object
+      required: [optionName, value]
+      properties:
+        optionName:
+          type: string
+          minLength: 1
+          maxLength: 50
+          examples: [Color]
+        value:
+          type: string
+          minLength: 1
+          maxLength: 50
+          examples: [Black]
+    ProductVariantInput:
+      type: object
+      required: [optionValues, price]
+      properties:
+        optionValues:
+          type: array
+          minItems: 1
+          maxItems: 5
+          description: Exactly one value per option declared on the product.
+          items:
+            $ref: "#/components/schemas/VariantOptionValueInput"
+        price:
+          $ref: "#/components/schemas/Money"
     ProductVariantSummary:
       type: object
-      required: [id, price, stockOnHand, isActive]
+      required: [id, price, stockOnHand, isActive, optionValues]
       properties:
         id:
           type: integer
@@ -619,6 +710,11 @@ components:
           format: int32
         isActive:
           type: boolean
+        optionValues:
+          type: array
+          description: One selected value per product option, ordered by option position. Empty for a default variant with no options.
+          items:
+            $ref: "#/components/schemas/VariantOptionSelection"
     ProductSummary:
       type: object
       required:
@@ -680,6 +776,7 @@ components:
           slug,
           warrantyDays,
           isActive,
+          options,
           variants,
         ]
       properties:
@@ -712,6 +809,11 @@ components:
           examples: ["2.00"]
         isActive:
           type: boolean
+        options:
+          type: array
+          description: Product options ordered by position. Empty when the product uses one default variant.
+          items:
+            $ref: "#/components/schemas/ProductOption"
         variants:
           type: array
           items:
@@ -738,7 +840,7 @@ components:
           format: int32
     CreateProductRequest:
       type: object
-      required: [name, categoryId, warrantyDays, price]
+      required: [name, categoryId, warrantyDays]
       properties:
         name:
           type: string
@@ -764,7 +866,22 @@ components:
           description: Optional flat USD delivery fee, e.g. "2.00". Null uses the delivery method fee.
           examples: ["2.00"]
         price:
-          $ref: "#/components/schemas/Money"
+          type: [string, "null"]
+          pattern: "^\\d{1,8}(\\.\\d{1,2})?$"
+          description: Sale price for the default variant when no options are provided.
+          examples: ["25.00"]
+        options:
+          type: [array, "null"]
+          maxItems: 5
+          description: Optional product options (e.g. Color, Length). Omit or leave empty to create one default variant.
+          items:
+            $ref: "#/components/schemas/ProductOptionInput"
+        variants:
+          type: [array, "null"]
+          maxItems: 100
+          description: Required when options are provided; one entry per option combination, each with its own price.
+          items:
+            $ref: "#/components/schemas/ProductVariantInput"
     UpdateProductRequest:
       type: object
       required: [name, categoryId, warrantyDays]
@@ -796,8 +913,20 @@ components:
         price:
           type: [string, "null"]
           pattern: "^\\d{1,8}(\\.\\d{1,2})?$"
-          description: Default variant USD price (applied when the product has a single default variant). Omit or send null to keep the current price; price cannot be cleared.
+          description: Default variant USD price (applied when the product has a single default variant or reverts to no options). Omit or send null to keep the current price; price cannot be cleared.
           examples: ["29.00"]
+        options:
+          type: [array, "null"]
+          maxItems: 5
+          description: Omit or send null to keep existing options and variants unchanged. Send [] to revert to one default variant (requires price). Send options with variants to update the matrix; removed variants are archived, never deleted.
+          items:
+            $ref: "#/components/schemas/ProductOptionInput"
+        variants:
+          type: [array, "null"]
+          maxItems: 100
+          description: Required when options is non-empty; one entry per option combination, each with its own price.
+          items:
+            $ref: "#/components/schemas/ProductVariantInput"
     StaffRole:
       type: string
       enum: [admin, employee]

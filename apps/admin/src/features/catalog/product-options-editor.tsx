@@ -1,0 +1,552 @@
+import { MoneyRegExp } from "@solid-tech/api-client/zod";
+import { Badge } from "@solid-tech/ui/components/badge";
+import { Button } from "@solid-tech/ui/components/button";
+import { Callout, CalloutDescription, CalloutTitle } from "@solid-tech/ui/components/callout";
+import { Card, CardContent, CardHeader, CardTitle } from "@solid-tech/ui/components/card";
+import { Field, FieldDescription, FieldError, FieldLabel } from "@solid-tech/ui/components/field";
+import { Input } from "@solid-tech/ui/components/input";
+import {
+  Table,
+  TableBody,
+  TableCell,
+  TableHead,
+  TableHeader,
+  TableRow,
+} from "@solid-tech/ui/components/table";
+import { AlertTriangleIcon, PlusIcon, Trash2Icon, XIcon } from "lucide-react";
+import { useState, type KeyboardEvent } from "react";
+
+export const MAX_PRODUCT_OPTIONS = 5;
+export const MAX_OPTION_VALUES = 50;
+export const MAX_PRODUCT_VARIANTS = 100;
+
+export interface OptionDraft {
+  id: string;
+  name: string;
+  values: string[];
+}
+
+export interface VariantSelectionDraft {
+  optionName: string;
+  value: string;
+}
+
+export interface VariantRowDraft {
+  key: string;
+  label: string;
+  optionValues: VariantSelectionDraft[];
+  price: string;
+  stockOnHand: number;
+  existingId?: number;
+}
+
+export function normalizeKey(text: string): string {
+  return text.trim().toLowerCase();
+}
+
+export function combinationKey(selections: VariantSelectionDraft[]): string {
+  return selections
+    .map((sel) => `${normalizeKey(sel.optionName)}=${normalizeKey(sel.value)}`)
+    .sort()
+    .join("|");
+}
+
+export function countCombinations(options: OptionDraft[]): number {
+  if (options.length === 0) return 0;
+  let total = 1;
+  for (const option of options) {
+    if (option.values.length === 0) return 0;
+    total *= option.values.length;
+    if (total > MAX_PRODUCT_VARIANTS + 1) return total;
+  }
+  return total;
+}
+
+/**
+ * Generates every Cartesian combination for the given options in option order, carrying over
+ * previously typed prices and existing variant metadata (id, read-only stock) when keys match.
+ */
+export function buildVariantRows(
+  options: OptionDraft[],
+  previousRows: VariantRowDraft[],
+  fallbackPrice = "",
+): VariantRowDraft[] {
+  const readyOptions = options
+    .map((opt) => ({
+      name: opt.name.trim(),
+      values: opt.values.map((v) => v.trim()).filter((v) => v.length > 0),
+    }))
+    .filter((opt) => opt.name.length > 0 && opt.values.length > 0);
+
+  if (readyOptions.length !== options.length || readyOptions.length === 0) {
+    return [];
+  }
+
+  const total = countCombinations(options);
+  if (total === 0 || total > MAX_PRODUCT_VARIANTS) {
+    return [];
+  }
+
+  const prevByKey = new Map(previousRows.map((row) => [row.key, row]));
+  const rows: VariantRowDraft[] = [];
+
+  function walk(depth: number, acc: VariantSelectionDraft[]) {
+    if (depth === readyOptions.length) {
+      const optionValues = [...acc];
+      const key = combinationKey(optionValues);
+      const prev = prevByKey.get(key);
+      rows.push({
+        key,
+        label: optionValues.map((sel) => sel.value).join(" / "),
+        optionValues,
+        price: prev?.price ?? fallbackPrice,
+        stockOnHand: prev?.stockOnHand ?? 0,
+        existingId: prev?.existingId,
+      });
+      return;
+    }
+    const current = readyOptions[depth];
+    for (const value of current.values) {
+      acc.push({ optionName: current.name, value });
+      walk(depth + 1, acc);
+      acc.pop();
+    }
+  }
+
+  walk(0, []);
+  return rows;
+}
+
+export interface OptionsValidationResult {
+  optionErrors: Record<number, string>;
+  variantErrors: Record<number, string>;
+  summaryErrors: { id: string; message: string }[];
+}
+
+export function validateOptionsAndVariants(
+  options: OptionDraft[],
+  variants: VariantRowDraft[],
+): OptionsValidationResult {
+  const optionErrors: Record<number, string> = {};
+  const variantErrors: Record<number, string> = {};
+  const summaryErrors: { id: string; message: string }[] = [];
+
+  if (options.length === 0) {
+    return { optionErrors, variantErrors, summaryErrors };
+  }
+
+  const seenOptionNames = new Set<string>();
+  for (let i = 0; i < options.length; i++) {
+    const trimmedName = options[i].name.trim();
+    const inputId = `product-option-name-${i}`;
+    if (trimmedName.length === 0) {
+      const msg = "Enter an option name.";
+      optionErrors[i] = msg;
+      summaryErrors.push({ id: inputId, message: msg });
+      continue;
+    }
+    if (trimmedName.length > 50) {
+      const msg = "Enter an option name of up to 50 characters.";
+      optionErrors[i] = msg;
+      summaryErrors.push({ id: inputId, message: msg });
+      continue;
+    }
+    const key = normalizeKey(trimmedName);
+    if (seenOptionNames.has(key)) {
+      const msg = `Option "${trimmedName}" is already listed.`;
+      optionErrors[i] = msg;
+      summaryErrors.push({ id: inputId, message: msg });
+      continue;
+    }
+    seenOptionNames.add(key);
+
+    if (options[i].values.length === 0) {
+      const msg = `Add at least one value for ${trimmedName}.`;
+      optionErrors[i] = msg;
+      summaryErrors.push({ id: `product-option-value-${i}`, message: msg });
+    }
+  }
+
+  const total = countCombinations(options);
+  if (total > MAX_PRODUCT_VARIANTS) {
+    summaryErrors.push({
+      id: "product-options-card",
+      message: `Keep a product to ${MAX_PRODUCT_VARIANTS} variants or fewer.`,
+    });
+    return { optionErrors, variantErrors, summaryErrors };
+  }
+
+  for (let i = 0; i < variants.length; i++) {
+    const trimmedPrice = variants[i].price.trim();
+    const inputId = `product-variant-price-${i}`;
+    if (trimmedPrice.length === 0) {
+      const msg = `Enter a price for ${variants[i].label}.`;
+      variantErrors[i] = msg;
+      summaryErrors.push({ id: inputId, message: msg });
+    } else if (!MoneyRegExp.test(trimmedPrice)) {
+      const msg = `Enter a USD amount like 12.50 for ${variants[i].label}.`;
+      variantErrors[i] = msg;
+      summaryErrors.push({ id: inputId, message: msg });
+    }
+  }
+
+  return { optionErrors, variantErrors, summaryErrors };
+}
+
+function stockBadgeTone(stockOnHand: number): {
+  tone: "success" | "warning" | "danger";
+  label: string;
+} {
+  if (stockOnHand >= 6) return { tone: "success", label: `${stockOnHand} on hand` };
+  if (stockOnHand > 0) return { tone: "warning", label: `${stockOnHand} on hand` };
+  return { tone: "danger", label: "0 on hand" };
+}
+
+const OPTION_PLACEHOLDERS = ["Color", "Length", "Size", "Switch", "Edition"];
+
+export function ProductOptionsEditor({
+  options,
+  variants,
+  optionErrors,
+  variantErrors,
+  archivedWithStockCount,
+  isEditing,
+  onAddOption,
+  onRenameOption,
+  onRemoveOption,
+  onAddValue,
+  onRemoveValue,
+  onChangeVariantPrice,
+}: {
+  options: OptionDraft[];
+  variants: VariantRowDraft[];
+  optionErrors: Record<number, string>;
+  variantErrors: Record<number, string>;
+  archivedWithStockCount: number;
+  isEditing: boolean;
+  onAddOption: () => void;
+  onRenameOption: (index: number, name: string) => void;
+  onRemoveOption: (index: number) => void;
+  onAddValue: (index: number, value: string) => string | null;
+  onRemoveValue: (optionIndex: number, valueIndex: number) => void;
+  onChangeVariantPrice: (variantIndex: number, price: string) => void;
+}) {
+  const [valueDrafts, setValueDrafts] = useState<Record<string, string>>({});
+  const [valueDraftErrors, setValueDraftErrors] = useState<Record<string, string>>({});
+
+  const combinationTotal = countCombinations(options);
+  const tooManyVariants = combinationTotal > MAX_PRODUCT_VARIANTS;
+  const incompleteOptions = options.some(
+    (opt) => opt.name.trim().length === 0 || opt.values.length === 0,
+  );
+
+  const commitValue = (optionIndex: number, optionId: string) => {
+    const raw = (valueDrafts[optionId] ?? "").trim();
+    if (raw.length === 0) {
+      setValueDraftErrors((prev) => ({ ...prev, [optionId]: "Enter a value to add." }));
+      return;
+    }
+    const err = onAddValue(optionIndex, raw);
+    if (err != null) {
+      setValueDraftErrors((prev) => ({ ...prev, [optionId]: err }));
+      return;
+    }
+    setValueDrafts((prev) => ({ ...prev, [optionId]: "" }));
+    setValueDraftErrors((prev) => {
+      const next = { ...prev };
+      delete next[optionId];
+      return next;
+    });
+  };
+
+  const handleValueKeyDown = (
+    event: KeyboardEvent<HTMLInputElement>,
+    optionIndex: number,
+    optionId: string,
+  ) => {
+    if (event.key === "Enter" || event.key === ",") {
+      event.preventDefault();
+      commitValue(optionIndex, optionId);
+    }
+  };
+
+  return (
+    <>
+      <Card id="product-options-card">
+        <CardHeader className="flex flex-row flex-wrap items-center justify-between gap-3">
+          <div className="flex flex-col gap-1">
+            <CardTitle>Options</CardTitle>
+            <p className="type-body-sm text-pretty text-ink-muted">
+              Add options like Color or Length when variants have their own price or stock.
+            </p>
+          </div>
+          <Button
+            type="button"
+            variant="secondary"
+            size="sm"
+            disabled={options.length >= MAX_PRODUCT_OPTIONS}
+            onClick={onAddOption}
+          >
+            <PlusIcon strokeWidth={2} aria-hidden="true" data-icon="inline-start" />
+            Add option
+          </Button>
+        </CardHeader>
+
+        {options.length > 0 && (
+          <CardContent className="flex flex-col gap-5">
+            {options.map((option, optionIndex) => {
+              const draft = valueDrafts[option.id] ?? "";
+              const draftError = valueDraftErrors[option.id];
+              const optError = optionErrors[optionIndex];
+              const placeholder = OPTION_PLACEHOLDERS[optionIndex] ?? "Option";
+              return (
+                <div
+                  key={option.id}
+                  className="flex flex-col gap-4 rounded-md border border-line bg-surface-sunken p-4"
+                >
+                  <div className="flex items-start justify-between gap-3">
+                    <Field className="flex-1" data-invalid={!!optError}>
+                      <FieldLabel htmlFor={`product-option-name-${optionIndex}`}>
+                        Option {optionIndex + 1} name
+                      </FieldLabel>
+                      <Input
+                        id={`product-option-name-${optionIndex}`}
+                        placeholder={placeholder}
+                        autoComplete="off"
+                        value={option.name}
+                        aria-invalid={!!optError}
+                        onChange={(event) => onRenameOption(optionIndex, event.target.value)}
+                      />
+                      {optError && <FieldError errors={[{ message: optError }]} />}
+                    </Field>
+                    <Button
+                      type="button"
+                      variant="ghost"
+                      size="sm"
+                      className="mt-6"
+                      aria-label={`Remove option ${option.name || optionIndex + 1}`}
+                      onClick={() => onRemoveOption(optionIndex)}
+                    >
+                      <Trash2Icon className="size-4" strokeWidth={2} aria-hidden="true" />
+                      Remove
+                    </Button>
+                  </div>
+
+                  <Field data-invalid={!!draftError}>
+                    <FieldLabel htmlFor={`product-option-value-${optionIndex}`}>Values</FieldLabel>
+                    {option.values.length > 0 && (
+                      <div className="flex flex-wrap gap-2">
+                        {option.values.map((val, valueIndex) => (
+                          <span
+                            key={`${option.id}-${val}`}
+                            className="inline-flex h-8 items-center gap-1 rounded-md border border-line bg-surface px-2 type-label text-ink"
+                          >
+                            <span>{val}</span>
+                            <button
+                              type="button"
+                              onClick={() => onRemoveValue(optionIndex, valueIndex)}
+                              aria-label={`Remove ${val} from ${option.name || `option ${optionIndex + 1}`}`}
+                              className="inline-flex size-6 items-center justify-center rounded-sm text-ink-muted transition-control hover:bg-surface-sunken hover:text-ink focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring"
+                            >
+                              <XIcon className="size-4" strokeWidth={2} aria-hidden="true" />
+                            </button>
+                          </span>
+                        ))}
+                      </div>
+                    )}
+                    <div className="flex flex-wrap gap-2">
+                      <Input
+                        id={`product-option-value-${optionIndex}`}
+                        placeholder={optionIndex === 0 ? "Black" : "1m"}
+                        autoComplete="off"
+                        value={draft}
+                        aria-invalid={!!draftError}
+                        onChange={(event) => {
+                          setValueDrafts((prev) => ({
+                            ...prev,
+                            [option.id]: event.target.value,
+                          }));
+                          if (draftError) {
+                            setValueDraftErrors((prev) => {
+                              const next = { ...prev };
+                              delete next[option.id];
+                              return next;
+                            });
+                          }
+                        }}
+                        onKeyDown={(event) => handleValueKeyDown(event, optionIndex, option.id)}
+                        className="flex-1"
+                      />
+                      <Button
+                        type="button"
+                        variant="secondary"
+                        disabled={option.values.length >= MAX_OPTION_VALUES}
+                        onClick={() => commitValue(optionIndex, option.id)}
+                      >
+                        Add value
+                      </Button>
+                    </div>
+                    <FieldDescription>
+                      Press Enter after each value. Every combination gets its own price below.
+                    </FieldDescription>
+                    {draftError && <FieldError errors={[{ message: draftError }]} />}
+                  </Field>
+                </div>
+              );
+            })}
+          </CardContent>
+        )}
+      </Card>
+
+      {options.length > 0 && (
+        <Card>
+          <CardHeader className="flex flex-row flex-wrap items-center justify-between gap-2">
+            <div className="flex flex-col gap-1">
+              <CardTitle>Variants</CardTitle>
+              <p className="type-body-sm text-pretty text-ink-muted">
+                Set a USD sale price for each combination. Stock changes only through stock
+                movements.
+              </p>
+            </div>
+            {variants.length > 0 && (
+              <span className="type-body-sm text-ink-muted tabular-nums">
+                {variants.length} {variants.length === 1 ? "variant" : "variants"}
+              </span>
+            )}
+          </CardHeader>
+
+          <CardContent className="flex flex-col gap-4">
+            {isEditing && archivedWithStockCount > 0 && (
+              <Callout tone="warning">
+                <AlertTriangleIcon strokeWidth={2} aria-hidden="true" />
+                <CalloutTitle>
+                  {archivedWithStockCount === 1
+                    ? "1 existing variant with stock will be archived"
+                    : `${archivedWithStockCount} existing variants with stock will be archived`}
+                </CalloutTitle>
+                <CalloutDescription>
+                  Removed variants are archived, never deleted, so their stock and order history
+                  stay intact.
+                </CalloutDescription>
+              </Callout>
+            )}
+
+            {tooManyVariants ? (
+              <Callout tone="danger">
+                <AlertTriangleIcon strokeWidth={2} aria-hidden="true" />
+                <CalloutTitle>Too many variants</CalloutTitle>
+                <CalloutDescription>
+                  These options create more than {MAX_PRODUCT_VARIANTS} variants. Remove an option
+                  or value to stay at {MAX_PRODUCT_VARIANTS} or fewer.
+                </CalloutDescription>
+              </Callout>
+            ) : incompleteOptions || variants.length === 0 ? (
+              <p className="type-body-sm text-ink-muted">
+                Name each option and add at least one value to generate its variants.
+              </p>
+            ) : (
+              <>
+                <div className="hidden md:block">
+                  <Table>
+                    <TableHeader>
+                      <TableRow>
+                        <TableHead>Variant</TableHead>
+                        <TableHead className="text-right">Price (USD)</TableHead>
+                        <TableHead>Stock</TableHead>
+                      </TableRow>
+                    </TableHeader>
+                    <TableBody>
+                      {variants.map((variant, index) => {
+                        const error = variantErrors[index];
+                        const badge = stockBadgeTone(variant.stockOnHand);
+                        return (
+                          <TableRow key={variant.key}>
+                            <TableCell className="py-3 type-label text-ink">
+                              {variant.label}
+                            </TableCell>
+                            <TableCell className="py-3">
+                              <div className="flex flex-col items-end gap-1">
+                                <div className="relative flex w-32 items-center">
+                                  <span
+                                    aria-hidden="true"
+                                    className="pointer-events-none absolute left-3 type-body-sm text-ink-muted"
+                                  >
+                                    $
+                                  </span>
+                                  <Input
+                                    id={`product-variant-price-${index}`}
+                                    inputMode="decimal"
+                                    placeholder="0.00"
+                                    autoComplete="off"
+                                    value={variant.price}
+                                    aria-label={`Price for ${variant.label} (USD)`}
+                                    aria-invalid={!!error}
+                                    onChange={(event) =>
+                                      onChangeVariantPrice(index, event.target.value)
+                                    }
+                                    className="pl-6 text-right tabular-nums"
+                                  />
+                                </div>
+                                {error && <FieldError errors={[{ message: error }]} />}
+                              </div>
+                            </TableCell>
+                            <TableCell className="py-3">
+                              <Badge tone={badge.tone}>{badge.label}</Badge>
+                            </TableCell>
+                          </TableRow>
+                        );
+                      })}
+                    </TableBody>
+                  </Table>
+                </div>
+
+                <ul className="divide-y divide-line md:hidden">
+                  {variants.map((variant, index) => {
+                    const error = variantErrors[index];
+                    const badge = stockBadgeTone(variant.stockOnHand);
+                    return (
+                      <li
+                        key={variant.key}
+                        className="flex flex-col gap-3 py-3 first:pt-0 last:pb-0"
+                      >
+                        <div className="flex items-center justify-between gap-3">
+                          <span className="type-label text-ink">{variant.label}</span>
+                          <Badge tone={badge.tone}>{badge.label}</Badge>
+                        </div>
+                        <Field data-invalid={!!error}>
+                          <FieldLabel htmlFor={`product-variant-price-mobile-${index}`}>
+                            Price (USD)
+                          </FieldLabel>
+                          <div className="relative flex w-32 items-center">
+                            <span
+                              aria-hidden="true"
+                              className="pointer-events-none absolute left-3 type-body-sm text-ink-muted"
+                            >
+                              $
+                            </span>
+                            <Input
+                              id={`product-variant-price-mobile-${index}`}
+                              inputMode="decimal"
+                              placeholder="0.00"
+                              autoComplete="off"
+                              value={variant.price}
+                              aria-label={`Price for ${variant.label} (USD)`}
+                              aria-invalid={!!error}
+                              onChange={(event) => onChangeVariantPrice(index, event.target.value)}
+                              className="pl-6 text-right tabular-nums"
+                            />
+                          </div>
+                          {error && <FieldError errors={[{ message: error }]} />}
+                        </Field>
+                      </li>
+                    );
+                  })}
+                </ul>
+              </>
+            )}
+          </CardContent>
+        </Card>
+      )}
+    </>
+  );
+}
