@@ -120,6 +120,10 @@ export const problemMessages: Record<string, Message> = {
     title: "That product name was just taken.",
     description: "Try saving again.",
   },
+  VARIANT_NOT_IN_PRODUCT: {
+    title: "That variant doesn't belong to this product.",
+    description: "Pick a variant from this product, or leave it for the whole product.",
+  },
   INTERNAL_ERROR: unexpected,
 };
 
