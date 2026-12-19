@@ -186,6 +186,11 @@ describe("problemNotice", () => {
       title: "That product name was just taken.",
       description: "Try saving again.",
     });
+    expect(problemNotice(problem("VARIANT_NOT_IN_PRODUCT", 400))).toEqual({
+      kind: "problem",
+      title: "That variant doesn't belong to this product.",
+      description: "Pick a variant from this product, or leave it for the whole product.",
+    });
   });
 
   it("never shows the server's detail", () => {
