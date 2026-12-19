@@ -79,6 +79,35 @@ export const problemMessages: Record<string, Message> = {
     title: "That category name was just taken.",
     description: "Try saving again.",
   },
+  STAFF_USERNAME_TAKEN: {
+    title: "That username is already taken.",
+    description: "Pick a different username and try again.",
+  },
+  LAST_ACTIVE_ADMIN: {
+    title: "Keep at least one active admin.",
+    description: "Make someone else an admin first.",
+  },
+  STAFF_DEACTIVATED: {
+    title: "This account is deactivated.",
+    description: "Reactivate the account before resetting its password.",
+  },
+  PASSWORD_CHANGE_REQUIRED: {
+    title: "Choose a new password first.",
+    description: "Set a new password before using the admin app.",
+  },
+  PASSWORD_CHANGE_NOT_REQUIRED: {
+    title: "Your password is already changed.",
+    description: "Sign out, then sign in with your new password.",
+  },
+  PASSWORD_TOO_WEAK: {
+    title: "That password doesn't meet the rules.",
+    description:
+      "Use at least 8 characters with an uppercase letter, a lowercase letter, a number and a symbol.",
+  },
+  PASSWORD_SAME_AS_CURRENT: {
+    title: "Choose a different password.",
+    description: "Your new password can't match the temporary password.",
+  },
   CATEGORY_NOT_FOUND: {
     title: "That category doesn't exist.",
     description: "Refresh the page and pick another category.",

@@ -1,10 +1,12 @@
 package com.solidtech.api.platform.security;
 
 import com.solidtech.api.generated.api.SessionApi;
+import com.solidtech.api.generated.model.ChangeStaffPasswordRequest;
 import com.solidtech.api.generated.model.CreateStaffSessionRequest;
 import com.solidtech.api.generated.model.StaffRole;
 import com.solidtech.api.generated.model.StaffSession;
 import com.solidtech.api.platform.web.ApiException;
+import com.solidtech.api.staff.StaffService;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 import jakarta.servlet.http.HttpSession;
@@ -40,6 +42,7 @@ class StaffSessionController implements SessionApi {
     private final AuthenticationManager authenticationManager;
     private final SecurityContextRepository securityContextRepository;
     private final CsrfTokenRepository csrfTokenRepository;
+    private final StaffService staffService;
     private final SecurityContextHolderStrategy contextHolder =
             SecurityContextHolder.getContextHolderStrategy();
     private final SecurityContextLogoutHandler logoutHandler = new SecurityContextLogoutHandler();
@@ -47,10 +50,12 @@ class StaffSessionController implements SessionApi {
     StaffSessionController(
             AuthenticationManager authenticationManager,
             SecurityContextRepository securityContextRepository,
-            CsrfTokenRepository csrfTokenRepository) {
+            CsrfTokenRepository csrfTokenRepository,
+            StaffService staffService) {
         this.authenticationManager = authenticationManager;
         this.securityContextRepository = securityContextRepository;
         this.csrfTokenRepository = csrfTokenRepository;
+        this.staffService = staffService;
     }
 
     @Override
@@ -91,7 +96,19 @@ class StaffSessionController implements SessionApi {
     public ResponseEntity<StaffSession> getStaffSession() {
         Authentication authentication = contextHolder.getContext().getAuthentication();
         // The security rules only let a signed-in request reach this method.
-        return ResponseEntity.ok(toModel((StaffPrincipal) authentication.getPrincipal()));
+        StaffPrincipal principal = (StaffPrincipal) authentication.getPrincipal();
+        String currentFullName =
+                staffService
+                        .findById(principal.id())
+                        .map(StaffService.StaffView::fullName)
+                        .orElse(principal.fullName());
+        return ResponseEntity.ok(
+                new StaffSession(
+                        principal.id(),
+                        currentFullName,
+                        principal.getUsername(),
+                        StaffRole.fromValue(principal.role().name()),
+                        principal.mustChangePassword()));
     }
 
     @Override
@@ -105,12 +122,38 @@ class StaffSessionController implements SessionApi {
         return ResponseEntity.noContent().build();
     }
 
+    @Override
+    public ResponseEntity<StaffSession> changeOwnPassword(ChangeStaffPasswordRequest body) {
+        Authentication current = contextHolder.getContext().getAuthentication();
+        StaffPrincipal principal = (StaffPrincipal) current.getPrincipal();
+        StaffService.StaffView updated =
+                staffService.changePassword(principal.id(), body.getNewPassword());
+        StaffPrincipal refreshed =
+                new StaffPrincipal(
+                        updated.id(),
+                        updated.fullName(),
+                        updated.username(),
+                        null,
+                        updated.role(),
+                        updated.isActive(),
+                        updated.mustChangePassword());
+        Authentication refreshedAuth =
+                UsernamePasswordAuthenticationToken.authenticated(
+                        refreshed, null, refreshed.getAuthorities());
+        SecurityContext context = contextHolder.createEmptyContext();
+        context.setAuthentication(refreshedAuth);
+        contextHolder.setContext(context);
+        securityContextRepository.saveContext(context, currentRequest(), currentResponse());
+        return ResponseEntity.ok(toModel(refreshed));
+    }
+
     private static StaffSession toModel(StaffPrincipal principal) {
         return new StaffSession(
                 principal.id(),
                 principal.fullName(),
                 principal.getUsername(),
-                StaffRole.fromValue(principal.role().name()));
+                StaffRole.fromValue(principal.role().name()),
+                principal.mustChangePassword());
     }
 
     private static ApiException invalidCredentials() {

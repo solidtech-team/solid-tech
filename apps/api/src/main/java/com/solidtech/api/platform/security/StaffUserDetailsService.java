@@ -27,7 +27,8 @@ class StaffUserDetailsService implements UserDetailsService {
                                 login.username(),
                                 login.passwordHash(),
                                 login.role(),
-                                login.active()))
+                                login.active(),
+                                login.mustChangePassword()))
                 .orElseThrow(() -> new UsernameNotFoundException("No such staff account"));
     }
 }

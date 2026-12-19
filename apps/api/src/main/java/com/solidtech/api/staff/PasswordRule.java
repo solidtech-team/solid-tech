@@ -1,17 +1,22 @@
 package com.solidtech.api.staff;
 
+import java.nio.charset.StandardCharsets;
+
 /**
  * The demo password rule (docs/business-flow.md, "Password reset"): at least 8 characters with an
- * uppercase letter, a lowercase letter, a number and a symbol.
+ * uppercase letter, a lowercase letter, a number and a symbol, within bcrypt's 72-byte limit.
  */
 final class PasswordRule {
 
     static final int MIN_LENGTH = 8;
+    static final int MAX_BYTES = 72;
 
     private PasswordRule() {}
 
     static boolean isMetBy(String password) {
-        if (password == null || password.length() < MIN_LENGTH) {
+        if (password == null
+                || password.length() < MIN_LENGTH
+                || password.getBytes(StandardCharsets.UTF_8).length > MAX_BYTES) {
             return false;
         }
         boolean upper = false;

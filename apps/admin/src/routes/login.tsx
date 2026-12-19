@@ -13,21 +13,27 @@ const loginSearchSchema = z.object({
 export const Route = createFileRoute("/login")({
   validateSearch: loginSearchSchema,
   beforeLoad: async ({ context, search }) => {
-    // Already signed in: go where they were heading. Asking also gets the API's XSRF-TOKEN
-    // cookie, which signing in sends back.
-    let signedIn = false;
+    // Already signed in: go where they were heading (or choose a new password first).
+    // Asking also gets the API's XSRF-TOKEN cookie, which signing in sends back.
+    let session: { mustChangePassword?: boolean } | null = null;
     try {
       // No retries: with the API down, show the form now (signing in will say what's wrong).
-      await context.queryClient.query({
+      session = await context.queryClient.query({
         ...getGetStaffSessionQueryOptions(),
         staleTime: "static",
         retry: false,
       });
-      signedIn = true;
     } catch {
       // No session (or the API is down; signing in will say so).
     }
-    if (signedIn) {
+    if (session) {
+      if (session.mustChangePassword) {
+        throw redirect({
+          to: "/change-password",
+          search: { redirect: search.redirect },
+          replace: true,
+        });
+      }
       throw redirect({ href: safeRedirect(search.redirect), replace: true });
     }
   },

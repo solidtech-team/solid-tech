@@ -165,6 +165,7 @@ export const StaffSessionContext = createContext<StaffSession>({
   fullName: "",
   username: "",
   role: "employee",
+  mustChangePassword: false,
 });
 
 export function useStaffSession(): StaffSession {

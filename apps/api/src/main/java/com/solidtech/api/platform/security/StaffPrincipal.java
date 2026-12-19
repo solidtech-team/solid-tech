@@ -16,13 +16,14 @@ import org.springframework.security.core.userdetails.UserDetails;
  */
 final class StaffPrincipal implements UserDetails, CredentialsContainer {
 
-    private static final long serialVersionUID = 1L;
+    private static final long serialVersionUID = 2L;
 
     private final Long id;
     private final String fullName;
     private final String username;
     private final StaffRole role;
     private final boolean active;
+    private final boolean mustChangePassword;
     private String passwordHash;
 
     StaffPrincipal(
@@ -31,13 +32,15 @@ final class StaffPrincipal implements UserDetails, CredentialsContainer {
             String username,
             String passwordHash,
             StaffRole role,
-            boolean active) {
+            boolean active,
+            boolean mustChangePassword) {
         this.id = id;
         this.fullName = fullName;
         this.username = username;
         this.passwordHash = passwordHash;
         this.role = role;
         this.active = active;
+        this.mustChangePassword = mustChangePassword;
     }
 
     Long id() {
@@ -50,6 +53,10 @@ final class StaffPrincipal implements UserDetails, CredentialsContainer {
 
     StaffRole role() {
         return role;
+    }
+
+    boolean mustChangePassword() {
+        return mustChangePassword;
     }
 
     @Override
