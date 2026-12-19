@@ -80,6 +80,31 @@ public class ProductLinkService {
         return toView(created);
     }
 
+    /**
+     * Marks a link as not current while keeping it in the product's history (links are never
+     * deleted). Idempotent when the link is already not current.
+     */
+    @Transactional
+    public ProductLinkView markNotCurrent(Long productId, Long linkId) {
+        productService.getById(productId);
+        ProductLink link =
+                repository
+                        .findByIdAndProductId(linkId, productId)
+                        .orElseThrow(() ->
+                                new ApiException(
+                                        HttpStatus.NOT_FOUND,
+                                        "NOT_FOUND",
+                                        "Product link "
+                                                + linkId
+                                                + " not found for product "
+                                                + productId));
+        if (link.isCurrent()) {
+            link.setCurrent(false);
+            repository.saveAndFlush(link);
+        }
+        return toView(link);
+    }
+
     private static boolean hasVariant(ProductService.ProductDetailView product, Long variantId) {
         return product.variants().stream()
                 .anyMatch(variant -> Objects.equals(variant.id(), variantId));

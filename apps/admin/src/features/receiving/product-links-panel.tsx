@@ -1,7 +1,9 @@
 import {
+  getListProductLinksQueryKey,
   problemNotice,
   useGetStaffProduct,
   useListProductLinks,
+  useMarkProductLinkNotCurrent,
   type ProductLink,
   type ProductVariantSummary,
 } from "@solid-tech/api-client";
@@ -23,6 +25,8 @@ import {
   CardHeader,
   CardTitle,
 } from "@solid-tech/ui/components/card";
+import { toastNotice } from "@solid-tech/ui/components/sonner";
+import { useQueryClient } from "@tanstack/react-query";
 import { ExternalLinkIcon, Link2Icon, LockIcon, PlusIcon } from "lucide-react";
 import { useMemo, useState } from "react";
 import {
@@ -49,7 +53,9 @@ function formatLinkCounts(links: ProductLink[]): string {
 export function ProductLinksPanel({ productId }: { productId: number }) {
   const { role } = useStaffSession();
   const isAdmin = role === "admin";
+  const queryClient = useQueryClient();
   const [sheetOpen, setSheetOpen] = useState(false);
+  const [updatingLinkId, setUpdatingLinkId] = useState<number | null>(null);
 
   const productQuery = useGetStaffProduct(productId, {
     query: { enabled: isAdmin && Number.isFinite(productId) && productId > 0 },
@@ -57,6 +63,23 @@ export function ProductLinksPanel({ productId }: { productId: number }) {
 
   const linksQuery = useListProductLinks(productId, {
     query: { enabled: isAdmin && productQuery.isSuccess },
+  });
+
+  const markNotCurrentMutation = useMarkProductLinkNotCurrent({
+    mutation: {
+      onMutate: ({ linkId }) => {
+        setUpdatingLinkId(linkId);
+      },
+      onSuccess: () => {
+        void queryClient.invalidateQueries({ queryKey: getListProductLinksQueryKey(productId) });
+      },
+      onError: (error) => {
+        toastNotice(problemNotice(error));
+      },
+      onSettled: () => {
+        setUpdatingLinkId(null);
+      },
+    },
   });
 
   const variantById = useMemo(() => {
@@ -205,6 +228,22 @@ export function ProductLinksPanel({ productId }: { productId: number }) {
                         <p className="type-caption text-pretty text-ink-muted">{link.note}</p>
                       )}
                     </div>
+
+                    {link.isCurrent && (
+                      <Button
+                        type="button"
+                        variant="secondary"
+                        size="sm"
+                        className="shrink-0 self-start"
+                        disabled={markNotCurrentMutation.isPending}
+                        aria-busy={updatingLinkId === link.id}
+                        onClick={() =>
+                          markNotCurrentMutation.mutate({ productId, linkId: link.id })
+                        }
+                      >
+                        {updatingLinkId === link.id ? "Updating…" : "Mark not current"}
+                      </Button>
+                    )}
                   </li>
                 );
               })}

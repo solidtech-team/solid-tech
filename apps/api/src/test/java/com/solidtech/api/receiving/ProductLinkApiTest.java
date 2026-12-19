@@ -313,6 +313,124 @@ class ProductLinkApiTest {
                 .isEqualTo("UNAUTHENTICATED");
     }
 
+    // AC2: marking a link not current keeps it in link history (current links listed first).
+    @Test
+    void markingLinkNotCurrentKeepsItInHistoryAndOrdersCurrentFirst() throws Exception {
+        MvcTestResult oldCreated =
+                mvc.post()
+                        .uri("/api/v1/staff/products/{productId}/links", mouseProductId)
+                        .cookie(adminSession)
+                        .with(csrf())
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(
+                                """
+                                {
+                                  "platform": "pinduoduo",
+                                  "url": "https://mobile.yangkeduo.com/goods.html?goods_id=1001"
+                                }
+                                """)
+                        .exchange();
+        assertThat(oldCreated).hasStatus(HttpStatus.CREATED);
+        Long oldLinkId =
+                jsonMapper
+                        .readTree(oldCreated.getResponse().getContentAsString())
+                        .get("id")
+                        .asLong();
+
+        MvcTestResult newCreated =
+                mvc.post()
+                        .uri("/api/v1/staff/products/{productId}/links", mouseProductId)
+                        .cookie(adminSession)
+                        .with(csrf())
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(
+                                """
+                                {
+                                  "platform": "alibaba_1688",
+                                  "url": "https://detail.1688.com/offer/2002.html"
+                                }
+                                """)
+                        .exchange();
+        assertThat(newCreated).hasStatus(HttpStatus.CREATED);
+        Long newLinkId =
+                jsonMapper
+                        .readTree(newCreated.getResponse().getContentAsString())
+                        .get("id")
+                        .asLong();
+
+        assertThat(
+                        mvc.post()
+                                .uri(
+                                        "/api/v1/staff/products/{productId}/links/{linkId}/mark-not-current",
+                                        mouseProductId,
+                                        oldLinkId)
+                                .cookie(adminSession)
+                                .with(csrf()))
+                .hasStatusOk()
+                .bodyJson()
+                .isLenientlyEqualTo(
+                        """
+                        {"id": %d, "productId": %d, "isCurrent": false}
+                        """
+                                .formatted(oldLinkId, mouseProductId));
+
+        // Idempotent when called a second time on an already not-current link.
+        assertThat(
+                        mvc.post()
+                                .uri(
+                                        "/api/v1/staff/products/{productId}/links/{linkId}/mark-not-current",
+                                        mouseProductId,
+                                        oldLinkId)
+                                .cookie(adminSession)
+                                .with(csrf()))
+                .hasStatusOk()
+                .bodyJson()
+                .extractingPath("$.isCurrent")
+                .isEqualTo(false);
+
+        // Both links remain in history, with the current link listed before the historical one.
+        MvcTestResult listResult =
+                mvc.get()
+                        .uri("/api/v1/staff/products/{productId}/links", mouseProductId)
+                        .cookie(adminSession)
+                        .exchange();
+        assertThat(listResult).hasStatusOk();
+        JsonNode items =
+                jsonMapper.readTree(listResult.getResponse().getContentAsString()).get("items");
+        assertThat(items).hasSize(2);
+        assertThat(items.get(0).get("id").asLong()).isEqualTo(newLinkId);
+        assertThat(items.get(0).get("isCurrent").asBoolean()).isTrue();
+        assertThat(items.get(1).get("id").asLong()).isEqualTo(oldLinkId);
+        assertThat(items.get(1).get("isCurrent").asBoolean()).isFalse();
+
+        // Wrong product id returns 404, and employees get 403.
+        assertThat(
+                        mvc.post()
+                                .uri(
+                                        "/api/v1/staff/products/{productId}/links/{linkId}/mark-not-current",
+                                        keyboardProductId,
+                                        oldLinkId)
+                                .cookie(adminSession)
+                                .with(csrf()))
+                .hasStatus(HttpStatus.NOT_FOUND)
+                .bodyJson()
+                .extractingPath("$.code")
+                .isEqualTo("NOT_FOUND");
+
+        assertThat(
+                        mvc.post()
+                                .uri(
+                                        "/api/v1/staff/products/{productId}/links/{linkId}/mark-not-current",
+                                        mouseProductId,
+                                        newLinkId)
+                                .cookie(employeeSession)
+                                .with(csrf()))
+                .hasStatus(HttpStatus.FORBIDDEN)
+                .bodyJson()
+                .extractingPath("$.code")
+                .isEqualTo("FORBIDDEN");
+    }
+
     private Long insertStaff(String fullName, String username, String password, String role) {
         jdbc.sql(
                         """

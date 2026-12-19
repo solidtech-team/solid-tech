@@ -53,6 +53,12 @@ class ProductLinkController implements ReceivingApi {
         return ResponseEntity.status(HttpStatus.CREATED).body(toModel(created));
     }
 
+    @Override
+    @PreAuthorize("hasRole('ADMIN')")
+    public ResponseEntity<ProductLink> markProductLinkNotCurrent(Long productId, Long linkId) {
+        return ResponseEntity.ok(toModel(service.markNotCurrent(productId, linkId)));
+    }
+
     private static ChinaPlatform toPlatform(
             com.solidtech.api.generated.model.ChinaPlatform platform) {
         return switch (platform) {
