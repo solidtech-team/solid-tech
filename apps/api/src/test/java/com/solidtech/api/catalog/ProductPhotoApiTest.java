@@ -258,7 +258,7 @@ class ProductPhotoApiTest {
             productService.getById(productId);
             meanwhile.executeWithoutResult(other -> photoService.setThumbnail(productId, second));
             productService.update(
-                    productId, "New name", categoryId, null, false, 0, null, false, null);
+                    productId, "New name", categoryId, null, 0, null, null, null, null);
         });
 
         assertThat(productService.getById(productId).name()).isEqualTo("New name");

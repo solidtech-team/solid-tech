@@ -55,7 +55,11 @@ import {
   type OptionDraft,
   type VariantRowDraft,
 } from "@/features/catalog/product-options-editor";
+import { ProductPhotosCard } from "@/features/catalog/product-photos-card";
+import type { PhotoChanges } from "@/features/catalog/save-photos";
+import { savePhotosInBackground } from "@/features/catalog/save-photos-in-background";
 import { slugPreview } from "@/features/catalog/slug-preview";
+import { useProductPhotos } from "@/features/catalog/use-product-photos";
 
 const moneyError = "Enter a USD amount like 12.50.";
 
@@ -165,9 +169,25 @@ export function buildEditCategoryOptions(
   return [{ id: currentCategoryId, label: `${baseName} (archived)` }, ...activeOptions];
 }
 
+/** Saves photo changes once the product itself is saved, while the admin goes back to Products. */
+function useSavePhotos() {
+  const queryClient = useQueryClient();
+  const navigate = useNavigate();
+
+  return (productId: number, changes: PhotoChanges) =>
+    void savePhotosInBackground({
+      productId,
+      changes,
+      queryClient,
+      openProduct: () =>
+        void navigate({ to: "/products/$id/edit", params: { id: String(productId) } }),
+    });
+}
+
 export function CreateProductPage() {
   const queryClient = useQueryClient();
   const navigate = useNavigate();
+  const savePhotos = useSavePhotos();
 
   const createMutation = useCreateProduct({
     mutation: {
@@ -186,10 +206,11 @@ export function CreateProductPage() {
       mode="create"
       enableOptionsEditor
       isPending={createMutation.isPending}
-      onSubmit={(payload, onError) => {
+      onSubmit={(payload, photoChanges, onError) => {
         const hasOptions = payload.options.length > 0;
-        createMutation.mutate(
-          {
+        // Not `mutate`'s own callbacks: they are dropped once this page has closed.
+        createMutation
+          .mutateAsync({
             data: hasOptions
               ? {
                   name: payload.name,
@@ -208,9 +229,8 @@ export function CreateProductPage() {
                   flatDeliveryFee: payload.flatDeliveryFee,
                   description: payload.description,
                 },
-          },
-          { onError },
-        );
+          })
+          .then((created) => savePhotos(created.id, photoChanges), onError);
       }}
     />
   );
@@ -219,9 +239,18 @@ export function CreateProductPage() {
 export function EditProductPage({ productId }: { productId: number }) {
   const queryClient = useQueryClient();
   const navigate = useNavigate();
+  const savePhotos = useSavePhotos();
 
+  // Two views of one request. Photos still uploading reload the product when they finish, and the
+  // form starts over when its product changes: apart, that leaves what the admin has typed alone.
   const productQuery = useGetStaffProduct(productId, {
-    query: { enabled: Number.isInteger(productId) && productId > 0 },
+    query: {
+      enabled: Number.isInteger(productId) && productId > 0,
+      select: selectProductDetails,
+    },
+  });
+  const photosQuery = useGetStaffProduct(productId, {
+    query: { enabled: Number.isInteger(productId) && productId > 0, select: selectProductPhotos },
   });
   const categoriesQuery = useListStaffCategories({
     query: { enabled: Number.isInteger(productId) && productId > 0 },
@@ -292,13 +321,14 @@ export function EditProductPage({ productId }: { productId: number }) {
       mode="edit"
       enableOptionsEditor
       product={productQuery.data}
+      savedPhotos={photosQuery.data}
       initialCategories={categoriesQuery.data}
       isPending={updateMutation.isPending}
-      onSubmit={(payload, onError) => {
+      onSubmit={(payload, photoChanges, onError) => {
         const hasOptions = payload.options.length > 0;
         const hadOptions = productQuery.data.options.length > 0;
-        updateMutation.mutate(
-          {
+        updateMutation
+          .mutateAsync({
             id: productId,
             data: hasOptions
               ? {
@@ -319,12 +349,24 @@ export function EditProductPage({ productId }: { productId: number }) {
                   description: payload.description ?? "",
                   ...(hadOptions ? { options: [] } : {}),
                 },
-          },
-          { onError },
-        );
+          })
+          .then(() => savePhotos(productId, photoChanges), onError);
       }}
     />
   );
+}
+
+type ProductPhotos = Pick<ProductDetail, "photos" | "thumbnailPhotoId">;
+type ProductDetails = Omit<ProductDetail, keyof ProductPhotos>;
+
+const selectProductPhotos = ({ photos, thumbnailPhotoId }: ProductDetail): ProductPhotos => ({
+  photos,
+  thumbnailPhotoId,
+});
+
+function selectProductDetails(product: ProductDetail): ProductDetails {
+  const { photos: _photos, thumbnailPhotoId: _thumbnailPhotoId, ...details } = product;
+  return details;
 }
 
 interface ProductSubmitPayload {
@@ -363,7 +405,7 @@ function attachRestoredOptionKeyIds(
   });
 }
 
-function hydrateOptions(product?: ProductDetail): OptionDraft[] {
+function hydrateOptions(product?: ProductDetails): OptionDraft[] {
   if (!product || product.options.length === 0) return [];
   return product.options.map((opt) => ({
     id: `opt-${opt.id}`,
@@ -373,7 +415,7 @@ function hydrateOptions(product?: ProductDetail): OptionDraft[] {
   }));
 }
 
-function hydrateVariants(product?: ProductDetail): VariantRowDraft[] {
+function hydrateVariants(product?: ProductDetails): VariantRowDraft[] {
   if (!product || product.options.length === 0) return [];
   return product.variants.map((variant) => {
     const selections = variant.optionValues.map((sel) => ({
@@ -396,21 +438,30 @@ function ProductFormLayout({
   mode,
   enableOptionsEditor,
   product,
+  savedPhotos,
   initialCategories,
   isPending,
   onSubmit,
 }: {
   mode: "create" | "edit";
   enableOptionsEditor: boolean;
-  product?: ProductDetail;
+  product?: ProductDetails;
+  savedPhotos?: ProductPhotos;
   initialCategories?: Category[];
   isPending: boolean;
-  onSubmit: (payload: ProductSubmitPayload, onError: (error: unknown) => void) => void;
+  onSubmit: (
+    payload: ProductSubmitPayload,
+    photoChanges: PhotoChanges,
+    onError: (error: unknown) => void,
+  ) => void;
 }) {
   const isEditing = mode === "edit" && product != null;
   const [summary, setSummary] = useState<{ items?: ErrorSummaryItem[]; notice?: ProblemNotice }>(
     {},
   );
+  const photos = useProductPhotos(savedPhotos?.photos ?? [], savedPhotos?.thumbnailPhotoId);
+  // A photo still being cropped isn't in the changes yet, so saving waits for it.
+  const isPreparingPhotos = photos.preparingCount > 0;
   const nextOptionId = useRef(1);
   const [options, setOptions] = useState<OptionDraft[]>(() => hydrateOptions(product));
   const [variantRows, setVariantRows] = useState<VariantRowDraft[]>(() => hydrateVariants(product));
@@ -716,6 +767,7 @@ function ProductFormLayout({
             }))
           : [],
       },
+      photos.changes,
       handleSaveError,
     );
   });
@@ -760,7 +812,13 @@ function ProductFormLayout({
       <form noValidate onSubmit={submitForm} className="flex flex-col gap-6">
         <ErrorSummary {...summary}>
           {summary.notice?.kind === "offline" && (
-            <Button type="button" variant="secondary" size="sm" onClick={() => void submitForm()}>
+            <Button
+              type="button"
+              variant="secondary"
+              size="sm"
+              disabled={isPreparingPhotos}
+              onClick={() => void submitForm()}
+            >
               Try again
             </Button>
           )}
@@ -874,6 +932,8 @@ function ProductFormLayout({
           </CardContent>
         </Card>
 
+        <ProductPhotosCard photos={photos} />
+
         {showSinglePriceCard && (
           <Card>
             <CardHeader>
@@ -945,7 +1005,7 @@ function ProductFormLayout({
           <Link to="/products" className={buttonVariants({ variant: "secondary" })}>
             Cancel
           </Link>
-          <Button type="submit" disabled={isPending || noActiveCategories}>
+          <Button type="submit" disabled={isPending || noActiveCategories || isPreparingPhotos}>
             {isPending ? "Saving…" : isEditing ? "Save changes" : "Save product"}
           </Button>
         </div>
