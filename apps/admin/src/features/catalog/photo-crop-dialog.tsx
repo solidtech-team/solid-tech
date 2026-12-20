@@ -39,7 +39,7 @@ export function PhotoCropDialog({
       <DialogContent finalFocus={returnFocusTo}>
         <DialogHeader>
           <DialogTitle>Adjust photo</DialogTitle>
-          <DialogDescription>Drag the photo so the square holds what matters.</DialogDescription>
+          <DialogDescription>Drag or zoom the photo to choose what to keep.</DialogDescription>
         </DialogHeader>
         {photo && (
           <CropForm

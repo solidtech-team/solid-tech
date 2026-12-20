@@ -135,6 +135,12 @@ Then open:
 
 Port 8080 taken by another app? Add `-Dspring-boot.run.arguments=--server.port=8081`.
 
+### Product photos
+
+The API keeps uploaded photos in `apps/api/data/media/` (not in git) and serves them from
+`/media`. `MEDIA_DIR` in `.env` moves the folder. Before the store goes live, photos move to
+Cloudflare R2: [#146](https://github.com/solidtech-team/solid-tech/issues/146).
+
 ### The first admin
 
 There is no sign-up: an admin creates every staff account. So that someone can sign in at all,

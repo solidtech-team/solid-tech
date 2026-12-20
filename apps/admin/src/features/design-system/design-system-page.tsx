@@ -65,6 +65,7 @@ import {
 import type { ReactNode } from "react";
 import tokens from "../../../../../docs/design/tokens.json";
 import { FormErrorsSample } from "./form-errors-sample";
+import { MenuSample, PhotoTileSample, SliderSample } from "./photo-menu-slider-samples";
 import { ToastSample } from "./toast-sample";
 
 // Every token and shared component in every state, to compare against the Design System
@@ -364,6 +365,18 @@ export function DesignSystemPage() {
             Every stock movement with its reason.
           </TabsContent>
         </Tabs>
+      </Section>
+
+      <Section title="Photo tile">
+        <PhotoTileSample />
+      </Section>
+
+      <Section title="Menu">
+        <MenuSample />
+      </Section>
+
+      <Section title="Slider">
+        <SliderSample />
       </Section>
 
       <Section title="Dialog and sheet">

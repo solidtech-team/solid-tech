@@ -39,7 +39,10 @@ function PhotosTest({ product }: { product: ProductDetail }) {
         <Button variant="secondary" onClick={leave}>
           Cancel
         </Button>
-        <Button onClick={save}>Save changes</Button>
+        {/* A photo still being cropped isn't in the changes yet. */}
+        <Button onClick={save} disabled={photos.preparingCount > 0}>
+          Save changes
+        </Button>
       </div>
     </div>
   );
