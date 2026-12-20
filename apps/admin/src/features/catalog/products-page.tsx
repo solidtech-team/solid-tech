@@ -267,12 +267,22 @@ function ProductTableRow({
           ) : (
             <span className="block type-label text-ink">{product.name}</span>
           )}
-          <span className="block type-caption text-ink-muted">/p/{product.slug}</span>
+          <span className="block type-caption text-ink-muted tabular-nums">
+            /p/{product.slug}
+            {product.variantCount > 1 ? ` · ${product.variantCount} variants` : ""}
+          </span>
         </div>
       </TableCell>
       <TableCell className="py-3 type-body-sm text-ink">{product.categoryName}</TableCell>
       <TableCell className="py-3 text-right type-price text-ink tabular-nums">
-        ${product.defaultPrice}
+        {product.variantCount > 1 ? (
+          <>
+            <span className="type-caption font-normal text-ink-muted">From </span>$
+            {product.defaultPrice}
+          </>
+        ) : (
+          `$${product.defaultPrice}`
+        )}
       </TableCell>
       <TableCell className="py-3">
         <div className="flex items-center gap-2">
@@ -311,14 +321,16 @@ function ProductStackedRow({ product, isAdmin }: { product: ProductSummary; isAd
       <div className="flex items-start justify-between gap-3">
         <div className="min-w-0">
           <p className="type-label text-ink">{product.name}</p>
-          <p className="type-caption text-ink-muted">
+          <p className="type-caption text-ink-muted tabular-nums">
             {product.categoryName} · /p/{product.slug}
+            {product.variantCount > 1 ? ` · ${product.variantCount} variants` : ""}
           </p>
         </div>
         <Badge tone={badge.tone}>{badge.label}</Badge>
       </div>
       <p className="type-body-sm text-ink-muted tabular-nums">
-        Price <span className="font-semibold text-ink">${product.defaultPrice}</span> · On hand{" "}
+        {product.variantCount > 1 ? "From " : "Price "}
+        <span className="font-semibold text-ink">${product.defaultPrice}</span> · On hand{" "}
         {product.totalStockOnHand} · {formatWarranty(product.warrantyDays)}
         {product.flatDeliveryFee != null ? ` · Delivery $${product.flatDeliveryFee}` : ""}
       </p>

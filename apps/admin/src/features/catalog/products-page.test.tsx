@@ -87,4 +87,87 @@ describe("ProductsPage empty & pagination states", () => {
       root.unmount();
     });
   });
+
+  test("shows 'From $...' and variant count for multi-variant products while keeping single-variant prices plain", async () => {
+    const pageWithVariants: ProductPage = {
+      items: [
+        {
+          id: 1,
+          categoryId: 10,
+          categoryName: "Cables",
+          name: "Ugreen USB-C Cable",
+          slug: "ugreen-usb-c-cable",
+          warrantyDays: 30,
+          flatDeliveryFee: null,
+          isActive: true,
+          variantCount: 4,
+          defaultPrice: "3.00",
+          totalStockOnHand: 10,
+        },
+        {
+          id: 2,
+          categoryId: 11,
+          categoryName: "Mice",
+          name: "Smallwolf Mouse",
+          slug: "smallwolf-mouse",
+          warrantyDays: 180,
+          flatDeliveryFee: "2.00",
+          isActive: true,
+          variantCount: 1,
+          defaultPrice: "19.00",
+          totalStockOnHand: 4,
+        },
+      ],
+      page: 0,
+      size: 20,
+      totalItems: 2,
+      totalPages: 1,
+    };
+
+    vi.stubGlobal(
+      "fetch",
+      vi.fn((input: RequestInfo | URL) => {
+        const url =
+          typeof input === "string" ? input : input instanceof URL ? input.href : input.url;
+        if (url.endsWith("/api/v1/staff/session"))
+          return Promise.resolve(jsonResponse(adminSession));
+        if (url.includes("/api/v1/staff/products")) {
+          return Promise.resolve(jsonResponse(pageWithVariants));
+        }
+        if (url.endsWith("/api/v1/staff/categories")) return Promise.resolve(jsonResponse([]));
+        return Promise.resolve(jsonResponse({ code: "NOT_FOUND" }, 404));
+      }),
+    );
+
+    const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+    const router = createRouter({
+      routeTree,
+      history: createMemoryHistory({ initialEntries: ["/products"] }),
+      context: { queryClient },
+    });
+    await router.load();
+
+    const container = document.createElement("div");
+    document.body.appendChild(container);
+    const root = createRoot(container);
+
+    await act(async () => {
+      root.render(
+        <QueryClientProvider client={queryClient}>
+          <RouterProvider router={router} />
+        </QueryClientProvider>,
+      );
+    });
+
+    await waitFor(() => container.textContent?.includes("Ugreen USB-C Cable"));
+    expect(container.textContent).toContain("4 variants");
+    expect(container.textContent).toContain("From $3.00");
+    expect(container.textContent).toContain("$19.00");
+    expect(container.textContent).not.toContain("From $19.00");
+    expect(container.textContent).not.toContain("1 variants");
+
+    await act(async () => {
+      root.unmount();
+    });
+  });
 });

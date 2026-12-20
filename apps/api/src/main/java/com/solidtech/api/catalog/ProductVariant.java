@@ -78,4 +78,8 @@ class ProductVariant {
     boolean isActive() {
         return isActive;
     }
+
+    void setActive(boolean active) {
+        this.isActive = active;
+    }
 }

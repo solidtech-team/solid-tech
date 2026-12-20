@@ -13,6 +13,8 @@ import {
   type FormFieldError,
   type ProblemNotice,
   type ProductDetail,
+  type ProductOptionInput,
+  type ProductVariantInput,
 } from "@solid-tech/api-client";
 import { CreateProductRequest, MoneyRegExp } from "@solid-tech/api-client/zod";
 import { Button, buttonVariants } from "@solid-tech/ui/components/button";
@@ -38,10 +40,21 @@ import { Select } from "@solid-tech/ui/components/select";
 import { Textarea } from "@solid-tech/ui/components/textarea";
 import { useQueryClient } from "@tanstack/react-query";
 import { Link, useNavigate } from "@tanstack/react-router";
-import { ArrowLeftIcon, FolderIcon } from "lucide-react";
-import { useEffect, useMemo, useState } from "react";
+import { AlertTriangleIcon, ArrowLeftIcon, FolderIcon } from "lucide-react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { useForm } from "react-hook-form";
 import * as z from "zod";
+import {
+  buildVariantRows,
+  combinationKey,
+  MAX_OPTION_VALUES,
+  MAX_PRODUCT_OPTIONS,
+  normalizeKey,
+  ProductOptionsEditor,
+  validateOptionsAndVariants,
+  type OptionDraft,
+  type VariantRowDraft,
+} from "@/features/catalog/product-options-editor";
 import { slugPreview } from "@/features/catalog/slug-preview";
 
 const moneyError = "Enter a USD amount like 12.50.";
@@ -53,7 +66,10 @@ const productFormSchema = CreateProductRequest.pick({ name: true, description: t
     .min(1, "Enter a product name.")
     .max(150, "Enter a product name of up to 150 characters."),
   categoryId: z.string().min(1, "Pick a category."),
-  price: z.string().trim().min(1, "Enter a price.").regex(MoneyRegExp, moneyError),
+  price: z
+    .string()
+    .trim()
+    .refine((val) => val === "" || MoneyRegExp.test(val), moneyError),
   warrantyDays: z
     .string()
     .trim()
@@ -78,8 +94,19 @@ const inputIds: Record<string, string> = {
   description: "product-description",
 };
 
+function resolveFieldInputId(fieldName: string): string | undefined {
+  if (inputIds[fieldName]) return inputIds[fieldName];
+  const variantMatch = /^variants\.(\d+)\.price$/.exec(fieldName);
+  if (variantMatch) return `product-variant-price-${variantMatch[1]}`;
+  const optionNameMatch = /^options\.(\d+)\.name$/.exec(fieldName);
+  if (optionNameMatch) return `product-option-name-${optionNameMatch[1]}`;
+  const optionValMatch = /^options\.(\d+)\.values/.exec(fieldName);
+  if (optionValMatch) return `product-option-value-${optionValMatch[1]}`;
+  return undefined;
+}
+
 const toSummary = (errors: FormFieldError[]): ErrorSummaryItem[] =>
-  errors.map(({ name, message }) => ({ id: inputIds[name], message }));
+  errors.map(({ name, message }) => ({ id: resolveFieldInputId(name), message }));
 
 interface CategoryOption {
   id: number;
@@ -157,18 +184,30 @@ export function CreateProductPage() {
   return (
     <ProductFormLayout
       mode="create"
+      enableOptionsEditor
       isPending={createMutation.isPending}
       onSubmit={(payload, onError) => {
+        const hasOptions = payload.options.length > 0;
         createMutation.mutate(
           {
-            data: {
-              name: payload.name,
-              categoryId: payload.categoryId,
-              price: payload.price,
-              warrantyDays: payload.warrantyDays,
-              flatDeliveryFee: payload.flatDeliveryFee,
-              description: payload.description,
-            },
+            data: hasOptions
+              ? {
+                  name: payload.name,
+                  categoryId: payload.categoryId,
+                  warrantyDays: payload.warrantyDays,
+                  flatDeliveryFee: payload.flatDeliveryFee,
+                  description: payload.description,
+                  options: payload.options,
+                  variants: payload.variants,
+                }
+              : {
+                  name: payload.name,
+                  categoryId: payload.categoryId,
+                  price: payload.price,
+                  warrantyDays: payload.warrantyDays,
+                  flatDeliveryFee: payload.flatDeliveryFee,
+                  description: payload.description,
+                },
           },
           { onError },
         );
@@ -251,21 +290,35 @@ export function EditProductPage({ productId }: { productId: number }) {
   return (
     <ProductFormLayout
       mode="edit"
+      enableOptionsEditor
       product={productQuery.data}
       initialCategories={categoriesQuery.data}
       isPending={updateMutation.isPending}
       onSubmit={(payload, onError) => {
+        const hasOptions = payload.options.length > 0;
+        const hadOptions = productQuery.data.options.length > 0;
         updateMutation.mutate(
           {
             id: productId,
-            data: {
-              name: payload.name,
-              categoryId: payload.categoryId,
-              price: payload.price,
-              warrantyDays: payload.warrantyDays,
-              flatDeliveryFee: payload.flatDeliveryFee ?? "",
-              description: payload.description ?? "",
-            },
+            data: hasOptions
+              ? {
+                  name: payload.name,
+                  categoryId: payload.categoryId,
+                  warrantyDays: payload.warrantyDays,
+                  flatDeliveryFee: payload.flatDeliveryFee ?? "",
+                  description: payload.description ?? "",
+                  options: payload.options,
+                  variants: payload.variants,
+                }
+              : {
+                  name: payload.name,
+                  categoryId: payload.categoryId,
+                  price: payload.price,
+                  warrantyDays: payload.warrantyDays,
+                  flatDeliveryFee: payload.flatDeliveryFee ?? "",
+                  description: payload.description ?? "",
+                  ...(hadOptions ? { options: [] } : {}),
+                },
           },
           { onError },
         );
@@ -281,16 +334,74 @@ interface ProductSubmitPayload {
   warrantyDays: number;
   flatDeliveryFee: string | null;
   description: string | null;
+  options: ProductOptionInput[];
+  variants: ProductVariantInput[];
+}
+
+function attachRestoredOptionKeyIds(
+  nextOptions: OptionDraft[],
+  savedProductOptions: ProductDetail["options"],
+): OptionDraft[] {
+  if (savedProductOptions.length === 0) return nextOptions;
+  const presentSavedIds = new Set(nextOptions.filter((opt) => opt.saved).map((opt) => opt.id));
+  const removedSavedByName = new Map<string, string>();
+  for (const savedOpt of savedProductOptions) {
+    const savedKeyId = `opt-${savedOpt.id}`;
+    if (!presentSavedIds.has(savedKeyId)) {
+      removedSavedByName.set(normalizeKey(savedOpt.name), savedKeyId);
+    }
+  }
+  const claimed = new Set<string>();
+  return nextOptions.map((opt) => {
+    if (opt.saved) return opt;
+    const matchedSavedKeyId = removedSavedByName.get(normalizeKey(opt.name));
+    if (matchedSavedKeyId && !claimed.has(matchedSavedKeyId)) {
+      claimed.add(matchedSavedKeyId);
+      return { ...opt, keyId: matchedSavedKeyId };
+    }
+    return opt.keyId != null ? { ...opt, keyId: undefined } : opt;
+  });
+}
+
+function hydrateOptions(product?: ProductDetail): OptionDraft[] {
+  if (!product || product.options.length === 0) return [];
+  return product.options.map((opt) => ({
+    id: `opt-${opt.id}`,
+    name: opt.name,
+    values: opt.values.map((v) => v.value),
+    saved: true,
+  }));
+}
+
+function hydrateVariants(product?: ProductDetail): VariantRowDraft[] {
+  if (!product || product.options.length === 0) return [];
+  return product.variants.map((variant) => {
+    const selections = variant.optionValues.map((sel) => ({
+      optionId: `opt-${sel.optionId}`,
+      optionName: sel.optionName,
+      value: sel.value,
+    }));
+    return {
+      key: combinationKey(selections),
+      label: selections.map((sel) => sel.value).join(" / "),
+      optionValues: selections,
+      price: variant.price,
+      stockOnHand: variant.stockOnHand,
+      existingId: variant.id,
+    };
+  });
 }
 
 function ProductFormLayout({
   mode,
+  enableOptionsEditor,
   product,
   initialCategories,
   isPending,
   onSubmit,
 }: {
   mode: "create" | "edit";
+  enableOptionsEditor: boolean;
   product?: ProductDetail;
   initialCategories?: Category[];
   isPending: boolean;
@@ -300,6 +411,14 @@ function ProductFormLayout({
   const [summary, setSummary] = useState<{ items?: ErrorSummaryItem[]; notice?: ProblemNotice }>(
     {},
   );
+  const nextOptionId = useRef(1);
+  const [options, setOptions] = useState<OptionDraft[]>(() => hydrateOptions(product));
+  const [variantRows, setVariantRows] = useState<VariantRowDraft[]>(() => hydrateVariants(product));
+  const lastVariantRowsRef = useRef<VariantRowDraft[]>(variantRows);
+  const [optionErrors, setOptionErrors] = useState<Record<number, string>>({});
+  const [variantErrors, setVariantErrors] = useState<Record<number, string>>({});
+  const [valueDrafts, setValueDrafts] = useState<Record<string, string>>({});
+  const [valueDraftErrors, setValueDraftErrors] = useState<Record<string, string>>({});
 
   const categoriesQuery = useListStaffCategories({
     query: { enabled: initialCategories == null },
@@ -315,7 +434,8 @@ function ProductFormLayout({
     [allCategories, isEditing, product],
   );
 
-  const singleDefaultVariant = product != null && product.variants.length === 1;
+  const singleDefaultVariant =
+    product != null && product.options.length === 0 && product.variants.length === 1;
   const defaultPrice = product?.variants[0]?.price ?? "";
 
   const form = useForm<ProductFormValues>({
@@ -340,23 +460,236 @@ function ProductFormLayout({
         flatDeliveryFee: product.flatDeliveryFee ?? "",
         description: product.description ?? "",
       });
+      setOptions(hydrateOptions(product));
+      const initialVariants = hydrateVariants(product);
+      setVariantRows(initialVariants);
+      lastVariantRowsRef.current = initialVariants;
+      setOptionErrors({});
+      setVariantErrors({});
+      setValueDrafts({});
+      setValueDraftErrors({});
     }
   }, [product, form]);
 
   const watchedName = form.watch("name");
+  const watchedCategoryId = form.watch("categoryId");
   const displayedSlug = isEditing ? product.slug : slugPreview(watchedName.trim(), 158, "product");
   const { errors } = form.formState;
   const noActiveCategories = categoriesLoaded && categoryOptions.length === 0;
+  const selectedCategoryArchived = useMemo(() => {
+    if (watchedCategoryId === "") return false;
+    const selectedId = Number(watchedCategoryId);
+    const matched = allCategories.find((cat) => cat.id === selectedId);
+    if (matched != null) return !matched.isActive;
+    return isEditing && product.categoryId === selectedId;
+  }, [allCategories, isEditing, product, watchedCategoryId]);
+
+  const archivedWithStockCount = useMemo(() => {
+    if (!isEditing) return 0;
+    if (options.length === 0) {
+      if (product.options.length === 0) return 0;
+      return product.variants.filter((v) => v.stockOnHand > 0).length;
+    }
+    const nextKeys = new Set(variantRows.map((row) => row.key));
+    return product.variants.filter((v) => {
+      if (v.stockOnHand <= 0) return false;
+      if (v.optionValues.length === 0) return true;
+      const key = combinationKey(
+        v.optionValues.map((sel) => ({
+          optionId: `opt-${sel.optionId}`,
+          optionName: sel.optionName,
+          value: sel.value,
+        })),
+      );
+      return !nextKeys.has(key);
+    }).length;
+  }, [isEditing, options.length, product, variantRows]);
+
+  const hydratedProductVariants = useMemo(() => hydrateVariants(product), [product]);
+
+  const syncVariants = (nextOptions: OptionDraft[], previousRows: VariantRowDraft[]) => {
+    const seedPrice = form.getValues("price").trim();
+    const fallback = MoneyRegExp.test(seedPrice) ? seedPrice : "";
+    const resolvedOptions = attachRestoredOptionKeyIds(nextOptions, product?.options ?? []);
+    const sourceRows = previousRows.length > 0 ? previousRows : lastVariantRowsRef.current;
+    const nextRows = buildVariantRows(resolvedOptions, sourceRows, {
+      fallbackPrice: fallback,
+      hydratedRows: hydratedProductVariants,
+    });
+    setVariantRows(nextRows);
+    if (nextOptions.length === 0) {
+      lastVariantRowsRef.current = [];
+    } else if (nextRows.length > 0) {
+      lastVariantRowsRef.current = nextRows;
+    }
+    setOptionErrors({});
+    setVariantErrors({});
+  };
+
+  const handleAddOption = () => {
+    if (options.length >= MAX_PRODUCT_OPTIONS) return;
+    if (options.length === 0) {
+      const currentPrice = form.getValues("price").trim();
+      if (currentPrice !== "" && !MoneyRegExp.test(currentPrice)) {
+        form.setValue("price", "");
+      }
+      form.clearErrors("price");
+    }
+    const id = `new-opt-${nextOptionId.current++}`;
+    const next = [...options, { id, name: "", values: [] }];
+    setOptions(next);
+    syncVariants(next, variantRows);
+  };
+
+  const handleRenameOption = (index: number, name: string) => {
+    const next = options.map((opt, idx) => (idx === index ? { ...opt, name } : opt));
+    setOptions(next);
+    syncVariants(next, variantRows);
+  };
+
+  const handleRemoveOption = (index: number) => {
+    const removed = options[index];
+    const next = options.filter((_, idx) => idx !== index);
+    setOptions(next);
+    if (removed) {
+      setValueDrafts((prev) => {
+        const copy = { ...prev };
+        delete copy[removed.id];
+        return copy;
+      });
+      setValueDraftErrors((prev) => {
+        const copy = { ...prev };
+        delete copy[removed.id];
+        return copy;
+      });
+    }
+    syncVariants(next, variantRows);
+  };
+
+  const handleChangeValueDraft = (optionId: string, value: string) => {
+    setValueDrafts((prev) => ({ ...prev, [optionId]: value }));
+    setValueDraftErrors((prev) => {
+      if (!(optionId in prev)) return prev;
+      const copy = { ...prev };
+      delete copy[optionId];
+      return copy;
+    });
+  };
+
+  const handleCommitValueDraft = (optionIndex: number, optionId: string) => {
+    const raw = (valueDrafts[optionId] ?? "").trim();
+    if (raw.length === 0) {
+      setValueDraftErrors((prev) => ({ ...prev, [optionId]: "Enter a value to add." }));
+      return;
+    }
+    const err = handleAddValue(optionIndex, raw);
+    if (err != null) {
+      setValueDraftErrors((prev) => ({ ...prev, [optionId]: err }));
+      return;
+    }
+    setValueDrafts((prev) => ({ ...prev, [optionId]: "" }));
+    setValueDraftErrors((prev) => {
+      const copy = { ...prev };
+      delete copy[optionId];
+      return copy;
+    });
+  };
+
+  const handleAddValue = (index: number, rawValue: string): string | null => {
+    const trimmed = rawValue.trim();
+    if (trimmed.length === 0) return "Enter a value to add.";
+    if (trimmed.length > 50) return "Enter a value of up to 50 characters.";
+    const target = options[index];
+    if (!target) return null;
+    if (target.values.length >= MAX_OPTION_VALUES) {
+      return `An option can have up to ${MAX_OPTION_VALUES} values.`;
+    }
+    if (target.values.some((existing) => normalizeKey(existing) === normalizeKey(trimmed))) {
+      return `"${trimmed}" is already added.`;
+    }
+    const next = options.map((opt, idx) =>
+      idx === index ? { ...opt, values: [...opt.values, trimmed] } : opt,
+    );
+    setOptions(next);
+    syncVariants(next, variantRows);
+    return null;
+  };
+
+  const handleRemoveValue = (optionIndex: number, valueIndex: number) => {
+    const next = options.map((opt, idx) =>
+      idx === optionIndex
+        ? { ...opt, values: opt.values.filter((_, vIdx) => vIdx !== valueIndex) }
+        : opt,
+    );
+    setOptions(next);
+    syncVariants(next, variantRows);
+  };
+
+  const handleChangeVariantPrice = (variantIndex: number, price: string) => {
+    setVariantRows((prev) => {
+      const next = prev.map((row, idx) => (idx === variantIndex ? { ...row, price } : row));
+      lastVariantRowsRef.current = next;
+      return next;
+    });
+    setVariantErrors((prev) => {
+      if (!(variantIndex in prev)) return prev;
+      const next = { ...prev };
+      delete next[variantIndex];
+      return next;
+    });
+  };
 
   const handleSaveError = (error: unknown) => {
     const fields = applyFieldErrors(error, form.setError);
-    setSummary(
-      fields.length > 0 ? { items: toSummary(fields) } : { notice: problemNotice(error, "form") },
-    );
+    if (fields.length > 0) {
+      const nextOptErrors: Record<number, string> = {};
+      const nextVarErrors: Record<number, string> = {};
+      for (const field of fields) {
+        const varMatch = /^variants\.(\d+)\.price$/.exec(field.name);
+        if (varMatch) nextVarErrors[Number(varMatch[1])] = field.message;
+        const optMatch = /^options\.(\d+)\./.exec(field.name);
+        if (optMatch) nextOptErrors[Number(optMatch[1])] = field.message;
+      }
+      if (Object.keys(nextOptErrors).length > 0) setOptionErrors(nextOptErrors);
+      if (Object.keys(nextVarErrors).length > 0) setVariantErrors(nextVarErrors);
+      setSummary({ items: toSummary(fields) });
+      return;
+    }
+    setSummary({ notice: problemNotice(error, "form") });
   };
 
   const submitForm = form.handleSubmit((values) => {
     setSummary({});
+    const usingOptions = enableOptionsEditor && options.length > 0;
+
+    if (usingOptions) {
+      const uncommittedErrors: Record<string, string> = {};
+      const uncommittedSummary: ErrorSummaryItem[] = [];
+      for (let i = 0; i < options.length; i++) {
+        const pendingValue = (valueDrafts[options[i].id] ?? "").trim();
+        if (pendingValue.length > 0) {
+          const msg = `Press "Add value" to add "${pendingValue}", or clear the box.`;
+          uncommittedErrors[options[i].id] = msg;
+          uncommittedSummary.push({ id: `product-option-value-${i}`, message: msg });
+        }
+      }
+
+      const validation = validateOptionsAndVariants(options, variantRows);
+      const combinedSummary = [...uncommittedSummary, ...validation.summaryErrors];
+      if (combinedSummary.length > 0) {
+        setValueDraftErrors(uncommittedErrors);
+        setOptionErrors(validation.optionErrors);
+        setVariantErrors(validation.variantErrors);
+        setSummary({ items: combinedSummary });
+        return;
+      }
+      setValueDraftErrors({});
+    } else if (values.price.trim() === "") {
+      form.setError("price", { type: "manual", message: "Enter a price." });
+      setSummary({ items: [{ id: "product-price", message: "Enter a price." }] });
+      return;
+    }
+
     const trimmedDescription = values.description.trim();
     const trimmedFee = values.flatDeliveryFee.trim();
     onSubmit(
@@ -367,10 +700,27 @@ function ProductFormLayout({
         warrantyDays: Number(values.warrantyDays.trim()),
         flatDeliveryFee: trimmedFee === "" ? null : trimmedFee,
         description: trimmedDescription === "" ? null : trimmedDescription,
+        options: usingOptions
+          ? options.map((opt) => ({
+              name: opt.name.trim(),
+              values: opt.values.map((val) => val.trim()),
+            }))
+          : [],
+        variants: usingOptions
+          ? variantRows.map((row) => ({
+              optionValues: row.optionValues.map((sel) => ({
+                optionName: sel.optionName,
+                value: sel.value,
+              })),
+              price: row.price.trim(),
+            }))
+          : [],
       },
       handleSaveError,
     );
   });
+
+  const showSinglePriceCard = !enableOptionsEditor || options.length === 0;
 
   return (
     <div className="flex max-w-3xl flex-col gap-6">
@@ -468,7 +818,11 @@ function ProductFormLayout({
                     </option>
                   ))}
                 </Select>
-                <FieldDescription>Only active categories are shown.</FieldDescription>
+                <FieldDescription>
+                  {selectedCategoryArchived
+                    ? "This category is archived. Pick an active one to move it."
+                    : "Only active categories are shown."}
+                </FieldDescription>
                 <FieldError errors={[errors.categoryId]} />
               </Field>
 
@@ -520,36 +874,72 @@ function ProductFormLayout({
           </CardContent>
         </Card>
 
-        <Card>
-          <CardHeader>
-            <CardTitle>Price</CardTitle>
-          </CardHeader>
-          <CardContent>
-            <FieldGroup>
-              <Field
-                data-invalid={!!errors.price}
-                data-disabled={isEditing && !singleDefaultVariant}
-              >
-                <FieldLabel htmlFor="product-price">Price (USD)</FieldLabel>
-                <Input
-                  id="product-price"
-                  inputMode="decimal"
-                  placeholder="25.00"
-                  autoComplete="off"
-                  disabled={isEditing && !singleDefaultVariant}
-                  aria-invalid={!!errors.price}
-                  {...form.register("price")}
-                />
-                <FieldDescription>
-                  {isEditing && !singleDefaultVariant
-                    ? "Prices are managed per variant."
-                    : "Sale price for the default variant."}
-                </FieldDescription>
-                <FieldError errors={[errors.price]} />
-              </Field>
-            </FieldGroup>
-          </CardContent>
-        </Card>
+        {showSinglePriceCard && (
+          <Card>
+            <CardHeader>
+              <CardTitle>Price</CardTitle>
+            </CardHeader>
+            <CardContent className="flex flex-col gap-4">
+              {isEditing && archivedWithStockCount > 0 && (
+                <Callout tone="warning">
+                  <AlertTriangleIcon strokeWidth={2} aria-hidden="true" />
+                  <CalloutTitle>
+                    {archivedWithStockCount === 1
+                      ? "1 existing variant with stock will be archived"
+                      : `${archivedWithStockCount} existing variants with stock will be archived`}
+                  </CalloutTitle>
+                  <CalloutDescription>
+                    Removed variants are archived, never deleted, so their stock and order history
+                    stay intact.
+                  </CalloutDescription>
+                </Callout>
+              )}
+              <FieldGroup>
+                <Field
+                  data-invalid={!!errors.price}
+                  data-disabled={!enableOptionsEditor && isEditing && !singleDefaultVariant}
+                >
+                  <FieldLabel htmlFor="product-price">Price (USD)</FieldLabel>
+                  <Input
+                    id="product-price"
+                    inputMode="decimal"
+                    placeholder="25.00"
+                    autoComplete="off"
+                    disabled={!enableOptionsEditor && isEditing && !singleDefaultVariant}
+                    aria-invalid={!!errors.price}
+                    {...form.register("price")}
+                  />
+                  <FieldDescription>
+                    {!enableOptionsEditor && isEditing && !singleDefaultVariant
+                      ? "Prices are managed per variant."
+                      : "Sale price for the default variant."}
+                  </FieldDescription>
+                  <FieldError errors={[errors.price]} />
+                </Field>
+              </FieldGroup>
+            </CardContent>
+          </Card>
+        )}
+
+        {enableOptionsEditor && (
+          <ProductOptionsEditor
+            options={options}
+            variants={variantRows}
+            optionErrors={optionErrors}
+            variantErrors={variantErrors}
+            valueDrafts={valueDrafts}
+            valueDraftErrors={valueDraftErrors}
+            archivedWithStockCount={archivedWithStockCount}
+            isEditing={isEditing}
+            onAddOption={handleAddOption}
+            onRenameOption={handleRenameOption}
+            onRemoveOption={handleRemoveOption}
+            onChangeValueDraft={handleChangeValueDraft}
+            onCommitValueDraft={handleCommitValueDraft}
+            onRemoveValue={handleRemoveValue}
+            onChangeVariantPrice={handleChangeVariantPrice}
+          />
+        )}
 
         <div className="flex flex-wrap justify-end gap-3">
           <Link to="/products" className={buttonVariants({ variant: "secondary" })}>
