@@ -264,7 +264,27 @@ public class ProductService {
     /** Loads one product with its active options and variants for staff (never exposes cost). */
     @Transactional(readOnly = true)
     public ProductDetailView getById(Long id) {
-        Product product = findProduct(id);
+        return loadDetail(findProduct(id));
+    }
+
+    /**
+     * Locks a product row for update and returns its detail with variants (404 NOT_FOUND if
+     * missing). Used by other modules that serialize concurrent writes under a product.
+     */
+    @Transactional
+    public ProductDetailView getByIdForUpdate(Long id) {
+        Product product =
+                productRepository
+                        .findByIdForUpdate(id)
+                        .orElseThrow(() ->
+                                new ApiException(
+                                        HttpStatus.NOT_FOUND,
+                                        "NOT_FOUND",
+                                        "Product " + id + " not found"));
+        return loadDetail(product);
+    }
+
+    private ProductDetailView loadDetail(Product product) {
         String categoryName =
                 categoryService
                         .namesById(List.of(product.getCategoryId()))

@@ -4,7 +4,10 @@ import com.solidtech.api.platform.web.ApiException;
 import jakarta.persistence.EntityManager;
 import jakarta.validation.constraints.NotBlank;
 import java.time.Instant;
+import java.util.Collection;
+import java.util.HashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
 import java.util.regex.Pattern;
 import org.springframework.context.ApplicationEventPublisher;
@@ -102,6 +105,19 @@ public class StaffService {
     @Transactional(readOnly = true)
     public Optional<StaffView> findById(Long id) {
         return repository.findById(id).map(StaffService::toView);
+    }
+
+    /** Batch-loads staff full names (active and deactivated) for a set of ids without N+1. */
+    @Transactional(readOnly = true)
+    public Map<Long, String> namesById(Collection<Long> ids) {
+        if (ids.isEmpty()) {
+            return Map.of();
+        }
+        Map<Long, String> names = new HashMap<>();
+        for (Staff staff : repository.findAllById(ids)) {
+            names.put(staff.getId(), staff.getFullName());
+        }
+        return names;
     }
 
     @Transactional(readOnly = true)
