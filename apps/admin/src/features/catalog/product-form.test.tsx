@@ -247,37 +247,134 @@ describe("EditProductPage direct load / refresh", () => {
 });
 
 describe("buildVariantRows", () => {
-  test("builds 4 combinations for Color x Length and preserves existing prices when values change", () => {
+  test("1. adding the first option to a product with one price fills each new variant with that price", () => {
+    const rows = buildVariantRows(
+      [{ id: "opt-1", name: "Color", values: ["Black", "White"] }],
+      [],
+      { fallbackPrice: "9.00" },
+    );
+
+    expect(rows.map((row) => ({ label: row.label, price: row.price }))).toEqual([
+      { label: "Black", price: "9.00" },
+      { label: "White", price: "9.00" },
+    ]);
+  });
+
+  test("2. adding another option inherits the price of the row each new variant came from", () => {
+    const lengthRows = buildVariantRows(
+      [{ id: "opt-len", name: "Length", values: ["1m", "2m"] }],
+      [],
+      { fallbackPrice: "" },
+    );
+    const priced = lengthRows.map((row) => ({
+      ...row,
+      price: row.label === "1m" ? "4.00" : "6.00",
+    }));
+
+    const expanded = buildVariantRows(
+      [
+        { id: "opt-len", name: "Length", values: ["1m", "2m"] },
+        { id: "opt-color", name: "Color", values: ["Black", "White"] },
+      ],
+      priced,
+      { fallbackPrice: "9.00", isEditing: true },
+    );
+
+    expect(expanded.map((row) => ({ label: row.label, price: row.price }))).toEqual([
+      { label: "1m / Black", price: "4.00" },
+      { label: "1m / White", price: "4.00" },
+      { label: "2m / Black", price: "6.00" },
+      { label: "2m / White", price: "6.00" },
+    ]);
+  });
+
+  test("3. adding a value to an option on Edit product leaves new rows blank", () => {
+    const initial = buildVariantRows(
+      [
+        { id: "opt-color", name: "Color", values: ["Black", "White"], saved: true },
+        { id: "opt-len", name: "Length", values: ["1m", "2m"], saved: true },
+      ],
+      [],
+      { fallbackPrice: "" },
+    ).map((row) => ({
+      ...row,
+      price: row.label.endsWith("1m") ? "4.00" : "6.00",
+    }));
+
+    const expanded = buildVariantRows(
+      [
+        { id: "opt-color", name: "Color", values: ["Black", "White", "Red"], saved: true },
+        { id: "opt-len", name: "Length", values: ["1m", "2m"], saved: true },
+      ],
+      initial,
+      { fallbackPrice: "4.00", isEditing: true },
+    );
+
+    expect(expanded.find((row) => row.label === "Black / 1m")?.price).toBe("4.00");
+    expect(expanded.find((row) => row.label === "Black / 2m")?.price).toBe("6.00");
+    expect(expanded.find((row) => row.label === "Red / 1m")?.price).toBe("");
+    expect(expanded.find((row) => row.label === "Red / 2m")?.price).toBe("");
+  });
+
+  test("4. adding a value on New product takes the valid price from the Price box, otherwise blank", () => {
     const first = buildVariantRows(
       [
         { id: "1", name: "Color", values: ["Black", "White"] },
         { id: "2", name: "Length", values: ["1m", "2m"] },
       ],
       [],
-      "3.00",
+      { fallbackPrice: "3.00", isEditing: false },
     );
-
-    expect(first.map((row) => row.label)).toEqual([
-      "Black / 1m",
-      "Black / 2m",
-      "White / 1m",
-      "White / 2m",
-    ]);
-    expect(first.every((row) => row.price === "3.00" && row.stockOnHand === 0)).toBe(true);
-
     const edited = first.map((row, idx) => (idx === 1 ? { ...row, price: "4.50" } : row));
-    const expanded = buildVariantRows(
+
+    const withSeed = buildVariantRows(
       [
         { id: "1", name: "Color", values: ["Black", "White", "Blue"] },
         { id: "2", name: "Length", values: ["1m", "2m"] },
       ],
       edited,
-      "3.00",
+      { fallbackPrice: "3.00", isEditing: false },
+    );
+    expect(withSeed.find((row) => row.label === "Black / 2m")?.price).toBe("4.50");
+    expect(withSeed.find((row) => row.label === "Blue / 1m")?.price).toBe("3.00");
+
+    const withoutSeed = buildVariantRows(
+      [
+        { id: "1", name: "Color", values: ["Black", "White", "Blue"] },
+        { id: "2", name: "Length", values: ["1m", "2m"] },
+      ],
+      edited,
+      { fallbackPrice: "", isEditing: false },
+    );
+    expect(withoutSeed.find((row) => row.label === "Blue / 1m")?.price).toBe("");
+  });
+
+  test("5. removing an option keeps the price only when all collapsed rows share the same price", () => {
+    const matrix = buildVariantRows(
+      [
+        { id: "opt-color", name: "Color", values: ["Black", "White"] },
+        { id: "opt-len", name: "Length", values: ["1m", "2m"] },
+      ],
+      [],
+      { fallbackPrice: "" },
+    ).map((row) => {
+      if (row.label === "Black / 1m" || row.label === "Black / 2m") {
+        return { ...row, price: "5.00" };
+      }
+      if (row.label === "White / 1m") return { ...row, price: "4.00" };
+      return { ...row, price: "6.00" };
+    });
+
+    const collapsed = buildVariantRows(
+      [{ id: "opt-color", name: "Color", values: ["Black", "White"] }],
+      matrix,
+      { fallbackPrice: "4.00", isEditing: true },
     );
 
-    expect(expanded).toHaveLength(6);
-    expect(expanded.find((row) => row.label === "Black / 2m")?.price).toBe("4.50");
-    expect(expanded.find((row) => row.label === "Blue / 1m")?.price).toBe("3.00");
+    expect(collapsed.map((row) => ({ label: row.label, price: row.price }))).toEqual([
+      { label: "Black", price: "5.00" },
+      { label: "White", price: "" },
+    ]);
   });
 });
 
@@ -488,6 +585,410 @@ describe("CreateProductPage with options and variants", () => {
       root.unmount();
     });
   });
+
+  test("renaming an unsaved option on New product keeps typed variant prices", async () => {
+    vi.stubGlobal(
+      "fetch",
+      vi.fn((input: RequestInfo | URL) => {
+        const url =
+          typeof input === "string" ? input : input instanceof URL ? input.href : input.url;
+        if (url.endsWith("/api/v1/staff/session")) {
+          return Promise.resolve(jsonResponse(adminSession));
+        }
+        if (url.endsWith("/api/v1/staff/categories")) {
+          return Promise.resolve(jsonResponse(sampleCategories));
+        }
+        return Promise.resolve(jsonResponse({ code: "NOT_FOUND" }, 404));
+      }),
+    );
+
+    const queryClient = new QueryClient({
+      defaultOptions: { queries: { retry: false } },
+    });
+    const router = createRouter({
+      routeTree,
+      history: createMemoryHistory({ initialEntries: ["/products/new"] }),
+      context: { queryClient },
+    });
+
+    const container = document.createElement("div");
+    document.body.appendChild(container);
+    const root = createRoot(container);
+
+    await act(async () => {
+      root.render(
+        <QueryClientProvider client={queryClient}>
+          <RouterProvider router={router} />
+        </QueryClientProvider>,
+      );
+    });
+    await flushUi();
+
+    const setInput = (el: HTMLInputElement, val: string) => {
+      const descriptor = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value");
+      descriptor?.set?.call(el, val);
+      el.dispatchEvent(new Event("input", { bubbles: true }));
+      el.dispatchEvent(new Event("change", { bubbles: true }));
+    };
+
+    const clickBtn = (text: string) => {
+      const btn = [...container.querySelectorAll("button")].find(
+        (b) => b.textContent?.trim() === text,
+      );
+      expect(btn).toBeDefined();
+      btn?.click();
+    };
+
+    await act(async () => clickBtn("Add option"));
+    await act(async () => {
+      const opt0 = container.querySelector<HTMLInputElement>("#product-option-name-0");
+      if (opt0) setInput(opt0, "Color");
+    });
+    for (const val of ["Black", "White"]) {
+      await act(async () => {
+        const valInput = container.querySelector<HTMLInputElement>("#product-option-value-0");
+        if (valInput) setInput(valInput, val);
+      });
+      await act(async () => clickBtn("Add value"));
+    }
+    await flushUi();
+
+    await act(async () => {
+      const p0 = container.querySelector<HTMLInputElement>("#product-variant-price-0");
+      const p1 = container.querySelector<HTMLInputElement>("#product-variant-price-1");
+      if (p0) setInput(p0, "4.00");
+      if (p1) setInput(p1, "6.00");
+    });
+
+    // Rename unsaved option from Color -> Colour.
+    await act(async () => {
+      const opt0 = container.querySelector<HTMLInputElement>("#product-option-name-0");
+      if (opt0) setInput(opt0, "Colour");
+    });
+    await flushUi();
+
+    expect(container.querySelector<HTMLInputElement>("#product-variant-price-0")?.value).toBe(
+      "4.00",
+    );
+    expect(container.querySelector<HTMLInputElement>("#product-variant-price-1")?.value).toBe(
+      "6.00",
+    );
+
+    await act(async () => {
+      root.unmount();
+    });
+  });
+
+  test("clears an invalid hidden Price when adding the first option so Save still submits", async () => {
+    let submittedBody: Record<string, unknown> | null = null;
+
+    vi.stubGlobal(
+      "fetch",
+      vi.fn((input: RequestInfo | URL, init?: RequestInit) => {
+        const url =
+          typeof input === "string" ? input : input instanceof URL ? input.href : input.url;
+        if (url.endsWith("/api/v1/staff/session")) {
+          return Promise.resolve(jsonResponse(adminSession));
+        }
+        if (url.endsWith("/api/v1/staff/categories")) {
+          return Promise.resolve(jsonResponse(sampleCategories));
+        }
+        if (url.includes("/api/v1/staff/products") && init?.method === "POST") {
+          submittedBody = JSON.parse(typeof init.body === "string" ? init.body : "{}") as Record<
+            string,
+            unknown
+          >;
+          return Promise.resolve(jsonResponse(sampleProduct, 201));
+        }
+        if (url.includes("/api/v1/staff/products")) {
+          return Promise.resolve(
+            jsonResponse({ items: [], page: 0, size: 20, totalItems: 0, totalPages: 0 }),
+          );
+        }
+        return Promise.resolve(jsonResponse({ code: "NOT_FOUND" }, 404));
+      }),
+    );
+
+    const queryClient = new QueryClient({
+      defaultOptions: { queries: { retry: false } },
+    });
+    const router = createRouter({
+      routeTree,
+      history: createMemoryHistory({ initialEntries: ["/products/new"] }),
+      context: { queryClient },
+    });
+
+    const container = document.createElement("div");
+    document.body.appendChild(container);
+    const root = createRoot(container);
+
+    await act(async () => {
+      root.render(
+        <QueryClientProvider client={queryClient}>
+          <RouterProvider router={router} />
+        </QueryClientProvider>,
+      );
+    });
+    await flushUi();
+
+    const setEl = (el: HTMLInputElement | HTMLSelectElement, val: string) => {
+      const proto =
+        el instanceof HTMLSelectElement ? HTMLSelectElement.prototype : HTMLInputElement.prototype;
+      const descriptor = Object.getOwnPropertyDescriptor(proto, "value");
+      descriptor?.set?.call(el, val);
+      el.dispatchEvent(new Event("input", { bubbles: true }));
+      el.dispatchEvent(new Event("change", { bubbles: true }));
+    };
+
+    const clickBtn = (text: string) => {
+      const btn = [...container.querySelectorAll("button")].find(
+        (b) => b.textContent?.trim() === text,
+      );
+      expect(btn).toBeDefined();
+      btn?.click();
+    };
+
+    await act(async () => {
+      const nameInput = container.querySelector<HTMLInputElement>("#product-name");
+      const catSelect = container.querySelector<HTMLSelectElement>("#product-category");
+      const priceInput = container.querySelector<HTMLInputElement>("#product-price");
+      if (nameInput) setEl(nameInput, "Braided Cable");
+      if (catSelect) setEl(catSelect, "1");
+      if (priceInput) setEl(priceInput, "$25");
+    });
+
+    await act(async () => clickBtn("Add option"));
+    await act(async () => {
+      const opt0 = container.querySelector<HTMLInputElement>("#product-option-name-0");
+      if (opt0) setEl(opt0, "Color");
+    });
+    await act(async () => {
+      const valInput = container.querySelector<HTMLInputElement>("#product-option-value-0");
+      if (valInput) setEl(valInput, "Black");
+    });
+    await act(async () => clickBtn("Add value"));
+    await flushUi();
+
+    await act(async () => {
+      const p0 = container.querySelector<HTMLInputElement>("#product-variant-price-0");
+      if (p0) setEl(p0, "25.00");
+    });
+
+    await act(async () => {
+      const form = container.querySelector("form");
+      form?.dispatchEvent(new Event("submit", { bubbles: true, cancelable: true }));
+    });
+    await flushUi();
+
+    expect(submittedBody).not.toBeNull();
+    expect(submittedBody).toMatchObject({
+      name: "Braided Cable",
+      options: [{ name: "Color", values: ["Black"] }],
+      variants: [{ optionValues: [{ optionName: "Color", value: "Black" }], price: "25.00" }],
+    });
+
+    await act(async () => {
+      root.unmount();
+    });
+  });
+
+  test("blocks Save when a value input still has uncommitted text and shows guidance", async () => {
+    let submitted = false;
+
+    vi.stubGlobal(
+      "fetch",
+      vi.fn((input: RequestInfo | URL, init?: RequestInit) => {
+        const url =
+          typeof input === "string" ? input : input instanceof URL ? input.href : input.url;
+        if (url.endsWith("/api/v1/staff/session")) {
+          return Promise.resolve(jsonResponse(adminSession));
+        }
+        if (url.endsWith("/api/v1/staff/categories")) {
+          return Promise.resolve(jsonResponse(sampleCategories));
+        }
+        if (url.includes("/api/v1/staff/products") && init?.method === "POST") {
+          submitted = true;
+          return Promise.resolve(jsonResponse(sampleProduct, 201));
+        }
+        return Promise.resolve(jsonResponse({ code: "NOT_FOUND" }, 404));
+      }),
+    );
+
+    const queryClient = new QueryClient({
+      defaultOptions: { queries: { retry: false } },
+    });
+    const router = createRouter({
+      routeTree,
+      history: createMemoryHistory({ initialEntries: ["/products/new"] }),
+      context: { queryClient },
+    });
+
+    const container = document.createElement("div");
+    document.body.appendChild(container);
+    const root = createRoot(container);
+
+    await act(async () => {
+      root.render(
+        <QueryClientProvider client={queryClient}>
+          <RouterProvider router={router} />
+        </QueryClientProvider>,
+      );
+    });
+    await flushUi();
+
+    const setEl = (el: HTMLInputElement | HTMLSelectElement, val: string) => {
+      const proto =
+        el instanceof HTMLSelectElement ? HTMLSelectElement.prototype : HTMLInputElement.prototype;
+      const descriptor = Object.getOwnPropertyDescriptor(proto, "value");
+      descriptor?.set?.call(el, val);
+      el.dispatchEvent(new Event("input", { bubbles: true }));
+      el.dispatchEvent(new Event("change", { bubbles: true }));
+    };
+
+    const clickBtn = (text: string) => {
+      const btn = [...container.querySelectorAll("button")].find(
+        (b) => b.textContent?.trim() === text,
+      );
+      expect(btn).toBeDefined();
+      btn?.click();
+    };
+
+    await act(async () => {
+      const nameInput = container.querySelector<HTMLInputElement>("#product-name");
+      const catSelect = container.querySelector<HTMLSelectElement>("#product-category");
+      if (nameInput) setEl(nameInput, "Cable");
+      if (catSelect) setEl(catSelect, "1");
+    });
+
+    await act(async () => clickBtn("Add option"));
+    await act(async () => {
+      const opt0 = container.querySelector<HTMLInputElement>("#product-option-name-0");
+      if (opt0) setEl(opt0, "Color");
+    });
+    await act(async () => {
+      const valInput = container.querySelector<HTMLInputElement>("#product-option-value-0");
+      if (valInput) setEl(valInput, "Black");
+    });
+    await act(async () => clickBtn("Add value"));
+    await flushUi();
+
+    await act(async () => {
+      const p0 = container.querySelector<HTMLInputElement>("#product-variant-price-0");
+      if (p0) setEl(p0, "4.00");
+    });
+
+    // Type "White" without pressing Add value, then submit.
+    await act(async () => {
+      const valInput = container.querySelector<HTMLInputElement>("#product-option-value-0");
+      if (valInput) setEl(valInput, "White");
+    });
+    await act(async () => {
+      const form = container.querySelector("form");
+      form?.dispatchEvent(new Event("submit", { bubbles: true, cancelable: true }));
+    });
+    await flushUi();
+
+    expect(submitted).toBe(false);
+    expect(container.textContent).toContain('Press "Add value" to add "White", or clear the box.');
+    expect(container.querySelector('a[href="#product-option-value-0"]')).not.toBeNull();
+
+    await act(async () => {
+      root.unmount();
+    });
+  });
+
+  test("renders Price card above Options, uses one price input per variant, and gives remove-value chips a tap-target button", async () => {
+    vi.stubGlobal(
+      "fetch",
+      vi.fn((input: RequestInfo | URL) => {
+        const url =
+          typeof input === "string" ? input : input instanceof URL ? input.href : input.url;
+        if (url.endsWith("/api/v1/staff/session")) {
+          return Promise.resolve(jsonResponse(adminSession));
+        }
+        if (url.endsWith("/api/v1/staff/categories")) {
+          return Promise.resolve(jsonResponse(sampleCategories));
+        }
+        return Promise.resolve(jsonResponse({ code: "NOT_FOUND" }, 404));
+      }),
+    );
+
+    const queryClient = new QueryClient({
+      defaultOptions: { queries: { retry: false } },
+    });
+    const router = createRouter({
+      routeTree,
+      history: createMemoryHistory({ initialEntries: ["/products/new"] }),
+      context: { queryClient },
+    });
+
+    const container = document.createElement("div");
+    document.body.appendChild(container);
+    const root = createRoot(container);
+
+    await act(async () => {
+      root.render(
+        <QueryClientProvider client={queryClient}>
+          <RouterProvider router={router} />
+        </QueryClientProvider>,
+      );
+    });
+    await flushUi();
+
+    // 1. Price card appears above Options card on New product.
+    const priceInput = container.querySelector("#product-price");
+    const optionsCard = container.querySelector("#product-options-card");
+    expect(priceInput).not.toBeNull();
+    expect(optionsCard).not.toBeNull();
+    if (priceInput && optionsCard) {
+      expect(
+        priceInput.compareDocumentPosition(optionsCard) & Node.DOCUMENT_POSITION_FOLLOWING,
+      ).toBeTruthy();
+    }
+
+    const setInput = (el: HTMLInputElement, val: string) => {
+      const descriptor = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value");
+      descriptor?.set?.call(el, val);
+      el.dispatchEvent(new Event("input", { bubbles: true }));
+      el.dispatchEvent(new Event("change", { bubbles: true }));
+    };
+
+    const clickBtn = (text: string) => {
+      const btn = [...container.querySelectorAll("button")].find(
+        (b) => b.textContent?.trim() === text,
+      );
+      expect(btn).toBeDefined();
+      btn?.click();
+    };
+
+    await act(async () => clickBtn("Add option"));
+    await act(async () => {
+      const opt0 = container.querySelector<HTMLInputElement>("#product-option-name-0");
+      if (opt0) setInput(opt0, "Color");
+    });
+    await act(async () => {
+      const valInput = container.querySelector<HTMLInputElement>("#product-option-value-0");
+      if (valInput) setInput(valInput, "Black");
+    });
+    await act(async () => clickBtn("Add value"));
+    await flushUi();
+
+    // 2. Remove-value chip button uses tap-target token for 44px hit area.
+    const removeBtn = container.querySelector<HTMLButtonElement>(
+      'button[aria-label="Remove Black from Color"]',
+    );
+    expect(removeBtn).not.toBeNull();
+    expect(removeBtn?.className).toContain("tap-target");
+
+    // 3. Only one price input per variant (no separate mobile duplicate input).
+    expect(container.querySelectorAll('input[id^="product-variant-price-"]')).toHaveLength(1);
+    expect(container.querySelector("#product-variant-price-0")).not.toBeNull();
+    expect(container.querySelector("#product-variant-price-mobile-0")).toBeNull();
+
+    await act(async () => {
+      root.unmount();
+    });
+  });
 });
 
 describe("EditProductPage with options and variants", () => {
@@ -624,6 +1125,11 @@ describe("EditProductPage with options and variants", () => {
     expect(container.textContent).toContain("8 on hand");
     expect(container.textContent).toContain("3 on hand");
     expect(container.querySelector('input[name*="stock"]')).toBeNull();
+    // Saved options render their name as plain text, not an editable input.
+    expect(container.querySelector("#product-option-name-0")).toBeNull();
+    expect(container.querySelector("#product-option-name-1")).toBeNull();
+    expect(container.textContent).toContain("Color");
+    expect(container.textContent).toContain("Length");
 
     const price0 = container.querySelector<HTMLInputElement>("#product-variant-price-0");
     expect(price0?.value).toBe("4.00");

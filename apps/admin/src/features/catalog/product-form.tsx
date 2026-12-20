@@ -344,6 +344,7 @@ function hydrateOptions(product?: ProductDetail): OptionDraft[] {
     id: `opt-${opt.id}`,
     name: opt.name,
     values: opt.values.map((v) => v.value),
+    saved: true,
   }));
 }
 
@@ -351,6 +352,7 @@ function hydrateVariants(product?: ProductDetail): VariantRowDraft[] {
   if (!product || product.options.length === 0) return [];
   return product.variants.map((variant) => {
     const selections = variant.optionValues.map((sel) => ({
+      optionId: `opt-${sel.optionId}`,
       optionName: sel.optionName,
       value: sel.value,
     }));
@@ -387,8 +389,11 @@ function ProductFormLayout({
   const nextOptionId = useRef(1);
   const [options, setOptions] = useState<OptionDraft[]>(() => hydrateOptions(product));
   const [variantRows, setVariantRows] = useState<VariantRowDraft[]>(() => hydrateVariants(product));
+  const lastVariantRowsRef = useRef<VariantRowDraft[]>(variantRows);
   const [optionErrors, setOptionErrors] = useState<Record<number, string>>({});
   const [variantErrors, setVariantErrors] = useState<Record<number, string>>({});
+  const [valueDrafts, setValueDrafts] = useState<Record<string, string>>({});
+  const [valueDraftErrors, setValueDraftErrors] = useState<Record<string, string>>({});
 
   const categoriesQuery = useListStaffCategories({
     query: { enabled: initialCategories == null },
@@ -431,9 +436,13 @@ function ProductFormLayout({
         description: product.description ?? "",
       });
       setOptions(hydrateOptions(product));
-      setVariantRows(hydrateVariants(product));
+      const initialVariants = hydrateVariants(product);
+      setVariantRows(initialVariants);
+      lastVariantRowsRef.current = initialVariants;
       setOptionErrors({});
       setVariantErrors({});
+      setValueDrafts({});
+      setValueDraftErrors({});
     }
   }, [product, form]);
 
@@ -461,25 +470,47 @@ function ProductFormLayout({
       if (v.stockOnHand <= 0) return false;
       if (v.optionValues.length === 0) return true;
       const key = combinationKey(
-        v.optionValues.map((sel) => ({ optionName: sel.optionName, value: sel.value })),
+        v.optionValues.map((sel) => ({
+          optionId: `opt-${sel.optionId}`,
+          optionName: sel.optionName,
+          value: sel.value,
+        })),
       );
       return !nextKeys.has(key);
     }).length;
   }, [isEditing, options.length, product, variantRows]);
 
   const hydratedProductVariants = useMemo(() => hydrateVariants(product), [product]);
+  const hasSavedOptions = isEditing && product.options.length > 0;
 
   const syncVariants = (nextOptions: OptionDraft[], previousRows: VariantRowDraft[]) => {
     const seedPrice = form.getValues("price").trim();
     const fallback = MoneyRegExp.test(seedPrice) ? seedPrice : "";
-    const mergedPrevious = [...hydratedProductVariants, ...previousRows];
-    setVariantRows(buildVariantRows(nextOptions, mergedPrevious, fallback));
+    const sourceRows = previousRows.length > 0 ? previousRows : lastVariantRowsRef.current;
+    const nextRows = buildVariantRows(nextOptions, sourceRows, {
+      fallbackPrice: fallback,
+      hydratedRows: hydratedProductVariants,
+      isEditing: hasSavedOptions,
+    });
+    setVariantRows(nextRows);
+    if (nextOptions.length === 0) {
+      lastVariantRowsRef.current = [];
+    } else if (nextRows.length > 0) {
+      lastVariantRowsRef.current = nextRows;
+    }
     setOptionErrors({});
     setVariantErrors({});
   };
 
   const handleAddOption = () => {
     if (options.length >= MAX_PRODUCT_OPTIONS) return;
+    if (options.length === 0) {
+      const currentPrice = form.getValues("price").trim();
+      if (currentPrice !== "" && !MoneyRegExp.test(currentPrice)) {
+        form.setValue("price", "");
+      }
+      form.clearErrors("price");
+    }
     const id = `new-opt-${nextOptionId.current++}`;
     const next = [...options, { id, name: "", values: [] }];
     setOptions(next);
@@ -493,9 +524,51 @@ function ProductFormLayout({
   };
 
   const handleRemoveOption = (index: number) => {
+    const removed = options[index];
     const next = options.filter((_, idx) => idx !== index);
     setOptions(next);
+    if (removed) {
+      setValueDrafts((prev) => {
+        const copy = { ...prev };
+        delete copy[removed.id];
+        return copy;
+      });
+      setValueDraftErrors((prev) => {
+        const copy = { ...prev };
+        delete copy[removed.id];
+        return copy;
+      });
+    }
     syncVariants(next, variantRows);
+  };
+
+  const handleChangeValueDraft = (optionId: string, value: string) => {
+    setValueDrafts((prev) => ({ ...prev, [optionId]: value }));
+    setValueDraftErrors((prev) => {
+      if (!(optionId in prev)) return prev;
+      const copy = { ...prev };
+      delete copy[optionId];
+      return copy;
+    });
+  };
+
+  const handleCommitValueDraft = (optionIndex: number, optionId: string) => {
+    const raw = (valueDrafts[optionId] ?? "").trim();
+    if (raw.length === 0) {
+      setValueDraftErrors((prev) => ({ ...prev, [optionId]: "Enter a value to add." }));
+      return;
+    }
+    const err = handleAddValue(optionIndex, raw);
+    if (err != null) {
+      setValueDraftErrors((prev) => ({ ...prev, [optionId]: err }));
+      return;
+    }
+    setValueDrafts((prev) => ({ ...prev, [optionId]: "" }));
+    setValueDraftErrors((prev) => {
+      const copy = { ...prev };
+      delete copy[optionId];
+      return copy;
+    });
   };
 
   const handleAddValue = (index: number, rawValue: string): string | null => {
@@ -529,9 +602,11 @@ function ProductFormLayout({
   };
 
   const handleChangeVariantPrice = (variantIndex: number, price: string) => {
-    setVariantRows((prev) =>
-      prev.map((row, idx) => (idx === variantIndex ? { ...row, price } : row)),
-    );
+    setVariantRows((prev) => {
+      const next = prev.map((row, idx) => (idx === variantIndex ? { ...row, price } : row));
+      lastVariantRowsRef.current = next;
+      return next;
+    });
     setVariantErrors((prev) => {
       if (!(variantIndex in prev)) return prev;
       const next = { ...prev };
@@ -564,13 +639,27 @@ function ProductFormLayout({
     const usingOptions = enableOptionsEditor && options.length > 0;
 
     if (usingOptions) {
+      const uncommittedErrors: Record<string, string> = {};
+      const uncommittedSummary: ErrorSummaryItem[] = [];
+      for (let i = 0; i < options.length; i++) {
+        const pendingValue = (valueDrafts[options[i].id] ?? "").trim();
+        if (pendingValue.length > 0) {
+          const msg = `Press "Add value" to add "${pendingValue}", or clear the box.`;
+          uncommittedErrors[options[i].id] = msg;
+          uncommittedSummary.push({ id: `product-option-value-${i}`, message: msg });
+        }
+      }
+
       const validation = validateOptionsAndVariants(options, variantRows);
-      if (validation.summaryErrors.length > 0) {
+      const combinedSummary = [...uncommittedSummary, ...validation.summaryErrors];
+      if (combinedSummary.length > 0) {
+        setValueDraftErrors(uncommittedErrors);
         setOptionErrors(validation.optionErrors);
         setVariantErrors(validation.variantErrors);
-        setSummary({ items: validation.summaryErrors });
+        setSummary({ items: combinedSummary });
         return;
       }
+      setValueDraftErrors({});
     } else if (values.price.trim() === "") {
       form.setError("price", { type: "manual", message: "Enter a price." });
       setSummary({ items: [{ id: "product-price", message: "Enter a price." }] });
@@ -595,7 +684,10 @@ function ProductFormLayout({
           : [],
         variants: usingOptions
           ? variantRows.map((row) => ({
-              optionValues: row.optionValues,
+              optionValues: row.optionValues.map((sel) => ({
+                optionName: sel.optionName,
+                value: sel.value,
+              })),
               price: row.price.trim(),
             }))
           : [],
@@ -758,23 +850,6 @@ function ProductFormLayout({
           </CardContent>
         </Card>
 
-        {enableOptionsEditor && (
-          <ProductOptionsEditor
-            options={options}
-            variants={variantRows}
-            optionErrors={optionErrors}
-            variantErrors={variantErrors}
-            archivedWithStockCount={archivedWithStockCount}
-            isEditing={isEditing}
-            onAddOption={handleAddOption}
-            onRenameOption={handleRenameOption}
-            onRemoveOption={handleRemoveOption}
-            onAddValue={handleAddValue}
-            onRemoveValue={handleRemoveValue}
-            onChangeVariantPrice={handleChangeVariantPrice}
-          />
-        )}
-
         {showSinglePriceCard && (
           <Card>
             <CardHeader>
@@ -820,6 +895,26 @@ function ProductFormLayout({
               </FieldGroup>
             </CardContent>
           </Card>
+        )}
+
+        {enableOptionsEditor && (
+          <ProductOptionsEditor
+            options={options}
+            variants={variantRows}
+            optionErrors={optionErrors}
+            variantErrors={variantErrors}
+            valueDrafts={valueDrafts}
+            valueDraftErrors={valueDraftErrors}
+            archivedWithStockCount={archivedWithStockCount}
+            isEditing={isEditing}
+            onAddOption={handleAddOption}
+            onRenameOption={handleRenameOption}
+            onRemoveOption={handleRemoveOption}
+            onChangeValueDraft={handleChangeValueDraft}
+            onCommitValueDraft={handleCommitValueDraft}
+            onRemoveValue={handleRemoveValue}
+            onChangeVariantPrice={handleChangeVariantPrice}
+          />
         )}
 
         <div className="flex flex-wrap justify-end gap-3">

@@ -118,7 +118,11 @@ class ProductController implements ProductsApi {
             return null;
         }
         return options.stream()
-                .map(option -> new ProductService.OptionInput(option.getName(), option.getValues()))
+                .map(option ->
+                        option == null
+                                ? null
+                                : new ProductService.OptionInput(
+                                        option.getName(), option.getValues()))
                 .toList();
     }
 
@@ -129,17 +133,21 @@ class ProductController implements ProductsApi {
         }
         return variants.stream()
                 .map(variant ->
-                        new ProductService.VariantInput(
-                                variant.getOptionValues() == null
-                                        ? null
-                                        : variant.getOptionValues().stream()
-                                                .map(sel ->
-                                                        new ProductService
-                                                                .VariantOptionSelectionInput(
-                                                                sel.getOptionName(),
-                                                                sel.getValue()))
-                                                .toList(),
-                                parseMoney(variant.getPrice())))
+                        variant == null
+                                ? null
+                                : new ProductService.VariantInput(
+                                        variant.getOptionValues() == null
+                                                ? null
+                                                : variant.getOptionValues().stream()
+                                                        .map(sel ->
+                                                                sel == null
+                                                                        ? null
+                                                                        : new ProductService
+                                                                                .VariantOptionSelectionInput(
+                                                                                sel.getOptionName(),
+                                                                                sel.getValue()))
+                                                        .toList(),
+                                        parseMoney(variant.getPrice())))
                 .toList();
     }
 

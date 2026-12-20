@@ -5,18 +5,10 @@ import { Callout, CalloutDescription, CalloutTitle } from "@solid-tech/ui/compon
 import { Card, CardContent, CardHeader, CardTitle } from "@solid-tech/ui/components/card";
 import { Field, FieldDescription, FieldError, FieldLabel } from "@solid-tech/ui/components/field";
 import { Input } from "@solid-tech/ui/components/input";
-import {
-  Table,
-  TableBody,
-  TableCell,
-  TableHead,
-  TableHeader,
-  TableRow,
-} from "@solid-tech/ui/components/table";
 import { AlertTriangleIcon, PlusIcon, Trash2Icon, XIcon } from "lucide-react";
-import { useState, type KeyboardEvent } from "react";
+import type { KeyboardEvent } from "react";
 
-export const MAX_PRODUCT_OPTIONS = 5;
+export const MAX_PRODUCT_OPTIONS = 10;
 export const MAX_OPTION_VALUES = 50;
 export const MAX_PRODUCT_VARIANTS = 100;
 
@@ -24,9 +16,11 @@ export interface OptionDraft {
   id: string;
   name: string;
   values: string[];
+  saved?: boolean;
 }
 
 export interface VariantSelectionDraft {
+  optionId: string;
   optionName: string;
   value: string;
 }
@@ -46,7 +40,7 @@ export function normalizeKey(text: string): string {
 
 export function combinationKey(selections: VariantSelectionDraft[]): string {
   return selections
-    .map((sel) => `${normalizeKey(sel.optionName)}=${normalizeKey(sel.value)}`)
+    .map((sel) => `${sel.optionId}=${normalizeKey(sel.value)}`)
     .sort()
     .join("|");
 }
@@ -62,17 +56,26 @@ export function countCombinations(options: OptionDraft[]): number {
   return total;
 }
 
+export interface BuildVariantRowsOptions {
+  fallbackPrice?: string;
+  hydratedRows?: VariantRowDraft[];
+  isEditing?: boolean;
+}
+
 /**
  * Generates every Cartesian combination for the given options in option order, carrying over
- * previously typed prices and existing variant metadata (id, read-only stock) when keys match.
+ * previously typed prices and existing variant metadata (id, read-only stock) when keys match,
+ * and applying the store's inheritance rules for newly generated rows.
  */
 export function buildVariantRows(
   options: OptionDraft[],
   previousRows: VariantRowDraft[],
-  fallbackPrice = "",
+  config: BuildVariantRowsOptions = {},
 ): VariantRowDraft[] {
+  const { fallbackPrice = "", hydratedRows = [], isEditing = false } = config;
   const readyOptions = options
     .map((opt) => ({
+      id: opt.id,
       name: opt.name.trim(),
       values: opt.values.map((v) => v.trim()).filter((v) => v.length > 0),
     }))
@@ -88,6 +91,55 @@ export function buildVariantRows(
   }
 
   const prevByKey = new Map(previousRows.map((row) => [row.key, row]));
+  const hydratedByKey = new Map(hydratedRows.map((row) => [row.key, row]));
+
+  const prevOptionIds = new Set(previousRows[0]?.optionValues.map((sel) => sel.optionId) ?? []);
+  const nextOptionIds = new Set(readyOptions.map((opt) => opt.id));
+
+  const addedOption =
+    prevOptionIds.size > 0 &&
+    nextOptionIds.size > prevOptionIds.size &&
+    [...prevOptionIds].every((id) => nextOptionIds.has(id));
+  const removedOption =
+    prevOptionIds.size > 0 &&
+    nextOptionIds.size < prevOptionIds.size &&
+    [...nextOptionIds].every((id) => prevOptionIds.has(id));
+
+  const collapsedByKey = new Map<string, VariantRowDraft[]>();
+  if (removedOption) {
+    for (const row of previousRows) {
+      const projectedKey = combinationKey(
+        row.optionValues.filter((sel) => nextOptionIds.has(sel.optionId)),
+      );
+      const bucket = collapsedByKey.get(projectedKey);
+      if (bucket) {
+        bucket.push(row);
+      } else {
+        collapsedByKey.set(projectedKey, [row]);
+      }
+    }
+  }
+
+  const resolveNewPrice = (optionValues: VariantSelectionDraft[], key: string): string => {
+    if (addedOption) {
+      const parentKey = combinationKey(
+        optionValues.filter((sel) => prevOptionIds.has(sel.optionId)),
+      );
+      return prevByKey.get(parentKey)?.price ?? "";
+    }
+    if (removedOption) {
+      const group = collapsedByKey.get(key) ?? [];
+      if (group.length === 0) return "";
+      const prices = group.map((row) => row.price.trim());
+      if (prices.some((p) => p.length === 0)) return "";
+      return new Set(prices).size === 1 ? prices[0] : "";
+    }
+    if (prevOptionIds.size === 0) {
+      return fallbackPrice;
+    }
+    return isEditing ? "" : fallbackPrice;
+  };
+
   const rows: VariantRowDraft[] = [];
 
   function walk(depth: number, acc: VariantSelectionDraft[]) {
@@ -95,19 +147,41 @@ export function buildVariantRows(
       const optionValues = [...acc];
       const key = combinationKey(optionValues);
       const prev = prevByKey.get(key);
+      if (prev) {
+        rows.push({
+          key,
+          label: optionValues.map((sel) => sel.value).join(" / "),
+          optionValues,
+          price: prev.price,
+          stockOnHand: prev.stockOnHand,
+          existingId: prev.existingId,
+        });
+        return;
+      }
+      const hydrated = hydratedByKey.get(key);
+      if (hydrated) {
+        rows.push({
+          key,
+          label: optionValues.map((sel) => sel.value).join(" / "),
+          optionValues,
+          price: hydrated.price,
+          stockOnHand: hydrated.stockOnHand,
+          existingId: hydrated.existingId,
+        });
+        return;
+      }
       rows.push({
         key,
         label: optionValues.map((sel) => sel.value).join(" / "),
         optionValues,
-        price: prev?.price ?? fallbackPrice,
-        stockOnHand: prev?.stockOnHand ?? 0,
-        existingId: prev?.existingId,
+        price: resolveNewPrice(optionValues, key),
+        stockOnHand: 0,
       });
       return;
     }
     const current = readyOptions[depth];
     for (const value of current.values) {
-      acc.push({ optionName: current.name, value });
+      acc.push({ optionId: current.id, optionName: current.name, value });
       walk(depth + 1, acc);
       acc.pop();
     }
@@ -209,12 +283,15 @@ export function ProductOptionsEditor({
   variants,
   optionErrors,
   variantErrors,
+  valueDrafts,
+  valueDraftErrors,
   archivedWithStockCount,
   isEditing,
   onAddOption,
   onRenameOption,
   onRemoveOption,
-  onAddValue,
+  onChangeValueDraft,
+  onCommitValueDraft,
   onRemoveValue,
   onChangeVariantPrice,
 }: {
@@ -222,42 +299,23 @@ export function ProductOptionsEditor({
   variants: VariantRowDraft[];
   optionErrors: Record<number, string>;
   variantErrors: Record<number, string>;
+  valueDrafts: Record<string, string>;
+  valueDraftErrors: Record<string, string>;
   archivedWithStockCount: number;
   isEditing: boolean;
   onAddOption: () => void;
   onRenameOption: (index: number, name: string) => void;
   onRemoveOption: (index: number) => void;
-  onAddValue: (index: number, value: string) => string | null;
+  onChangeValueDraft: (optionId: string, value: string) => void;
+  onCommitValueDraft: (optionIndex: number, optionId: string) => void;
   onRemoveValue: (optionIndex: number, valueIndex: number) => void;
   onChangeVariantPrice: (variantIndex: number, price: string) => void;
 }) {
-  const [valueDrafts, setValueDrafts] = useState<Record<string, string>>({});
-  const [valueDraftErrors, setValueDraftErrors] = useState<Record<string, string>>({});
-
   const combinationTotal = countCombinations(options);
   const tooManyVariants = combinationTotal > MAX_PRODUCT_VARIANTS;
   const incompleteOptions = options.some(
     (opt) => opt.name.trim().length === 0 || opt.values.length === 0,
   );
-
-  const commitValue = (optionIndex: number, optionId: string) => {
-    const raw = (valueDrafts[optionId] ?? "").trim();
-    if (raw.length === 0) {
-      setValueDraftErrors((prev) => ({ ...prev, [optionId]: "Enter a value to add." }));
-      return;
-    }
-    const err = onAddValue(optionIndex, raw);
-    if (err != null) {
-      setValueDraftErrors((prev) => ({ ...prev, [optionId]: err }));
-      return;
-    }
-    setValueDrafts((prev) => ({ ...prev, [optionId]: "" }));
-    setValueDraftErrors((prev) => {
-      const next = { ...prev };
-      delete next[optionId];
-      return next;
-    });
-  };
 
   const handleValueKeyDown = (
     event: KeyboardEvent<HTMLInputElement>,
@@ -266,7 +324,7 @@ export function ProductOptionsEditor({
   ) => {
     if (event.key === "Enter" || event.key === ",") {
       event.preventDefault();
-      commitValue(optionIndex, optionId);
+      onCommitValueDraft(optionIndex, optionId);
     }
   };
 
@@ -304,26 +362,42 @@ export function ProductOptionsEditor({
                   key={option.id}
                   className="flex flex-col gap-4 rounded-md border border-line bg-surface-sunken p-4"
                 >
-                  <div className="flex items-start justify-between gap-3">
-                    <Field className="flex-1" data-invalid={!!optError}>
-                      <FieldLabel htmlFor={`product-option-name-${optionIndex}`}>
-                        Option {optionIndex + 1} name
-                      </FieldLabel>
-                      <Input
-                        id={`product-option-name-${optionIndex}`}
-                        placeholder={placeholder}
-                        autoComplete="off"
-                        value={option.name}
-                        aria-invalid={!!optError}
-                        onChange={(event) => onRenameOption(optionIndex, event.target.value)}
-                      />
-                      {optError && <FieldError errors={[{ message: optError }]} />}
-                    </Field>
+                  <div
+                    className={
+                      option.saved
+                        ? "flex items-center justify-between gap-3"
+                        : "flex items-start justify-between gap-3"
+                    }
+                  >
+                    {option.saved ? (
+                      <div className="flex flex-col gap-1">
+                        <span className="type-caption text-ink-muted">
+                          Option {optionIndex + 1}
+                        </span>
+                        <p className="type-title text-ink">{option.name}</p>
+                        {optError && <FieldError errors={[{ message: optError }]} />}
+                      </div>
+                    ) : (
+                      <Field className="flex-1" data-invalid={!!optError}>
+                        <FieldLabel htmlFor={`product-option-name-${optionIndex}`}>
+                          Option {optionIndex + 1} name
+                        </FieldLabel>
+                        <Input
+                          id={`product-option-name-${optionIndex}`}
+                          placeholder={placeholder}
+                          autoComplete="off"
+                          value={option.name}
+                          aria-invalid={!!optError}
+                          onChange={(event) => onRenameOption(optionIndex, event.target.value)}
+                        />
+                        {optError && <FieldError errors={[{ message: optError }]} />}
+                      </Field>
+                    )}
                     <Button
                       type="button"
                       variant="ghost"
                       size="sm"
-                      className="mt-6"
+                      className={option.saved ? undefined : "mt-6"}
                       aria-label={`Remove option ${option.name || optionIndex + 1}`}
                       onClick={() => onRemoveOption(optionIndex)}
                     >
@@ -339,14 +413,14 @@ export function ProductOptionsEditor({
                         {option.values.map((val, valueIndex) => (
                           <span
                             key={`${option.id}-${val}`}
-                            className="inline-flex h-8 items-center gap-1 rounded-md border border-line bg-surface px-2 type-label text-ink"
+                            className="inline-flex min-h-tap-target items-center gap-1 rounded-md border border-line bg-surface pl-3 pr-0 type-label text-ink"
                           >
                             <span>{val}</span>
                             <button
                               type="button"
                               onClick={() => onRemoveValue(optionIndex, valueIndex)}
                               aria-label={`Remove ${val} from ${option.name || `option ${optionIndex + 1}`}`}
-                              className="inline-flex size-6 items-center justify-center rounded-sm text-ink-muted transition-control hover:bg-surface-sunken hover:text-ink focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring"
+                              className="inline-flex size-tap-target items-center justify-center rounded-md text-ink-muted transition-control hover:bg-surface-sunken hover:text-ink focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring"
                             >
                               <XIcon className="size-4" strokeWidth={2} aria-hidden="true" />
                             </button>
@@ -361,19 +435,7 @@ export function ProductOptionsEditor({
                         autoComplete="off"
                         value={draft}
                         aria-invalid={!!draftError}
-                        onChange={(event) => {
-                          setValueDrafts((prev) => ({
-                            ...prev,
-                            [option.id]: event.target.value,
-                          }));
-                          if (draftError) {
-                            setValueDraftErrors((prev) => {
-                              const next = { ...prev };
-                              delete next[option.id];
-                              return next;
-                            });
-                          }
-                        }}
+                        onChange={(event) => onChangeValueDraft(option.id, event.target.value)}
                         onKeyDown={(event) => handleValueKeyDown(event, optionIndex, option.id)}
                         className="flex-1"
                       />
@@ -381,7 +443,7 @@ export function ProductOptionsEditor({
                         type="button"
                         variant="secondary"
                         disabled={option.values.length >= MAX_OPTION_VALUES}
-                        onClick={() => commitValue(optionIndex, option.id)}
+                        onClick={() => onCommitValueDraft(optionIndex, option.id)}
                       >
                         Add value
                       </Button>
@@ -445,78 +507,39 @@ export function ProductOptionsEditor({
                 Name each option and add at least one value to generate its variants.
               </p>
             ) : (
-              <>
-                <div className="hidden md:block">
-                  <Table>
-                    <TableHeader>
-                      <TableRow>
-                        <TableHead>Variant</TableHead>
-                        <TableHead className="text-right">Price (USD)</TableHead>
-                        <TableHead>Stock</TableHead>
-                      </TableRow>
-                    </TableHeader>
-                    <TableBody>
-                      {variants.map((variant, index) => {
-                        const error = variantErrors[index];
-                        const badge = stockBadgeTone(variant.stockOnHand);
-                        return (
-                          <TableRow key={variant.key}>
-                            <TableCell className="py-3 type-label text-ink">
-                              {variant.label}
-                            </TableCell>
-                            <TableCell className="py-3">
-                              <div className="flex flex-col items-end gap-1">
-                                <div className="relative flex w-32 items-center">
-                                  <span
-                                    aria-hidden="true"
-                                    className="pointer-events-none absolute left-3 type-body-sm text-ink-muted"
-                                  >
-                                    $
-                                  </span>
-                                  <Input
-                                    id={`product-variant-price-${index}`}
-                                    inputMode="decimal"
-                                    placeholder="0.00"
-                                    autoComplete="off"
-                                    value={variant.price}
-                                    aria-label={`Price for ${variant.label} (USD)`}
-                                    aria-invalid={!!error}
-                                    onChange={(event) =>
-                                      onChangeVariantPrice(index, event.target.value)
-                                    }
-                                    className="pl-6 text-right tabular-nums"
-                                  />
-                                </div>
-                                {error && <FieldError errors={[{ message: error }]} />}
-                              </div>
-                            </TableCell>
-                            <TableCell className="py-3">
-                              <Badge tone={badge.tone}>{badge.label}</Badge>
-                            </TableCell>
-                          </TableRow>
-                        );
-                      })}
-                    </TableBody>
-                  </Table>
+              <div>
+                <div
+                  aria-hidden="true"
+                  className="hidden items-center gap-6 border-b border-line pb-2 type-caption text-ink-muted md:flex"
+                >
+                  <span className="flex-1">Variant</span>
+                  <span className="w-32 text-right">Price (USD)</span>
+                  <span className="w-28">Stock</span>
                 </div>
-
-                <ul className="divide-y divide-line md:hidden">
+                <ul className="divide-y divide-line">
                   {variants.map((variant, index) => {
                     const error = variantErrors[index];
                     const badge = stockBadgeTone(variant.stockOnHand);
                     return (
                       <li
                         key={variant.key}
-                        className="flex flex-col gap-3 py-3 first:pt-0 last:pb-0"
+                        className="flex flex-col gap-3 py-3 first:pt-0 last:pb-0 md:flex-row md:items-center md:gap-6 md:first:pt-3"
                       >
-                        <div className="flex items-center justify-between gap-3">
-                          <span className="type-label text-ink">{variant.label}</span>
-                          <Badge tone={badge.tone}>{badge.label}</Badge>
+                        <div className="flex items-center justify-between gap-3 md:contents">
+                          <span className="type-label text-ink md:order-1 md:flex-1">
+                            {variant.label}
+                          </span>
+                          <div className="md:order-3 md:w-28">
+                            <Badge tone={badge.tone}>{badge.label}</Badge>
+                          </div>
                         </div>
-                        <Field data-invalid={!!error}>
-                          <FieldLabel htmlFor={`product-variant-price-mobile-${index}`}>
+                        <div className="flex flex-col gap-1 md:order-2 md:items-end">
+                          <label
+                            htmlFor={`product-variant-price-${index}`}
+                            className="type-caption text-ink-muted md:sr-only"
+                          >
                             Price (USD)
-                          </FieldLabel>
+                          </label>
                           <div className="relative flex w-32 items-center">
                             <span
                               aria-hidden="true"
@@ -525,7 +548,7 @@ export function ProductOptionsEditor({
                               $
                             </span>
                             <Input
-                              id={`product-variant-price-mobile-${index}`}
+                              id={`product-variant-price-${index}`}
                               inputMode="decimal"
                               placeholder="0.00"
                               autoComplete="off"
@@ -537,12 +560,12 @@ export function ProductOptionsEditor({
                             />
                           </div>
                           {error && <FieldError errors={[{ message: error }]} />}
-                        </Field>
+                        </div>
                       </li>
                     );
                   })}
                 </ul>
-              </>
+              </div>
             )}
           </CardContent>
         </Card>

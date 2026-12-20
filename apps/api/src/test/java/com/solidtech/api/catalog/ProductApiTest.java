@@ -1038,7 +1038,7 @@ class ProductApiTest {
                                         }
                                         """
                                                 .formatted(categoryId)))
-                .hasStatus(HttpStatus.BAD_REQUEST)
+                .hasStatus(HttpStatus.CONFLICT)
                 .bodyJson()
                 .extractingPath("$.code")
                 .isEqualTo("PRODUCT_PRICE_REQUIRED");
@@ -1071,7 +1071,7 @@ class ProductApiTest {
                                         }
                                         """
                                                 .formatted(categoryId)))
-                .hasStatus(HttpStatus.BAD_REQUEST)
+                .hasStatus(HttpStatus.CONFLICT)
                 .bodyJson()
                 .extractingPath("$.code")
                 .isEqualTo("PRODUCT_OPTION_DUPLICATE");
@@ -1100,7 +1100,7 @@ class ProductApiTest {
                                         }
                                         """
                                                 .formatted(categoryId)))
-                .hasStatus(HttpStatus.BAD_REQUEST)
+                .hasStatus(HttpStatus.CONFLICT)
                 .bodyJson()
                 .extractingPath("$.code")
                 .isEqualTo("PRODUCT_OPTION_DUPLICATE");
@@ -1130,7 +1130,7 @@ class ProductApiTest {
                                         }
                                         """
                                                 .formatted(categoryId)))
-                .hasStatus(HttpStatus.BAD_REQUEST)
+                .hasStatus(HttpStatus.CONFLICT)
                 .bodyJson()
                 .extractingPath("$.code")
                 .isEqualTo("PRODUCT_VARIANTS_MISMATCH");
@@ -1170,7 +1170,7 @@ class ProductApiTest {
                                         }
                                         """
                                                 .formatted(categoryId)))
-                .hasStatus(HttpStatus.BAD_REQUEST)
+                .hasStatus(HttpStatus.CONFLICT)
                 .bodyJson()
                 .extractingPath("$.code")
                 .isEqualTo("PRODUCT_VARIANTS_MISMATCH");
@@ -1217,10 +1217,43 @@ class ProductApiTest {
                                         }
                                         """
                                                 .formatted(categoryId)))
-                .hasStatus(HttpStatus.BAD_REQUEST)
+                .hasStatus(HttpStatus.CONFLICT)
                 .bodyJson()
                 .extractingPath("$.code")
                 .isEqualTo("PRODUCT_VARIANTS_MISMATCH");
+
+        // Cartesian product over 100 variants (11 x 10 = 110).
+        assertThat(
+                        mvc.post()
+                                .uri("/api/v1/staff/products")
+                                .with(csrf())
+                                .contentType(MediaType.APPLICATION_JSON)
+                                .content(
+                                        """
+                                        {
+                                          "name": "Too Many Variants Cable",
+                                          "categoryId": %d,
+                                          "warrantyDays": 30,
+                                          "options": [
+                                            { "name": "Color", "values": ["C1","C2","C3","C4","C5","C6","C7","C8","C9","C10","C11"] },
+                                            { "name": "Length", "values": ["L1","L2","L3","L4","L5","L6","L7","L8","L9","L10"] }
+                                          ],
+                                          "variants": [
+                                            {
+                                              "optionValues": [
+                                                { "optionName": "Color", "value": "C1" },
+                                                { "optionName": "Length", "value": "L1" }
+                                              ],
+                                              "price": "3.00"
+                                            }
+                                          ]
+                                        }
+                                        """
+                                                .formatted(categoryId)))
+                .hasStatus(HttpStatus.CONFLICT)
+                .bodyJson()
+                .extractingPath("$.code")
+                .isEqualTo("PRODUCT_TOO_MANY_VARIANTS");
 
         // Verify the database UNIQUE(variant_id, option_id) constraint directly.
         ProductService.ProductDetailView created =
@@ -1575,7 +1608,7 @@ class ProductApiTest {
                                         }
                                         """
                                                 .formatted(categoryId)))
-                .hasStatus(HttpStatus.BAD_REQUEST)
+                .hasStatus(HttpStatus.CONFLICT)
                 .bodyJson()
                 .extractingPath("$.code")
                 .isEqualTo("PRODUCT_PRICE_REQUIRED");
@@ -1600,7 +1633,7 @@ class ProductApiTest {
                                         }
                                         """
                                                 .formatted(categoryId)))
-                .hasStatus(HttpStatus.BAD_REQUEST)
+                .hasStatus(HttpStatus.CONFLICT)
                 .bodyJson()
                 .extractingPath("$.code")
                 .isEqualTo("PRODUCT_VARIANTS_MISMATCH");
@@ -1641,5 +1674,427 @@ class ProductApiTest {
                         .query(Integer.class)
                         .single();
         assertThat(totalRows).isEqualTo(3);
+    }
+
+    @Test
+    @WithMockUser(roles = "ADMIN")
+    void createAllowsTenOptionsAndRejectsElevenWithValidationFailed() {
+        long categoryId = categoryService.create("Cables", null).id();
+
+        assertThat(
+                        mvc.post()
+                                .uri("/api/v1/staff/products")
+                                .with(csrf())
+                                .contentType(MediaType.APPLICATION_JSON)
+                                .content(buildSingleValueOptionsJson(categoryId, "Ten Opts", 10)))
+                .hasStatus(HttpStatus.CREATED)
+                .bodyJson()
+                .satisfies(json -> {
+                    assertThat(json).extractingPath("$.options.length()").isEqualTo(10);
+                    assertThat(json).extractingPath("$.variants.length()").isEqualTo(1);
+                    assertThat(json)
+                            .extractingPath("$.variants[0].optionValues.length()")
+                            .isEqualTo(10);
+                });
+
+        assertThat(
+                        mvc.post()
+                                .uri("/api/v1/staff/products")
+                                .with(csrf())
+                                .contentType(MediaType.APPLICATION_JSON)
+                                .content(
+                                        buildSingleValueOptionsJson(categoryId, "Eleven Opts", 11)))
+                .hasStatus(HttpStatus.BAD_REQUEST)
+                .bodyJson()
+                .extractingPath("$.code")
+                .isEqualTo("VALIDATION_FAILED");
+    }
+
+    @Test
+    void concurrentUpdatesSerializeAndLeaveSingleActiveDefaultVariant() throws Exception {
+        long categoryId = categoryService.create("Cables", null).id();
+        long productId =
+                productService
+                        .create(
+                                "Race Cable",
+                                categoryId,
+                                null,
+                                30,
+                                null,
+                                null,
+                                List.of(
+                                        new ProductService.OptionInput(
+                                                "Color", List.of("Black", "White"))),
+                                List.of(
+                                        new ProductService.VariantInput(
+                                                List.of(
+                                                        new ProductService
+                                                                .VariantOptionSelectionInput(
+                                                                "Color", "Black")),
+                                                new BigDecimal("4.00")),
+                                        new ProductService.VariantInput(
+                                                List.of(
+                                                        new ProductService
+                                                                .VariantOptionSelectionInput(
+                                                                "Color", "White")),
+                                                new BigDecimal("4.00"))))
+                        .id();
+
+        int threads = 4;
+        CountDownLatch ready = new CountDownLatch(threads);
+        CountDownLatch start = new CountDownLatch(1);
+        List<Future<ProductService.ProductDetailView>> futures = new ArrayList<>();
+
+        try (ExecutorService pool = Executors.newFixedThreadPool(threads)) {
+            for (int i = 0; i < threads; i++) {
+                BigDecimal nextPrice = new BigDecimal("5.00").add(BigDecimal.valueOf(i));
+                Callable<ProductService.ProductDetailView> task =
+                        () -> {
+                            ready.countDown();
+                            assertThat(start.await(10, TimeUnit.SECONDS)).isTrue();
+                            return productService.update(
+                                    productId,
+                                    "Race Cable",
+                                    categoryId,
+                                    null,
+                                    30,
+                                    null,
+                                    nextPrice,
+                                    List.of(),
+                                    null);
+                        };
+                futures.add(pool.submit(task));
+            }
+            assertThat(ready.await(10, TimeUnit.SECONDS)).isTrue();
+            start.countDown();
+
+            for (Future<ProductService.ProductDetailView> future : futures) {
+                ProductService.ProductDetailView view = future.get(30, TimeUnit.SECONDS);
+                assertThat(view.options()).isEmpty();
+                assertThat(view.variants()).hasSize(1);
+            }
+        }
+
+        Integer activeVariants =
+                jdbc.sql(
+                                "select count(*) from product_variants where product_id = :id and is_active = true")
+                        .param("id", productId)
+                        .query(Integer.class)
+                        .single();
+        assertThat(activeVariants).isEqualTo(1);
+
+        // Two concurrent edits adding the exact same new option value both succeed cleanly.
+        CountDownLatch readyAdd = new CountDownLatch(2);
+        CountDownLatch startAdd = new CountDownLatch(1);
+        List<Future<ProductService.ProductDetailView>> addFutures = new ArrayList<>();
+        try (ExecutorService pool = Executors.newFixedThreadPool(2)) {
+            for (int i = 0; i < 2; i++) {
+                Callable<ProductService.ProductDetailView> task =
+                        () -> {
+                            readyAdd.countDown();
+                            assertThat(startAdd.await(10, TimeUnit.SECONDS)).isTrue();
+                            return productService.update(
+                                    productId,
+                                    "Race Cable",
+                                    categoryId,
+                                    null,
+                                    30,
+                                    null,
+                                    null,
+                                    List.of(
+                                            new ProductService.OptionInput(
+                                                    "Color", List.of("Black", "White", "Red"))),
+                                    List.of(
+                                            new ProductService.VariantInput(
+                                                    List.of(
+                                                            new ProductService
+                                                                    .VariantOptionSelectionInput(
+                                                                    "Color", "Black")),
+                                                    new BigDecimal("4.00")),
+                                            new ProductService.VariantInput(
+                                                    List.of(
+                                                            new ProductService
+                                                                    .VariantOptionSelectionInput(
+                                                                    "Color", "White")),
+                                                    new BigDecimal("4.00")),
+                                            new ProductService.VariantInput(
+                                                    List.of(
+                                                            new ProductService
+                                                                    .VariantOptionSelectionInput(
+                                                                    "Color", "Red")),
+                                                    new BigDecimal("4.50"))));
+                        };
+                addFutures.add(pool.submit(task));
+            }
+            assertThat(readyAdd.await(10, TimeUnit.SECONDS)).isTrue();
+            startAdd.countDown();
+
+            for (Future<ProductService.ProductDetailView> future : addFutures) {
+                ProductService.ProductDetailView view = future.get(30, TimeUnit.SECONDS);
+                assertThat(view.variants()).hasSize(3);
+            }
+        }
+    }
+
+    @Test
+    @WithMockUser(roles = "ADMIN")
+    void createRejectsNullItemsInOptionsVariantsAndOptionValuesWithMismatch() {
+        long categoryId = categoryService.create("Cables", null).id();
+
+        assertThat(
+                        mvc.post()
+                                .uri("/api/v1/staff/products")
+                                .with(csrf())
+                                .contentType(MediaType.APPLICATION_JSON)
+                                .content(
+                                        """
+                                        {
+                                          "name": "Null Option",
+                                          "categoryId": %d,
+                                          "warrantyDays": 30,
+                                          "options": [null],
+                                          "variants": []
+                                        }
+                                        """
+                                                .formatted(categoryId)))
+                .hasStatus(HttpStatus.CONFLICT)
+                .bodyJson()
+                .extractingPath("$.code")
+                .isEqualTo("PRODUCT_VARIANTS_MISMATCH");
+
+        assertThat(
+                        mvc.post()
+                                .uri("/api/v1/staff/products")
+                                .with(csrf())
+                                .contentType(MediaType.APPLICATION_JSON)
+                                .content(
+                                        """
+                                        {
+                                          "name": "Null Variant",
+                                          "categoryId": %d,
+                                          "warrantyDays": 30,
+                                          "options": [{ "name": "Color", "values": ["Black"] }],
+                                          "variants": [null]
+                                        }
+                                        """
+                                                .formatted(categoryId)))
+                .hasStatus(HttpStatus.CONFLICT)
+                .bodyJson()
+                .extractingPath("$.code")
+                .isEqualTo("PRODUCT_VARIANTS_MISMATCH");
+
+        assertThat(
+                        mvc.post()
+                                .uri("/api/v1/staff/products")
+                                .with(csrf())
+                                .contentType(MediaType.APPLICATION_JSON)
+                                .content(
+                                        """
+                                        {
+                                          "name": "Null Selection",
+                                          "categoryId": %d,
+                                          "warrantyDays": 30,
+                                          "options": [{ "name": "Color", "values": ["Black"] }],
+                                          "variants": [{ "optionValues": [null], "price": "3.00" }]
+                                        }
+                                        """
+                                                .formatted(categoryId)))
+                .hasStatus(HttpStatus.CONFLICT)
+                .bodyJson()
+                .extractingPath("$.code")
+                .isEqualTo("PRODUCT_VARIANTS_MISMATCH");
+    }
+
+    @Test
+    @WithMockUser(roles = "ADMIN")
+    void contractRejectsInvalidOptionAndVariantFieldConstraintsWithValidationFailed() {
+        long categoryId = categoryService.create("Cables", null).id();
+        String fiftyOneChars = "x".repeat(51);
+
+        // 0 values on an option -> 400 VALIDATION_FAILED.
+        assertThat(
+                        mvc.post()
+                                .uri("/api/v1/staff/products")
+                                .with(csrf())
+                                .contentType(MediaType.APPLICATION_JSON)
+                                .content(
+                                        """
+                                        {
+                                          "name": "Empty Values",
+                                          "categoryId": %d,
+                                          "warrantyDays": 30,
+                                          "options": [{ "name": "Color", "values": [] }],
+                                          "variants": []
+                                        }
+                                        """
+                                                .formatted(categoryId)))
+                .hasStatus(HttpStatus.BAD_REQUEST)
+                .bodyJson()
+                .extractingPath("$.code")
+                .isEqualTo("VALIDATION_FAILED");
+
+        // 51 values on an option -> 400 VALIDATION_FAILED.
+        StringBuilder fiftyOneValues = new StringBuilder("[");
+        for (int i = 1; i <= 51; i++) {
+            if (i > 1) fiftyOneValues.append(',');
+            fiftyOneValues.append("\"V").append(i).append("\"");
+        }
+        fiftyOneValues.append(']');
+        assertThat(
+                        mvc.post()
+                                .uri("/api/v1/staff/products")
+                                .with(csrf())
+                                .contentType(MediaType.APPLICATION_JSON)
+                                .content(
+                                        """
+                                        {
+                                          "name": "Too Many Values",
+                                          "categoryId": %d,
+                                          "warrantyDays": 30,
+                                          "options": [{ "name": "Color", "values": %s }],
+                                          "variants": [{ "optionValues": [{ "optionName": "Color", "value": "V1" }], "price": "3.00" }]
+                                        }
+                                        """
+                                                .formatted(categoryId, fiftyOneValues)))
+                .hasStatus(HttpStatus.BAD_REQUEST)
+                .bodyJson()
+                .extractingPath("$.code")
+                .isEqualTo("VALIDATION_FAILED");
+
+        // Option name > 50 chars -> 400 VALIDATION_FAILED.
+        assertThat(
+                        mvc.post()
+                                .uri("/api/v1/staff/products")
+                                .with(csrf())
+                                .contentType(MediaType.APPLICATION_JSON)
+                                .content(
+                                        """
+                                        {
+                                          "name": "Long Option Name",
+                                          "categoryId": %d,
+                                          "warrantyDays": 30,
+                                          "options": [{ "name": "%s", "values": ["Black"] }],
+                                          "variants": [{ "optionValues": [{ "optionName": "%s", "value": "Black" }], "price": "3.00" }]
+                                        }
+                                        """
+                                                .formatted(
+                                                        categoryId, fiftyOneChars, fiftyOneChars)))
+                .hasStatus(HttpStatus.BAD_REQUEST)
+                .bodyJson()
+                .extractingPath("$.code")
+                .isEqualTo("VALIDATION_FAILED");
+
+        // Option value > 50 chars -> 400 VALIDATION_FAILED.
+        assertThat(
+                        mvc.post()
+                                .uri("/api/v1/staff/products")
+                                .with(csrf())
+                                .contentType(MediaType.APPLICATION_JSON)
+                                .content(
+                                        """
+                                        {
+                                          "name": "Long Option Value",
+                                          "categoryId": %d,
+                                          "warrantyDays": 30,
+                                          "options": [{ "name": "Color", "values": ["%s"] }],
+                                          "variants": [{ "optionValues": [{ "optionName": "Color", "value": "%s" }], "price": "3.00" }]
+                                        }
+                                        """
+                                                .formatted(
+                                                        categoryId, fiftyOneChars, fiftyOneChars)))
+                .hasStatus(HttpStatus.BAD_REQUEST)
+                .bodyJson()
+                .extractingPath("$.code")
+                .isEqualTo("VALIDATION_FAILED");
+
+        // Invalid variant price format (negative and 3 decimal places) -> 400 VALIDATION_FAILED.
+        for (String badPrice : List.of("-1.00", "12.345")) {
+            assertThat(
+                            mvc.post()
+                                    .uri("/api/v1/staff/products")
+                                    .with(csrf())
+                                    .contentType(MediaType.APPLICATION_JSON)
+                                    .content(
+                                            """
+                                            {
+                                              "name": "Bad Price",
+                                              "categoryId": %d,
+                                              "warrantyDays": 30,
+                                              "options": [{ "name": "Color", "values": ["Black"] }],
+                                              "variants": [{ "optionValues": [{ "optionName": "Color", "value": "Black" }], "price": "%s" }]
+                                            }
+                                            """
+                                                    .formatted(categoryId, badPrice)))
+                    .hasStatus(HttpStatus.BAD_REQUEST)
+                    .bodyJson()
+                    .extractingPath("$.code")
+                    .isEqualTo("VALIDATION_FAILED");
+        }
+
+        // > 100 variants in request array -> 400 VALIDATION_FAILED.
+        StringBuilder oneHundredOneVariants = new StringBuilder("[");
+        for (int i = 1; i <= 101; i++) {
+            if (i > 1) oneHundredOneVariants.append(',');
+            oneHundredOneVariants.append(
+                    """
+                    {"optionValues":[{"optionName":"Color","value":"Black"}],"price":"3.00"}
+                    """);
+        }
+        oneHundredOneVariants.append(']');
+        assertThat(
+                        mvc.post()
+                                .uri("/api/v1/staff/products")
+                                .with(csrf())
+                                .contentType(MediaType.APPLICATION_JSON)
+                                .content(
+                                        """
+                                        {
+                                          "name": "Too Many Variant Items",
+                                          "categoryId": %d,
+                                          "warrantyDays": 30,
+                                          "options": [{ "name": "Color", "values": ["Black"] }],
+                                          "variants": %s
+                                        }
+                                        """
+                                                .formatted(categoryId, oneHundredOneVariants)))
+                .hasStatus(HttpStatus.BAD_REQUEST)
+                .bodyJson()
+                .extractingPath("$.code")
+                .isEqualTo("VALIDATION_FAILED");
+    }
+
+    private static String buildSingleValueOptionsJson(long categoryId, String name, int count) {
+        StringBuilder optionsJson = new StringBuilder("[");
+        StringBuilder selectionsJson = new StringBuilder("[");
+        for (int i = 1; i <= count; i++) {
+            if (i > 1) {
+                optionsJson.append(',');
+                selectionsJson.append(',');
+            }
+            optionsJson.append(
+                    """
+                    {"name":"Option %d","values":["V1"]}
+                    """
+                            .formatted(i));
+            selectionsJson.append(
+                    """
+                    {"optionName":"Option %d","value":"V1"}
+                    """
+                            .formatted(i));
+        }
+        optionsJson.append(']');
+        selectionsJson.append(']');
+        return """
+        {
+          "name": "%s",
+          "categoryId": %d,
+          "warrantyDays": 30,
+          "options": %s,
+          "variants": [
+            { "optionValues": %s, "price": "9.00" }
+          ]
+        }
+        """
+                .formatted(name, categoryId, optionsJson, selectionsJson);
     }
 }

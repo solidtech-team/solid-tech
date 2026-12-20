@@ -198,13 +198,13 @@ public class ProductService {
         } else {
             if (variants != null && !variants.isEmpty()) {
                 throw new ApiException(
-                        HttpStatus.BAD_REQUEST,
+                        HttpStatus.CONFLICT,
                         "PRODUCT_VARIANTS_MISMATCH",
                         "Variants require at least one option");
             }
             if (price == null) {
                 throw new ApiException(
-                        HttpStatus.BAD_REQUEST,
+                        HttpStatus.CONFLICT,
                         "PRODUCT_PRICE_REQUIRED",
                         "A default price is required when no options are provided");
             }
@@ -246,7 +246,8 @@ public class ProductService {
                                 List.of(),
                                 List.of(toVariantView(defaultVariant, List.of())));
                     }
-                    return createOptionsAndVariants(saved, category.name(), finalPlan);
+                    reconcileOptionsAndVariants(saved.getId(), finalPlan);
+                    return loadDetailView(saved, category.name());
                 });
             } catch (DataIntegrityViolationException ex) {
                 if (!isSlugConflict(attemptedSlug[0])) {
@@ -272,33 +273,6 @@ public class ProductService {
     }
 
     /**
-     * Updates a product's details or moves it to another active category without changing its slug
-     * (business-flow, Catalog). Missing or {@code null} optional fields keep their existing values;
-     * {@code ""} clears {@code description} or {@code flatDeliveryFee} to {@code null}. Keeping the
-     * same category is allowed even when archived (so an archived product can still be edited).
-     */
-    @Transactional
-    public ProductDetailView update(
-            Long id,
-            @NotBlank String name,
-            @NotNull Long categoryId,
-            String description,
-            @Min(0) int warrantyDays,
-            String flatDeliveryFee,
-            BigDecimal price) {
-        return update(
-                id,
-                name,
-                categoryId,
-                description,
-                warrantyDays,
-                flatDeliveryFee,
-                price,
-                null,
-                null);
-    }
-
-    /**
      * Updates a product's details, category, options and per-variant prices without changing its
      * slug (business-flow, Catalog). When {@code options} is {@code null}, existing options and
      * variants stay unchanged (except updating the default variant price if provided). When {@code
@@ -318,7 +292,7 @@ public class ProductService {
             BigDecimal price,
             List<OptionInput> options,
             List<VariantInput> variants) {
-        Product product = findProduct(id);
+        Product product = findProductForUpdate(id);
         String categoryName;
         if (!categoryId.equals(product.getCategoryId())) {
             CategoryService.CategoryView category =
@@ -338,20 +312,20 @@ public class ProductService {
         if (options == null) {
             if (variants != null) {
                 throw new ApiException(
-                        HttpStatus.BAD_REQUEST,
+                        HttpStatus.CONFLICT,
                         "PRODUCT_VARIANTS_MISMATCH",
                         "Variants require options to be provided");
             }
         } else if (options.isEmpty()) {
             if (variants != null && !variants.isEmpty()) {
                 throw new ApiException(
-                        HttpStatus.BAD_REQUEST,
+                        HttpStatus.CONFLICT,
                         "PRODUCT_VARIANTS_MISMATCH",
                         "Variants require at least one option");
             }
             if (scaledPrice == null) {
                 throw new ApiException(
-                        HttpStatus.BAD_REQUEST,
+                        HttpStatus.CONFLICT,
                         "PRODUCT_PRICE_REQUIRED",
                         "A default price is required when removing all options");
             }
@@ -408,6 +382,7 @@ public class ProductService {
                                 .map(VariantOptionValue::getVariantId)
                                 .collect(Collectors.toSet());
 
+        List<ProductVariant> variantsToSave = new ArrayList<>();
         ProductVariant defaultVariant = null;
         for (ProductVariant variant : allVariants) {
             if (!optionedVariantIds.contains(variant.getId())) {
@@ -415,21 +390,22 @@ public class ProductService {
                     defaultVariant = variant;
                 } else if (variant.isActive()) {
                     variant.setActive(false);
-                    variantRepository.save(variant);
+                    variantsToSave.add(variant);
                 }
             } else if (variant.isActive()) {
                 variant.setActive(false);
-                variantRepository.save(variant);
+                variantsToSave.add(variant);
             }
         }
 
         if (defaultVariant != null) {
             defaultVariant.setActive(true);
             defaultVariant.setPrice(price);
-            variantRepository.save(defaultVariant);
+            variantsToSave.add(defaultVariant);
         } else {
-            variantRepository.save(new ProductVariant(productId, price));
+            variantsToSave.add(new ProductVariant(productId, price));
         }
+        variantRepository.saveAll(variantsToSave);
         variantRepository.flush();
     }
 
@@ -454,9 +430,8 @@ public class ProductService {
             }
         }
 
-        List<ProductOption> savedOptions = new ArrayList<>(plan.options().size());
-        List<Map<String, OptionValue>> valuesByOptionIndex = new ArrayList<>(plan.options().size());
-
+        // 1. Batch save options (reusing existing rows by case-insensitive name).
+        List<ProductOption> optionsToSave = new ArrayList<>(plan.options().size());
         for (int optIdx = 0; optIdx < plan.options().size(); optIdx++) {
             ProductVariantRules.NormalizedOption normalizedOption = plan.options().get(optIdx);
             ProductOption option =
@@ -464,34 +439,49 @@ public class ProductService {
             if (option != null) {
                 option.setName(normalizedOption.name());
                 option.setPosition(optIdx);
-                option = optionRepository.saveAndFlush(option);
             } else {
-                option =
-                        optionRepository.saveAndFlush(
-                                new ProductOption(productId, normalizedOption.name(), optIdx));
+                option = new ProductOption(productId, normalizedOption.name(), optIdx);
             }
-            savedOptions.add(option);
+            optionsToSave.add(option);
+        }
+        List<ProductOption> savedOptions = optionRepository.saveAll(optionsToSave);
 
+        // 2. Batch save option values for every active option.
+        List<OptionValue> valuesToSave = new ArrayList<>();
+        List<Integer> valueOptionIndices = new ArrayList<>();
+        List<String> valueTexts = new ArrayList<>();
+        for (int optIdx = 0; optIdx < plan.options().size(); optIdx++) {
+            ProductOption option = savedOptions.get(optIdx);
+            ProductVariantRules.NormalizedOption normalizedOption = plan.options().get(optIdx);
             Map<String, OptionValue> existingValues =
                     existingValuesByOptionId.getOrDefault(option.getId(), Map.of());
-            Map<String, OptionValue> valueMap = new HashMap<>();
             for (int valIdx = 0; valIdx < normalizedOption.values().size(); valIdx++) {
                 String valueText = normalizedOption.values().get(valIdx);
                 OptionValue value = existingValues.get(ProductVariantRules.key(valueText));
                 if (value != null) {
                     value.setValue(valueText);
                     value.setPosition(valIdx);
-                    value = optionValueRepository.saveAndFlush(value);
                 } else {
-                    value =
-                            optionValueRepository.saveAndFlush(
-                                    new OptionValue(option.getId(), valueText, valIdx));
+                    value = new OptionValue(option.getId(), valueText, valIdx);
                 }
-                valueMap.put(valueText, value);
+                valuesToSave.add(value);
+                valueOptionIndices.add(optIdx);
+                valueTexts.add(valueText);
             }
-            valuesByOptionIndex.add(valueMap);
+        }
+        List<OptionValue> savedValues = optionValueRepository.saveAll(valuesToSave);
+
+        List<Map<String, OptionValue>> valuesByOptionIndex = new ArrayList<>(savedOptions.size());
+        for (int i = 0; i < savedOptions.size(); i++) {
+            valuesByOptionIndex.add(new HashMap<>());
+        }
+        for (int i = 0; i < savedValues.size(); i++) {
+            valuesByOptionIndex
+                    .get(valueOptionIndices.get(i))
+                    .put(valueTexts.get(i), savedValues.get(i));
         }
 
+        // 3. Match existing variants (active first, then archived) and batch save variants.
         List<ProductVariant> existingVariants =
                 variantRepository.findByProductIdOrderByIdAsc(productId);
         List<Long> existingVariantIds =
@@ -528,8 +518,12 @@ public class ProductService {
             }
         }
 
+        record PendingVariantLinks(
+                ProductVariant variant, ProductVariantRules.NormalizedVariant planVariant) {}
+
         Set<Long> keptVariantIds = new HashSet<>();
-        List<VariantOptionValue> linksToSave = new ArrayList<>();
+        List<ProductVariant> variantsToSave = new ArrayList<>();
+        List<PendingVariantLinks> newVariants = new ArrayList<>();
 
         for (ProductVariantRules.NormalizedVariant normalizedVariant : plan.variants()) {
             Map<Long, Long> targetSignature = new HashMap<>();
@@ -546,103 +540,42 @@ public class ProductService {
             if (matched != null) {
                 matched.setActive(true);
                 matched.setPrice(normalizedVariant.price());
-                variantRepository.save(matched);
+                variantsToSave.add(matched);
                 keptVariantIds.add(matched.getId());
             } else {
-                ProductVariant created =
-                        variantRepository.saveAndFlush(
-                                new ProductVariant(productId, normalizedVariant.price()));
-                keptVariantIds.add(created.getId());
-                for (int optIdx = 0; optIdx < savedOptions.size(); optIdx++) {
-                    ProductOption option = savedOptions.get(optIdx);
-                    OptionValue value =
-                            valuesByOptionIndex
-                                    .get(optIdx)
-                                    .get(normalizedVariant.orderedValues().get(optIdx));
-                    linksToSave.add(
-                            new VariantOptionValue(created.getId(), option.getId(), value.getId()));
-                }
+                ProductVariant created = new ProductVariant(productId, normalizedVariant.price());
+                variantsToSave.add(created);
+                newVariants.add(new PendingVariantLinks(created, normalizedVariant));
             }
-        }
-
-        if (!linksToSave.isEmpty()) {
-            variantOptionValueRepository.saveAllAndFlush(linksToSave);
         }
 
         for (ProductVariant existing : existingVariants) {
             if (existing.isActive() && !keptVariantIds.contains(existing.getId())) {
                 existing.setActive(false);
-                variantRepository.save(existing);
+                variantsToSave.add(existing);
             }
+        }
+        variantRepository.saveAll(variantsToSave);
+
+        // 4. Batch save variant_option_values links for newly created variants.
+        if (!newVariants.isEmpty()) {
+            List<VariantOptionValue> linksToSave =
+                    new ArrayList<>(newVariants.size() * savedOptions.size());
+            for (PendingVariantLinks pending : newVariants) {
+                Long variantId = pending.variant().getId();
+                for (int optIdx = 0; optIdx < savedOptions.size(); optIdx++) {
+                    ProductOption option = savedOptions.get(optIdx);
+                    OptionValue value =
+                            valuesByOptionIndex
+                                    .get(optIdx)
+                                    .get(pending.planVariant().orderedValues().get(optIdx));
+                    linksToSave.add(
+                            new VariantOptionValue(variantId, option.getId(), value.getId()));
+                }
+            }
+            variantOptionValueRepository.saveAll(linksToSave);
         }
         variantRepository.flush();
-    }
-
-    private ProductDetailView createOptionsAndVariants(
-            Product product, String categoryName, ProductVariantRules.NormalizedVariantPlan plan) {
-        List<ProductOption> savedOptions = new ArrayList<>(plan.options().size());
-        List<Map<String, OptionValue>> valuesByOptionIndex = new ArrayList<>(plan.options().size());
-        List<ProductOptionView> optionViews = new ArrayList<>(plan.options().size());
-
-        for (int optIdx = 0; optIdx < plan.options().size(); optIdx++) {
-            ProductVariantRules.NormalizedOption normalizedOption = plan.options().get(optIdx);
-            ProductOption savedOption =
-                    optionRepository.saveAndFlush(
-                            new ProductOption(product.getId(), normalizedOption.name(), optIdx));
-            savedOptions.add(savedOption);
-
-            Map<String, OptionValue> valueMap = new HashMap<>();
-            List<ProductOptionValueView> valueViews =
-                    new ArrayList<>(normalizedOption.values().size());
-            for (int valIdx = 0; valIdx < normalizedOption.values().size(); valIdx++) {
-                String valueText = normalizedOption.values().get(valIdx);
-                OptionValue savedValue =
-                        optionValueRepository.saveAndFlush(
-                                new OptionValue(savedOption.getId(), valueText, valIdx));
-                valueMap.put(valueText, savedValue);
-                valueViews.add(
-                        new ProductOptionValueView(
-                                savedValue.getId(),
-                                savedValue.getValue(),
-                                savedValue.getPosition()));
-            }
-            valuesByOptionIndex.add(valueMap);
-            optionViews.add(
-                    new ProductOptionView(
-                            savedOption.getId(),
-                            savedOption.getName(),
-                            savedOption.getPosition(),
-                            List.copyOf(valueViews)));
-        }
-
-        List<ProductVariantView> variantViews = new ArrayList<>(plan.variants().size());
-        List<VariantOptionValue> linksToSave =
-                new ArrayList<>(plan.variants().size() * savedOptions.size());
-
-        for (ProductVariantRules.NormalizedVariant normalizedVariant : plan.variants()) {
-            ProductVariant savedVariant =
-                    variantRepository.saveAndFlush(
-                            new ProductVariant(product.getId(), normalizedVariant.price()));
-            List<VariantOptionSelectionView> selections = new ArrayList<>(savedOptions.size());
-            for (int optIdx = 0; optIdx < savedOptions.size(); optIdx++) {
-                ProductOption option = savedOptions.get(optIdx);
-                OptionValue value =
-                        valuesByOptionIndex
-                                .get(optIdx)
-                                .get(normalizedVariant.orderedValues().get(optIdx));
-                linksToSave.add(
-                        new VariantOptionValue(
-                                savedVariant.getId(), option.getId(), value.getId()));
-                selections.add(
-                        new VariantOptionSelectionView(
-                                option.getId(), option.getName(), value.getId(), value.getValue()));
-            }
-            variantViews.add(toVariantView(savedVariant, List.copyOf(selections)));
-        }
-        variantOptionValueRepository.saveAllAndFlush(linksToSave);
-
-        return toDetailView(
-                product, categoryName, List.copyOf(optionViews), List.copyOf(variantViews));
     }
 
     private ProductDetailView loadDetailView(Product product, String categoryName) {
@@ -778,6 +711,14 @@ public class ProductService {
     private Product findProduct(Long id) {
         return productRepository
                 .findById(id)
+                .orElseThrow(() ->
+                        new ApiException(
+                                HttpStatus.NOT_FOUND, "NOT_FOUND", "Product " + id + " not found"));
+    }
+
+    private Product findProductForUpdate(Long id) {
+        return productRepository
+                .findByIdForUpdate(id)
                 .orElseThrow(() ->
                         new ApiException(
                                 HttpStatus.NOT_FOUND, "NOT_FOUND", "Product " + id + " not found"));

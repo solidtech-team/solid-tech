@@ -326,7 +326,7 @@ paths:
               schema:
                 $ref: "#/components/schemas/ProductDetail"
         "400":
-          description: Invalid fields or invalid options/variants (VALIDATION_FAILED, PRODUCT_PRICE_REQUIRED, PRODUCT_OPTION_DUPLICATE, PRODUCT_VARIANTS_MISMATCH, PRODUCT_TOO_MANY_VARIANTS).
+          description: Invalid fields (VALIDATION_FAILED).
           content:
             application/problem+json:
               schema:
@@ -350,7 +350,7 @@ paths:
               schema:
                 $ref: "#/components/schemas/ProblemDetail"
         "409":
-          description: Category is archived (code CATEGORY_ARCHIVED) or slug conflict (code PRODUCT_SLUG_CONFLICT).
+          description: Category is archived (CATEGORY_ARCHIVED), slug conflict (PRODUCT_SLUG_CONFLICT), or invalid option/variant combination (PRODUCT_PRICE_REQUIRED, PRODUCT_OPTION_DUPLICATE, PRODUCT_VARIANTS_MISMATCH, PRODUCT_TOO_MANY_VARIANTS).
           content:
             application/problem+json:
               schema:
@@ -411,7 +411,7 @@ paths:
               schema:
                 $ref: "#/components/schemas/ProductDetail"
         "400":
-          description: Invalid fields or invalid options/variants (VALIDATION_FAILED, PRODUCT_PRICE_REQUIRED, PRODUCT_OPTION_DUPLICATE, PRODUCT_VARIANTS_MISMATCH, PRODUCT_TOO_MANY_VARIANTS).
+          description: Invalid fields (VALIDATION_FAILED).
           content:
             application/problem+json:
               schema:
@@ -435,7 +435,7 @@ paths:
               schema:
                 $ref: "#/components/schemas/ProblemDetail"
         "409":
-          description: Target category is archived (CATEGORY_ARCHIVED).
+          description: Target category is archived (CATEGORY_ARCHIVED) or invalid option/variant combination (PRODUCT_PRICE_REQUIRED, PRODUCT_OPTION_DUPLICATE, PRODUCT_VARIANTS_MISMATCH, PRODUCT_TOO_MANY_VARIANTS).
           content:
             application/problem+json:
               schema:
@@ -690,7 +690,7 @@ components:
         optionValues:
           type: array
           minItems: 1
-          maxItems: 5
+          maxItems: 10
           description: Exactly one value per option declared on the product.
           items:
             $ref: "#/components/schemas/VariantOptionValueInput"
@@ -872,7 +872,7 @@ components:
           examples: ["25.00"]
         options:
           type: [array, "null"]
-          maxItems: 5
+          maxItems: 10
           description: Optional product options (e.g. Color, Length). Omit or leave empty to create one default variant.
           items:
             $ref: "#/components/schemas/ProductOptionInput"
@@ -917,7 +917,7 @@ components:
           examples: ["29.00"]
         options:
           type: [array, "null"]
-          maxItems: 5
+          maxItems: 10
           description: Omit or send null to keep existing options and variants unchanged. Send [] to revert to one default variant (requires price). Send options with variants to update the matrix; removed variants are archived, never deleted.
           items:
             $ref: "#/components/schemas/ProductOptionInput"

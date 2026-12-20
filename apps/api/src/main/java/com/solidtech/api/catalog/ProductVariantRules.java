@@ -19,10 +19,7 @@ import org.springframework.http.HttpStatus;
  */
 final class ProductVariantRules {
 
-    static final int MAX_OPTIONS = 5;
-    static final int MAX_VALUES_PER_OPTION = 50;
     static final int MAX_VARIANTS = 100;
-    private static final int MAX_LABEL_LENGTH = 50;
 
     record NormalizedOption(String name, List<String> values) {}
 
@@ -36,13 +33,6 @@ final class ProductVariantRules {
     static NormalizedVariantPlan validateAndNormalize(
             List<ProductService.OptionInput> rawOptions,
             List<ProductService.VariantInput> rawVariants) {
-        if (rawOptions.size() > MAX_OPTIONS) {
-            throw new ApiException(
-                    HttpStatus.BAD_REQUEST,
-                    "PRODUCT_VARIANTS_MISMATCH",
-                    "A product can have at most " + MAX_OPTIONS + " options");
-        }
-
         List<NormalizedOption> normalizedOptions = new ArrayList<>(rawOptions.size());
         Map<String, Integer> optionIndexByKey = new HashMap<>();
         List<Map<String, String>> canonicalValueByOption = new ArrayList<>(rawOptions.size());
@@ -52,37 +42,25 @@ final class ProductVariantRules {
             ProductService.OptionInput option = rawOptions.get(i);
             if (option == null || option.name() == null || option.name().trim().isEmpty()) {
                 throw new ApiException(
-                        HttpStatus.BAD_REQUEST,
+                        HttpStatus.CONFLICT,
                         "PRODUCT_VARIANTS_MISMATCH",
                         "Each option must have a name");
             }
             String trimmedName = option.name().trim();
-            if (trimmedName.length() > MAX_LABEL_LENGTH) {
-                throw new ApiException(
-                        HttpStatus.BAD_REQUEST,
-                        "PRODUCT_VARIANTS_MISMATCH",
-                        "Option name exceeds " + MAX_LABEL_LENGTH + " characters");
-            }
             String optionKey = key(trimmedName);
             if (optionIndexByKey.putIfAbsent(optionKey, i) != null) {
                 throw new ApiException(
-                        HttpStatus.BAD_REQUEST,
+                        HttpStatus.CONFLICT,
                         "PRODUCT_OPTION_DUPLICATE",
                         "Duplicate option name: " + trimmedName);
             }
 
             List<String> rawValues = option.values();
-            if (rawValues == null
-                    || rawValues.isEmpty()
-                    || rawValues.size() > MAX_VALUES_PER_OPTION) {
+            if (rawValues == null || rawValues.isEmpty()) {
                 throw new ApiException(
-                        HttpStatus.BAD_REQUEST,
+                        HttpStatus.CONFLICT,
                         "PRODUCT_VARIANTS_MISMATCH",
-                        "Option "
-                                + trimmedName
-                                + " must have between 1 and "
-                                + MAX_VALUES_PER_OPTION
-                                + " values");
+                        "Option " + trimmedName + " must have at least one value");
             }
 
             List<String> normalizedValues = new ArrayList<>(rawValues.size());
@@ -90,21 +68,15 @@ final class ProductVariantRules {
             for (String rawValue : rawValues) {
                 if (rawValue == null || rawValue.trim().isEmpty()) {
                     throw new ApiException(
-                            HttpStatus.BAD_REQUEST,
+                            HttpStatus.CONFLICT,
                             "PRODUCT_VARIANTS_MISMATCH",
                             "Option " + trimmedName + " contains a blank value");
                 }
                 String trimmedValue = rawValue.trim();
-                if (trimmedValue.length() > MAX_LABEL_LENGTH) {
-                    throw new ApiException(
-                            HttpStatus.BAD_REQUEST,
-                            "PRODUCT_VARIANTS_MISMATCH",
-                            "Option value exceeds " + MAX_LABEL_LENGTH + " characters");
-                }
                 String valueKey = key(trimmedValue);
                 if (valueByKey.putIfAbsent(valueKey, trimmedValue) != null) {
                     throw new ApiException(
-                            HttpStatus.BAD_REQUEST,
+                            HttpStatus.CONFLICT,
                             "PRODUCT_OPTION_DUPLICATE",
                             "Duplicate value " + trimmedValue + " for option " + trimmedName);
                 }
@@ -114,7 +86,7 @@ final class ProductVariantRules {
             expectedCombinations *= normalizedValues.size();
             if (expectedCombinations > MAX_VARIANTS) {
                 throw new ApiException(
-                        HttpStatus.BAD_REQUEST,
+                        HttpStatus.CONFLICT,
                         "PRODUCT_TOO_MANY_VARIANTS",
                         "Options produce more than " + MAX_VARIANTS + " variants");
             }
@@ -125,41 +97,27 @@ final class ProductVariantRules {
 
         if (rawVariants == null || rawVariants.isEmpty()) {
             throw new ApiException(
-                    HttpStatus.BAD_REQUEST,
+                    HttpStatus.CONFLICT,
                     "PRODUCT_VARIANTS_MISMATCH",
                     "Every option combination must be provided with a price");
-        }
-        if (rawVariants.size() > MAX_VARIANTS) {
-            throw new ApiException(
-                    HttpStatus.BAD_REQUEST,
-                    "PRODUCT_TOO_MANY_VARIANTS",
-                    "A product can have at most " + MAX_VARIANTS + " variants");
         }
 
         Map<List<String>, BigDecimal> priceByCombination = new HashMap<>();
         int optionCount = normalizedOptions.size();
 
         for (ProductService.VariantInput variant : rawVariants) {
-            if (variant == null || variant.price() == null || variant.price().signum() < 0) {
+            if (variant == null || variant.price() == null) {
                 throw new ApiException(
-                        HttpStatus.BAD_REQUEST,
+                        HttpStatus.CONFLICT,
                         "PRODUCT_VARIANTS_MISMATCH",
-                        "Each variant must have a non-negative price");
+                        "Each variant must have a price");
             }
-            BigDecimal normalizedPrice;
-            try {
-                normalizedPrice = variant.price().setScale(2, RoundingMode.UNNECESSARY);
-            } catch (ArithmeticException ex) {
-                throw new ApiException(
-                        HttpStatus.BAD_REQUEST,
-                        "PRODUCT_VARIANTS_MISMATCH",
-                        "Variant price must have at most 2 decimal places");
-            }
+            BigDecimal normalizedPrice = variant.price().setScale(2, RoundingMode.UNNECESSARY);
 
             List<ProductService.VariantOptionSelectionInput> selections = variant.optionValues();
             if (selections == null || selections.size() != optionCount) {
                 throw new ApiException(
-                        HttpStatus.BAD_REQUEST,
+                        HttpStatus.CONFLICT,
                         "PRODUCT_VARIANTS_MISMATCH",
                         "Each variant must have exactly one value per option");
             }
@@ -171,20 +129,20 @@ final class ProductVariantRules {
                         || selection.optionName() == null
                         || selection.value() == null) {
                     throw new ApiException(
-                            HttpStatus.BAD_REQUEST,
+                            HttpStatus.CONFLICT,
                             "PRODUCT_VARIANTS_MISMATCH",
                             "Each variant option selection must include optionName and value");
                 }
                 Integer optionIdx = optionIndexByKey.get(key(selection.optionName().trim()));
                 if (optionIdx == null) {
                     throw new ApiException(
-                            HttpStatus.BAD_REQUEST,
+                            HttpStatus.CONFLICT,
                             "PRODUCT_VARIANTS_MISMATCH",
                             "Unknown option on variant: " + selection.optionName());
                 }
                 if (!seenOptionIndices.add(optionIdx)) {
                     throw new ApiException(
-                            HttpStatus.BAD_REQUEST,
+                            HttpStatus.CONFLICT,
                             "PRODUCT_VARIANTS_MISMATCH",
                             "Variant repeats option: " + selection.optionName());
                 }
@@ -192,7 +150,7 @@ final class ProductVariantRules {
                         canonicalValueByOption.get(optionIdx).get(key(selection.value().trim()));
                 if (canonicalValue == null) {
                     throw new ApiException(
-                            HttpStatus.BAD_REQUEST,
+                            HttpStatus.CONFLICT,
                             "PRODUCT_VARIANTS_MISMATCH",
                             "Unknown value "
                                     + selection.value()
@@ -205,7 +163,7 @@ final class ProductVariantRules {
             List<String> combination = List.of(orderedValues);
             if (priceByCombination.putIfAbsent(combination, normalizedPrice) != null) {
                 throw new ApiException(
-                        HttpStatus.BAD_REQUEST,
+                        HttpStatus.CONFLICT,
                         "PRODUCT_VARIANTS_MISMATCH",
                         "Duplicate variant combination: " + String.join(" / ", combination));
             }
@@ -213,7 +171,7 @@ final class ProductVariantRules {
 
         if (priceByCombination.size() != expectedCombinations) {
             throw new ApiException(
-                    HttpStatus.BAD_REQUEST,
+                    HttpStatus.CONFLICT,
                     "PRODUCT_VARIANTS_MISMATCH",
                     "Expected "
                             + expectedCombinations
