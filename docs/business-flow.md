@@ -77,7 +77,7 @@ A product with no options still gets **one default variant**, so everything sold
 
 **Rules:**
 
-- **Archive, never delete.** Archived products and variants (`is_active = false`) disappear from the storefront and POS but stay in orders and reports. The admin screen has Archive / Unarchive, no Delete.
+- **Archive, never delete.** Archived products and variants (`is_active = false`) disappear from the storefront and POS but stay in orders and reports. The admin screen has Archive / Unarchive, no Delete. Admins can still find archived products and variants by searching the Products page: they come after the active ones, dimmed and marked Archived. The employee's search, the POS and receiving find only active ones.
 - No SKU or barcode: we're a small store, and labelling every item isn't worth the work. The POS and admin find an item by searching its product name and variant (for example "smallwolf black").
 - `avg_cost` on the variant is admin-only. The catalog API never sends cost to the storefront or to the employee.
 - Stock (`stock_on_hand`) is never typed in on a catalog screen. It only changes through stock movements (next sections).

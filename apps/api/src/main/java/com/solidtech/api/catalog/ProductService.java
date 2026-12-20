@@ -1,6 +1,5 @@
 package com.solidtech.api.catalog;
 
-import com.solidtech.api.inventory.InventoryService;
 import com.solidtech.api.platform.web.ApiException;
 import jakarta.validation.constraints.Min;
 import jakarta.validation.constraints.NotBlank;
@@ -104,7 +103,8 @@ public class ProductService {
             String variantLabel,
             BigDecimal price,
             BigDecimal avgCost,
-            int availableStock) {}
+            int availableStock,
+            boolean isActive) {}
 
     public record AdminVariantSearchPageView(
             List<AdminVariantSearchItemView> items,
@@ -114,7 +114,11 @@ public class ProductService {
             int totalPages) {}
 
     private record ResolvedVariantRow(
-            ProductVariant variant, String productName, String variantLabel, int availableStock) {}
+            ProductVariant variant,
+            String productName,
+            String variantLabel,
+            int availableStock,
+            boolean isActive) {}
 
     private record ResolvedVariantPage(
             List<ResolvedVariantRow> rows, int page, int size, long totalItems, int totalPages) {}
@@ -131,7 +135,7 @@ public class ProductService {
     private final VariantOptionValueRepository variantOptionValueRepository;
     private final VariantSearchQuery variantSearchQuery;
     private final CategoryService categoryService;
-    private final InventoryService inventoryService;
+    private final ReservedStock reservedStock;
     private final TransactionTemplate requiresNewTransaction;
 
     ProductService(
@@ -142,7 +146,7 @@ public class ProductService {
             VariantOptionValueRepository variantOptionValueRepository,
             VariantSearchQuery variantSearchQuery,
             CategoryService categoryService,
-            InventoryService inventoryService,
+            ReservedStock reservedStock,
             PlatformTransactionManager transactionManager) {
         this.productRepository = productRepository;
         this.variantRepository = variantRepository;
@@ -151,7 +155,7 @@ public class ProductService {
         this.variantOptionValueRepository = variantOptionValueRepository;
         this.variantSearchQuery = variantSearchQuery;
         this.categoryService = categoryService;
-        this.inventoryService = inventoryService;
+        this.reservedStock = reservedStock;
         this.requiresNewTransaction = new TransactionTemplate(transactionManager);
         this.requiresNewTransaction.setPropagationBehavior(
                 TransactionDefinition.PROPAGATION_REQUIRES_NEW);
@@ -759,7 +763,7 @@ public class ProductService {
      */
     @Transactional(readOnly = true)
     public VariantSearchPageView searchActiveVariants(String query, Pageable pageable) {
-        ResolvedVariantPage resolved = resolveActiveVariantSearch(query, pageable);
+        ResolvedVariantPage resolved = resolveVariantSearch(query, false, pageable);
         List<VariantSearchItemView> items =
                 resolved.rows().stream()
                         .map(row ->
@@ -780,13 +784,12 @@ public class ProductService {
     }
 
     /**
-     * Searches active variants of active products with each variant's weighted average cost for
-     * admin screens only (business-flow, Catalog).
+     * Searches active and archived variants (active first) with each variant's weighted average
+     * cost for admin screens only (business-flow, Catalog).
      */
     @Transactional(readOnly = true)
-    public AdminVariantSearchPageView searchActiveVariantsForAdmin(
-            String query, Pageable pageable) {
-        ResolvedVariantPage resolved = resolveActiveVariantSearch(query, pageable);
+    public AdminVariantSearchPageView searchVariantsForAdmin(String query, Pageable pageable) {
+        ResolvedVariantPage resolved = resolveVariantSearch(query, true, pageable);
         List<AdminVariantSearchItemView> items =
                 resolved.rows().stream()
                         .map(row ->
@@ -797,7 +800,8 @@ public class ProductService {
                                         row.variantLabel(),
                                         row.variant().getPrice(),
                                         row.variant().getAvgCost(),
-                                        row.availableStock()))
+                                        row.availableStock(),
+                                        row.isActive()))
                         .toList();
         return new AdminVariantSearchPageView(
                 items,
@@ -807,9 +811,10 @@ public class ProductService {
                 resolved.totalPages());
     }
 
-    private ResolvedVariantPage resolveActiveVariantSearch(String query, Pageable pageable) {
+    private ResolvedVariantPage resolveVariantSearch(
+            String query, boolean includeArchived, Pageable pageable) {
         Page<VariantSearchQuery.MatchedVariantRow> page =
-                variantSearchQuery.searchActive(query, pageable);
+                variantSearchQuery.search(query, includeArchived, pageable);
         List<VariantSearchQuery.MatchedVariantRow> matchedRows = page.getContent();
         if (matchedRows.isEmpty()) {
             return new ResolvedVariantPage(
@@ -822,8 +827,7 @@ public class ProductService {
 
         List<Long> variantIds = matchedRows.stream().map(row -> row.variant().getId()).toList();
         Map<Long, String> labelsByVariantId = loadVariantLabels(variantIds);
-        Map<Long, Integer> reservedByVariantId =
-                inventoryService.reservedQuantitiesByVariantIds(variantIds);
+        Map<Long, Integer> reservedByVariantId = reservedStock.quantitiesByVariantIds(variantIds);
 
         List<ResolvedVariantRow> rows =
                 matchedRows.stream()
@@ -831,11 +835,13 @@ public class ProductService {
                             ProductVariant variant = row.variant();
                             int reserved = reservedByVariantId.getOrDefault(variant.getId(), 0);
                             int available = Math.max(0, variant.getStockOnHand() - reserved);
+                            boolean active = row.productActive() && variant.isActive();
                             return new ResolvedVariantRow(
                                     variant,
                                     row.productName(),
                                     labelsByVariantId.get(variant.getId()),
-                                    available);
+                                    available,
+                                    active);
                         })
                         .toList();
 

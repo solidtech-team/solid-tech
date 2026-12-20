@@ -22,6 +22,7 @@ export interface VariantSearchRowItem {
   price: string;
   avgCost?: string;
   availableStock: number;
+  isActive?: boolean;
 }
 
 function availableStockBadge(availableStock: number): {
@@ -99,8 +100,8 @@ export function VariantSearchResults({
         </span>
         <p className="type-title text-ink">No matching variants</p>
         <p className="max-w-sm type-body-sm text-pretty text-ink-muted">
-          No active variants matched &ldquo;{queryText}&rdquo;. Try part of the product name or an
-          option like &ldquo;smallwolf black&rdquo;.
+          {isAdmin ? "No variants matched" : "No active variants matched"} &ldquo;{queryText}
+          &rdquo;. Try part of the product name or an option like &ldquo;smallwolf black&rdquo;.
         </p>
         <Button type="button" variant="secondary" onClick={onClearSearch} className="mt-2">
           Clear search
@@ -194,6 +195,7 @@ function VariantSearchTableRow({
   isAdmin: boolean;
   onOpenProduct: (productId: number) => void;
 }) {
+  const isActive = item.isActive ?? true;
   const badge = availableStockBadge(item.availableStock);
   const fullName = item.variantLabel
     ? `${item.productName} / ${item.variantLabel}`
@@ -209,7 +211,10 @@ function VariantSearchTableRow({
   return (
     <TableRow
       onClick={handleRowClick}
-      className={cn(isAdmin && "cursor-pointer transition-control hover:bg-shelf")}
+      className={cn(
+        !isActive && "text-ink-muted",
+        isAdmin && "cursor-pointer transition-control hover:bg-shelf",
+      )}
     >
       <TableCell className="py-3">
         <div className="min-w-0">
@@ -217,19 +222,29 @@ function VariantSearchTableRow({
             <Link
               to="/products/$id/edit"
               params={{ id: String(item.productId) }}
-              className="block type-label text-ink no-underline hover:text-primary"
+              className={cn(
+                "block type-label no-underline hover:text-primary",
+                isActive ? "text-ink" : "text-ink-muted",
+              )}
             >
               {item.productName}
             </Link>
           ) : (
-            <span className="block type-label text-ink">{item.productName}</span>
+            <span className={cn("block type-label", isActive ? "text-ink" : "text-ink-muted")}>
+              {item.productName}
+            </span>
           )}
           <span className="block type-caption text-ink-muted">
             {item.variantLabel ?? "Default variant"}
           </span>
         </div>
       </TableCell>
-      <TableCell className="py-3 text-right type-price text-ink tabular-nums">
+      <TableCell
+        className={cn(
+          "py-3 text-right type-price tabular-nums",
+          isActive ? "text-ink" : "text-ink-muted",
+        )}
+      >
         ${item.price}
       </TableCell>
       {isAdmin && (
@@ -239,7 +254,11 @@ function VariantSearchTableRow({
       )}
       <TableCell className="py-3">
         <div className="flex items-center gap-2">
-          <Badge tone={badge.tone}>{badge.label}</Badge>
+          {isActive ? (
+            <Badge tone={badge.tone}>{badge.label}</Badge>
+          ) : (
+            <Badge tone="neutral">Archived</Badge>
+          )}
           <span className="type-caption text-ink-muted tabular-nums">
             {item.availableStock} available
           </span>
@@ -268,18 +287,28 @@ function VariantSearchStackedRow({
   item: VariantSearchRowItem;
   isAdmin: boolean;
 }) {
+  const isActive = item.isActive ?? true;
   const badge = availableStockBadge(item.availableStock);
   const content = (
     <>
       <div className="flex items-start justify-between gap-3">
         <div className="min-w-0">
-          <p className="type-label text-ink">{item.productName}</p>
+          <p className={cn("type-label", isActive ? "text-ink" : "text-ink-muted")}>
+            {item.productName}
+          </p>
           <p className="type-caption text-ink-muted">{item.variantLabel ?? "Default variant"}</p>
         </div>
-        <Badge tone={badge.tone}>{badge.label}</Badge>
+        {isActive ? (
+          <Badge tone={badge.tone}>{badge.label}</Badge>
+        ) : (
+          <Badge tone="neutral">Archived</Badge>
+        )}
       </div>
       <p className="type-body-sm text-ink-muted tabular-nums">
-        Price <span className="font-semibold text-ink">${item.price}</span>
+        Price{" "}
+        <span className={cn("font-semibold", isActive ? "text-ink" : "text-ink-muted")}>
+          ${item.price}
+        </span>
         {isAdmin && item.avgCost != null ? ` · Avg. cost $${item.avgCost}` : ""}
         {" · "}Available {item.availableStock}
       </p>

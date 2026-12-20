@@ -66,7 +66,7 @@ class ProductController implements ProductsApi {
         int pageNumber = page != null ? page : 0;
         int pageSize = size != null ? size : 20;
         ProductService.AdminVariantSearchPageView result =
-                service.searchActiveVariantsForAdmin(q, PageRequest.of(pageNumber, pageSize));
+                service.searchVariantsForAdmin(q, PageRequest.of(pageNumber, pageSize));
         return ResponseEntity.ok(toAdminVariantSearchPageModel(result));
     }
 
@@ -248,7 +248,8 @@ class ProductController implements ProductsApi {
                         view.productName(),
                         formatMoney(view.price()),
                         formatCost(view.avgCost()),
-                        view.availableStock())
+                        view.availableStock(),
+                        view.isActive())
                 .variantLabel(view.variantLabel());
     }
 

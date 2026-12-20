@@ -370,7 +370,8 @@ class VariantSearchApiTest {
                               "variantLabel": "Black",
                               "price": "29.00",
                               "avgCost": "17.26",
-                              "availableStock": 6
+                              "availableStock": 6,
+                              "isActive": true
                             }
                           ],
                           "totalItems": 1
@@ -381,6 +382,105 @@ class VariantSearchApiTest {
         var staffAnswer =
                 mvc.get().uri("/api/v1/staff/variants/search").param("q", "smallwolf black");
         assertThat(staffAnswer).hasStatusOk().bodyJson().doesNotHavePath("$.items[0].avgCost");
+    }
+
+    @Test
+    @WithMockUser(roles = "ADMIN")
+    void adminSearchIncludesArchivedProductsAndVariantsAfterActiveWhileStaffSearchExcludesThem() {
+        long categoryId = categoryService.create("Mice", null).id();
+
+        // Alphabetically first ("Alpha Mouse"), but archived product: must sort AFTER active items.
+        long archivedProductId =
+                productService
+                        .create("Alpha Mouse", categoryId, null, 180, null, new BigDecimal("20.00"))
+                        .id();
+        long archivedProductVariantId =
+                variantRepository.findByProductIdOrderByIdAsc(archivedProductId).getFirst().getId();
+        jdbc.sql("update products set is_active = false where id = :id")
+                .param("id", archivedProductId)
+                .update();
+
+        // Active product ("Zeta Mouse") with one active variant and one archived variant.
+        long activeProductId =
+                productService
+                        .create("Zeta Mouse", categoryId, null, 180, null, new BigDecimal("35.00"))
+                        .id();
+        long defaultVariantId =
+                variantRepository.findByProductIdOrderByIdAsc(activeProductId).getFirst().getId();
+        jdbc.sql("delete from product_variants where id = :id")
+                .param("id", defaultVariantId)
+                .update();
+
+        ProductOption color =
+                optionRepository.saveAndFlush(new ProductOption(activeProductId, "Color", 0));
+        OptionValue activeColor =
+                optionValueRepository.saveAndFlush(new OptionValue(color.getId(), "Black", 0));
+        OptionValue archivedColor =
+                optionValueRepository.saveAndFlush(new OptionValue(color.getId(), "Silver", 1));
+
+        long activeVariantId =
+                createVariantWithStockAndCost(activeProductId, "35.00", "21.0000", 5, true);
+        linkOptionValue(activeVariantId, color.getId(), activeColor.getId());
+
+        long archivedVariantId =
+                createVariantWithStockAndCost(activeProductId, "33.00", "19.5000", 2, false);
+        linkOptionValue(archivedVariantId, color.getId(), archivedColor.getId());
+
+        var adminAnswer = mvc.get().uri("/api/v1/staff/admin/variants/search").param("q", "mouse");
+        assertThat(adminAnswer)
+                .hasStatusOk()
+                .bodyJson()
+                .isLenientlyEqualTo(
+                        """
+                        {
+                          "items": [
+                            {
+                              "variantId": %d,
+                              "productName": "Zeta Mouse",
+                              "variantLabel": "Black",
+                              "isActive": true
+                            },
+                            {
+                              "variantId": %d,
+                              "productName": "Alpha Mouse",
+                              "variantLabel": null,
+                              "isActive": false
+                            },
+                            {
+                              "variantId": %d,
+                              "productName": "Zeta Mouse",
+                              "variantLabel": "Silver",
+                              "isActive": false
+                            }
+                          ],
+                          "totalItems": 3
+                        }
+                        """
+                                .formatted(
+                                        activeVariantId,
+                                        archivedProductVariantId,
+                                        archivedVariantId));
+
+        // Even when called by an admin, the staff search (POS / receiving) returns active only.
+        var staffAnswer = mvc.get().uri("/api/v1/staff/variants/search").param("q", "mouse");
+        assertThat(staffAnswer)
+                .hasStatusOk()
+                .bodyJson()
+                .isLenientlyEqualTo(
+                        """
+                        {
+                          "items": [
+                            {
+                              "variantId": %d,
+                              "productName": "Zeta Mouse",
+                              "variantLabel": "Black"
+                            }
+                          ],
+                          "totalItems": 1
+                        }
+                        """
+                                .formatted(activeVariantId));
+        assertThat(staffAnswer).bodyJson().doesNotHavePath("$.items[0].isActive");
     }
 
     @Test

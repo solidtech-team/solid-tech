@@ -128,7 +128,9 @@ export function ProductsPage({
   const subtitle = isSearching
     ? variantSearchQuery.isSuccess
       ? `${searchTotalItems} matching ${searchTotalItems === 1 ? "variant" : "variants"} for "${trimmedQuery}".`
-      : `Searching active variants for "${trimmedQuery}"…`
+      : isAdmin
+        ? `Searching variants for "${trimmedQuery}"…`
+        : `Searching active variants for "${trimmedQuery}"…`
     : productsQuery.isSuccess
       ? `${totalItems} ${totalItems === 1 ? "product" : "products"} in the catalog.`
       : "Browse products, prices and live stock.";

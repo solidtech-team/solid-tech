@@ -1,29 +1,25 @@
 package com.solidtech.api.inventory;
 
+import com.solidtech.api.catalog.ReservedStock;
 import java.util.Collection;
 import java.util.HashMap;
 import java.util.Map;
-import org.springframework.stereotype.Service;
+import org.springframework.stereotype.Component;
 import org.springframework.transaction.annotation.Transactional;
 
-/**
- * Public service for inventory stock availability; other modules talk through this service only.
- */
-@Service
-public class InventoryService {
+/** Supplies active unexpired reservation counts to {@code catalog} without a cyclic dependency. */
+@Component
+class ReservationLookup implements ReservedStock {
 
     private final StockReservationRepository reservationRepository;
 
-    InventoryService(StockReservationRepository reservationRepository) {
+    ReservationLookup(StockReservationRepository reservationRepository) {
         this.reservationRepository = reservationRepository;
     }
 
-    /**
-     * Returns active unexpired reserved quantities keyed by variant id (business-flow, Reservations
-     * and overselling: available stock = on hand minus active unexpired reservations).
-     */
+    @Override
     @Transactional(readOnly = true)
-    public Map<Long, Integer> reservedQuantitiesByVariantIds(Collection<Long> variantIds) {
+    public Map<Long, Integer> quantitiesByVariantIds(Collection<Long> variantIds) {
         if (variantIds == null || variantIds.isEmpty()) {
             return Map.of();
         }

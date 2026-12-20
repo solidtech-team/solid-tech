@@ -500,16 +500,17 @@ paths:
     get:
       tags: [products]
       operationId: searchAdminVariants
-      summary: Search active product variants with weighted average cost (admin only)
+      summary: Search active and archived product variants with weighted average cost (admin only)
       description: |
-        Same active-variant matching and available-stock calculation as /api/v1/staff/variants/search,
-        with each variant's weighted average cost included for admin screens only. Employees receive
+        Same product-name and option-value matching and available-stock calculation as
+        /api/v1/staff/variants/search, returning both active and archived variants (active items
+        first) with each variant's weighted average cost for admin screens only. Employees receive
         403 FORBIDDEN.
       parameters:
         - name: q
           in: query
           required: false
-          description: Search text (e.g. "smallwolf black"). Omit or leave blank to browse active variants.
+          description: Search text (e.g. "smallwolf black"). Omit or leave blank to browse variants.
           schema:
             type: string
             maxLength: 100
@@ -532,7 +533,7 @@ paths:
             default: 20
       responses:
         "200":
-          description: A page of matching active variants including weighted average cost.
+          description: A page of matching variants (active first, then archived) including weighted average cost.
           content:
             application/json:
               schema:
@@ -1305,7 +1306,7 @@ components:
     AdminVariantSearchItem:
       type: object
       required:
-        [variantId, productId, productName, price, avgCost, availableStock]
+        [variantId, productId, productName, price, avgCost, availableStock, isActive]
       properties:
         variantId:
           type: integer
@@ -1329,6 +1330,9 @@ components:
           type: integer
           format: int32
           description: Stock on hand minus active unexpired reservations, clamped at 0.
+        isActive:
+          type: boolean
+          description: True when both the product and the variant are active.
     AdminVariantSearchPage:
       type: object
       required: [items, page, size, totalItems, totalPages]

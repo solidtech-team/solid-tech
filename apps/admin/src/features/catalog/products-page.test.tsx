@@ -23,14 +23,17 @@ function setInputValue(input: HTMLInputElement, value: string) {
 async function renderProductsRoute({
   role = "employee",
   initialEntry = "/products",
+  staleTime = 0,
   fetchMock,
 }: {
   role?: "admin" | "employee";
   initialEntry?: string;
-  fetchMock: (url: string) => Response;
+  staleTime?: number;
+  fetchMock: (url: string, init?: RequestInit) => Response;
 }) {
-  const spy = vi.fn((input: RequestInfo | URL) => {
+  const spy = vi.fn((input: RequestInfo | URL, init?: RequestInit) => {
     const url = input instanceof Request ? input.url : String(input);
+    const requestInit = init ?? (input instanceof Request ? { method: input.method } : undefined);
     if (url.endsWith("/api/v1/staff/session")) {
       return Promise.resolve(
         jsonResponse({
@@ -42,11 +45,13 @@ async function renderProductsRoute({
         }),
       );
     }
-    return Promise.resolve(fetchMock(url));
+    return Promise.resolve(fetchMock(url, requestInit));
   });
   vi.stubGlobal("fetch", spy);
 
-  const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+  const queryClient = new QueryClient({
+    defaultOptions: { queries: { retry: false, staleTime } },
+  });
   const router = createRouter({
     routeTree,
     history: createMemoryHistory({ initialEntries: [initialEntry] }),
@@ -256,6 +261,7 @@ describe("ProductsPage variant search", () => {
                 price: "29.00",
                 avgCost: "17.26",
                 availableStock: 6,
+                isActive: true,
               },
             ],
             page: 0,
@@ -432,6 +438,216 @@ describe("ProductsPage variant search", () => {
 
     expect(searchInput.value).toBe("");
     await act(() => vi.waitFor(() => expect(container.textContent).toContain("No products yet")));
+
+    await unmount();
+  });
+
+  test("refetches updated price in search results after saving a product edit with 30s staleTime", async () => {
+    let currentPrice = "29.00";
+
+    const { container, unmount } = await renderProductsRoute({
+      role: "admin",
+      initialEntry: "/products?q=smallwolf",
+      staleTime: 30_000,
+      fetchMock: (url, init) => {
+        const method = init?.method?.toUpperCase() ?? "GET";
+        if (url.includes("/api/v1/staff/admin/variants/search")) {
+          return jsonResponse({
+            items: [
+              {
+                variantId: 42,
+                productId: 7,
+                productName: "Smallwolf Mouse",
+                variantLabel: null,
+                price: currentPrice,
+                avgCost: "17.26",
+                availableStock: 6,
+                isActive: true,
+              },
+            ],
+            page: 0,
+            size: 20,
+            totalItems: 1,
+            totalPages: 1,
+          });
+        }
+        if (url.endsWith("/api/v1/staff/products/7") && method === "GET") {
+          return jsonResponse({
+            id: 7,
+            categoryId: 1,
+            categoryName: "Mice",
+            name: "Smallwolf Mouse",
+            slug: "smallwolf-mouse",
+            description: null,
+            warrantyDays: 180,
+            flatDeliveryFee: null,
+            isActive: true,
+            options: [],
+            variants: [
+              {
+                id: 42,
+                price: currentPrice,
+                stockOnHand: 6,
+                isActive: true,
+                optionValues: [],
+              },
+            ],
+          });
+        }
+        if (url.endsWith("/api/v1/staff/products/7") && method === "PATCH") {
+          currentPrice = "34.00";
+          return jsonResponse({
+            id: 7,
+            categoryId: 1,
+            categoryName: "Mice",
+            name: "Smallwolf Mouse",
+            slug: "smallwolf-mouse",
+            description: null,
+            warrantyDays: 180,
+            flatDeliveryFee: null,
+            isActive: true,
+            options: [],
+            variants: [
+              {
+                id: 42,
+                price: currentPrice,
+                stockOnHand: 6,
+                isActive: true,
+                optionValues: [],
+              },
+            ],
+          });
+        }
+        if (url.endsWith("/api/v1/staff/categories")) {
+          return jsonResponse([
+            {
+              id: 1,
+              parentId: null,
+              name: "Mice",
+              slug: "mice",
+              isActive: true,
+              activeProductCount: 1,
+            },
+          ]);
+        }
+        return jsonResponse({
+          items: [
+            {
+              id: 7,
+              categoryId: 1,
+              categoryName: "Mice",
+              name: "Smallwolf Mouse",
+              slug: "smallwolf-mouse",
+              warrantyDays: 180,
+              flatDeliveryFee: null,
+              isActive: true,
+              variantCount: 1,
+              defaultPrice: currentPrice,
+              totalStockOnHand: 6,
+            },
+          ],
+          page: 0,
+          size: 20,
+          totalItems: 1,
+          totalPages: 1,
+        });
+      },
+    });
+
+    await act(() => vi.waitFor(() => expect(container.textContent).toContain("$29.00")));
+
+    const editLink = container.querySelector('a[href="/products/7/edit"]') as HTMLAnchorElement;
+    expect(editLink).not.toBeNull();
+    await act(async () => {
+      editLink.click();
+    });
+
+    await act(() =>
+      vi.waitFor(() => {
+        const priceInput = container.querySelector(
+          'input[name="price"]',
+        ) as HTMLInputElement | null;
+        expect(priceInput?.value).toBe("29.00");
+      }),
+    );
+
+    const priceInput = container.querySelector('input[name="price"]') as HTMLInputElement;
+    await act(async () => {
+      setInputValue(priceInput, "34.00");
+    });
+
+    const saveButton = Array.from(container.querySelectorAll("button")).find((btn) =>
+      btn.textContent?.includes("Save changes"),
+    ) as HTMLButtonElement;
+    expect(saveButton).not.toBeNull();
+    await act(async () => {
+      saveButton.click();
+    });
+
+    await act(() =>
+      vi.waitFor(() => {
+        const searchInput = container.querySelector(
+          'input[aria-label="Search products and variants"]',
+        );
+        expect(searchInput).not.toBeNull();
+      }),
+    );
+
+    const searchInput = container.querySelector(
+      'input[aria-label="Search products and variants"]',
+    ) as HTMLInputElement;
+    await act(async () => {
+      setInputValue(searchInput, "smallwolf");
+      searchInput.form?.dispatchEvent(new Event("submit", { bubbles: true, cancelable: true }));
+    });
+
+    await act(() => vi.waitFor(() => expect(container.textContent).toContain("$34.00")));
+    expect(container.textContent).not.toContain("$29.00");
+
+    await unmount();
+  });
+
+  test("shows an Archived badge instead of a stock badge for archived admin search results", async () => {
+    const { container, unmount } = await renderProductsRoute({
+      role: "admin",
+      initialEntry: "/products?q=mouse",
+      fetchMock: (url) => {
+        if (url.includes("/api/v1/staff/admin/variants/search")) {
+          return jsonResponse({
+            items: [
+              {
+                variantId: 99,
+                productId: 12,
+                productName: "Legacy Mouse",
+                variantLabel: "Silver",
+                price: "20.00",
+                avgCost: "11.50",
+                availableStock: 3,
+                isActive: false,
+              },
+            ],
+            page: 0,
+            size: 20,
+            totalItems: 1,
+            totalPages: 1,
+          });
+        }
+        return jsonResponse([]);
+      },
+    });
+
+    await act(() =>
+      vi.waitFor(() => {
+        expect(container.textContent).toContain("Legacy Mouse");
+        expect(container.textContent).toContain("Archived");
+        expect(container.textContent).toContain("3 available");
+      }),
+    );
+
+    expect(container.textContent).not.toContain("In stock");
+    expect(container.textContent).not.toContain("3 left");
+    expect(container.textContent).not.toContain("Out of stock");
+    expect(container.querySelector('a[href="/products/12/edit"]')).not.toBeNull();
 
     await unmount();
   });
