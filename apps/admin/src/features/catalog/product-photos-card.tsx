@@ -6,19 +6,29 @@ import {
   CardHeader,
   CardTitle,
 } from "@solid-tech/ui/components/card";
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuTrigger,
+} from "@solid-tech/ui/components/dropdown-menu";
 import { FieldDescription, FieldError } from "@solid-tech/ui/components/field";
 import { PhotoTile } from "@solid-tech/ui/components/photo-tile";
-import { ImagePlusIcon, Loader2Icon, UploadIcon } from "lucide-react";
+import { EllipsisIcon, ImagePlusIcon, Loader2Icon, StarIcon, UploadIcon } from "lucide-react";
 import { useRef, useState, type DragEvent } from "react";
 import { ACCEPTED_PHOTO_TYPES } from "@/features/catalog/photo-image";
-import { MAX_PRODUCT_PHOTOS, type ProductPhotosState } from "@/features/catalog/use-product-photos";
+import {
+  MAX_PRODUCT_PHOTOS,
+  type FormPhoto,
+  type ProductPhotosState,
+} from "@/features/catalog/use-product-photos";
 import { cn } from "@/lib/utils";
 
 /** The Photos card of the product form. Its changes are saved with the product. */
 export function ProductPhotosCard({ photos }: { photos: ProductPhotosState }) {
   const fileInput = useRef<HTMLInputElement>(null);
   const [isDropTarget, setIsDropTarget] = useState(false);
-  const { savedPhotos, newPhotos, preparingCount, problems, photoCount } = photos;
+  const { photos: formPhotos, thumbnailKey, preparingCount, problems, photoCount } = photos;
   const isFull = photoCount >= MAX_PRODUCT_PHOTOS;
 
   const pickFiles = () => fileInput.current?.click();
@@ -83,19 +93,14 @@ export function ProductPhotosCard({ photos }: { photos: ProductPhotosState }) {
           </div>
         ) : (
           <ul className="grid grid-cols-2 gap-4 @sm:grid-cols-3 @lg:grid-cols-4 @2xl:grid-cols-5">
-            {savedPhotos.map((photo, index) => (
-              <li key={photo.id}>
-                <PhotoTile src={photo.smallUrl} alt={`Photo ${index + 1}`} className="w-full" />
-              </li>
-            ))}
-            {newPhotos.map((photo, index) => (
-              <li key={photo.id}>
-                <PhotoTile
-                  src={photo.previewUrl}
-                  alt={`Photo ${savedPhotos.length + index + 1}, not saved yet`}
-                  className="w-full"
-                />
-              </li>
+            {formPhotos.map((photo, index) => (
+              <PhotoItem
+                key={photo.key}
+                photo={photo}
+                position={index + 1}
+                isThumbnail={photo.key === thumbnailKey}
+                onMakeThumbnail={() => photos.makeThumbnail(photo.key)}
+              />
             ))}
             {Array.from({ length: preparingCount }, (_, index) => (
               <li
@@ -126,9 +131,60 @@ export function ProductPhotosCard({ photos }: { photos: ProductPhotosState }) {
 
         <FieldError errors={problems.map((message) => ({ message }))} />
         <FieldDescription>
-          Photos are cropped to a square. The first one is the thumbnail shown in lists.
+          Photos are cropped to a square. The thumbnail is the one shown in lists.
         </FieldDescription>
       </CardContent>
     </Card>
+  );
+}
+
+function PhotoItem({
+  photo,
+  position,
+  isThumbnail,
+  onMakeThumbnail,
+}: {
+  photo: FormPhoto;
+  position: number;
+  isThumbnail: boolean;
+  onMakeThumbnail: () => void;
+}) {
+  const isSaved = photo.savedId !== undefined;
+  return (
+    <li className="relative">
+      <PhotoTile
+        src={photo.src}
+        alt={`Photo ${position}${isSaved ? "" : ", not saved yet"}`}
+        className={cn("w-full", isThumbnail && "outline-2 outline-primary")}
+      />
+      {isThumbnail && (
+        <span className="pointer-events-none absolute bottom-2 left-2 rounded-sm bg-primary px-2 py-1 type-caption-strong text-on-primary">
+          Thumbnail
+        </span>
+      )}
+      {!isThumbnail && (
+        <DropdownMenu>
+          <DropdownMenuTrigger
+            render={
+              <Button
+                type="button"
+                variant="secondary"
+                size="icon-sm"
+                aria-label={`Options for photo ${position}`}
+                className="absolute! top-2 right-2"
+              />
+            }
+          >
+            <EllipsisIcon strokeWidth={2} aria-hidden="true" />
+          </DropdownMenuTrigger>
+          <DropdownMenuContent align="end">
+            <DropdownMenuItem onClick={onMakeThumbnail}>
+              <StarIcon strokeWidth={2} aria-hidden="true" />
+              Make thumbnail
+            </DropdownMenuItem>
+          </DropdownMenuContent>
+        </DropdownMenu>
+      )}
+    </li>
   );
 }

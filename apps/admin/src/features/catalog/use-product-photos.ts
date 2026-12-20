@@ -6,22 +6,25 @@ import {
   readPhoto,
   type PhotoFiles,
 } from "@/features/catalog/photo-image";
+import type { PhotoChanges } from "@/features/catalog/save-photos";
 
 export const MAX_PRODUCT_PHOTOS = 10;
 
-/** A photo the admin picked. Nothing is uploaded until the product is saved. */
-export interface NewPhoto {
-  id: string;
-  files: PhotoFiles;
-  previewUrl: string;
+/** One photo in the product form: saved already (`savedId`) or picked and not saved yet (`files`). */
+export interface FormPhoto {
+  key: string;
+  src: string;
+  savedId?: number;
+  files?: PhotoFiles;
 }
 
 /**
  * The photos of one product while its form is open: the saved ones plus the changes the admin
  * made. Leaving the page without saving drops the changes.
  */
-export function useProductPhotos(savedPhotos: ProductPhoto[]) {
-  const [newPhotos, setNewPhotos] = useState<NewPhoto[]>([]);
+export function useProductPhotos(savedPhotos: ProductPhoto[], savedThumbnailId?: number | null) {
+  const [newPhotos, setNewPhotos] = useState<FormPhoto[]>([]);
+  const [pickedThumbnailKey, setPickedThumbnailKey] = useState<string>();
   const [preparingCount, setPreparingCount] = useState(0);
   const [problems, setProblems] = useState<string[]>([]);
   const nextId = useRef(1);
@@ -35,8 +38,17 @@ export function useProductPhotos(savedPhotos: ProductPhoto[]) {
     };
   }, []);
 
-  const photoCount = savedPhotos.length + newPhotos.length + preparingCount;
+  const photos: FormPhoto[] = [
+    ...savedPhotos.map(({ id, smallUrl }) => ({ key: savedKey(id), src: smallUrl, savedId: id })),
+    ...newPhotos,
+  ];
+  const photoCount = photos.length + preparingCount;
   const freeSpaces = MAX_PRODUCT_PHOTOS - photoCount;
+
+  // Without a pick it is what the API would choose: the saved one, or a product's first photo.
+  const defaultThumbnailKey =
+    savedThumbnailId == null ? photos[0]?.key : savedKey(savedThumbnailId);
+  const thumbnailKey = pickedThumbnailKey ?? defaultThumbnailKey;
 
   const addFiles = useCallback(
     async (files: File[]) => {
@@ -50,11 +62,11 @@ export function useProductPhotos(savedPhotos: ProductPhoto[]) {
       // One at a time: a phone can run out of memory with ten camera photos open at once.
       for (const file of accepted) {
         try {
-          const photo = await preparePhoto(file);
-          const previewUrl = URL.createObjectURL(photo.small);
-          previewUrls.current.add(previewUrl);
-          const id = `new-${nextId.current++}`;
-          setNewPhotos((photos) => [...photos, { id, files: photo, previewUrl }]);
+          const photoFiles = await preparePhoto(file);
+          const src = URL.createObjectURL(photoFiles.small);
+          previewUrls.current.add(src);
+          const key = `new-${nextId.current++}`;
+          setNewPhotos((current) => [...current, { key, src, files: photoFiles }]);
         } catch {
           setProblems((current) => [
             ...current,
@@ -68,10 +80,31 @@ export function useProductPhotos(savedPhotos: ProductPhoto[]) {
     [freeSpaces],
   );
 
-  return { savedPhotos, newPhotos, preparingCount, problems, photoCount, addFiles };
+  const changes: PhotoChanges = {
+    added: newPhotos,
+    thumbnail:
+      thumbnailKey === defaultThumbnailKey
+        ? undefined
+        : photos.find((photo) => photo.key === thumbnailKey),
+  };
+
+  return {
+    photos,
+    thumbnailKey,
+    preparingCount,
+    problems,
+    photoCount,
+    changes,
+    addFiles,
+    makeThumbnail: setPickedThumbnailKey,
+  };
 }
 
 export type ProductPhotosState = ReturnType<typeof useProductPhotos>;
+
+function savedKey(photoId: number): string {
+  return `saved-${photoId}`;
+}
 
 async function preparePhoto(file: File): Promise<PhotoFiles> {
   const photo = await readPhoto(file);

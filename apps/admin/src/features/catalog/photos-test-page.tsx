@@ -2,14 +2,15 @@
 // moves into the product form. Never merge this page.
 import {
   getGetStaffProductQueryKey,
+  getListStaffProductsQueryKey,
   useGetStaffProduct,
   type ProductDetail,
 } from "@solid-tech/api-client";
 import { Button } from "@solid-tech/ui/components/button";
 import { useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
-import { uploadPhotos } from "@/features/catalog/photo-upload";
 import { ProductPhotosCard } from "@/features/catalog/product-photos-card";
+import { savePhotos } from "@/features/catalog/save-photos";
 import { useProductPhotos } from "@/features/catalog/use-product-photos";
 
 export function PhotosTestPage({ productId }: { productId: number }) {
@@ -23,11 +24,12 @@ export function PhotosTestPage({ productId }: { productId: number }) {
 
 function PhotosTest({ product, onSaved }: { product: ProductDetail; onSaved: () => void }) {
   const queryClient = useQueryClient();
-  const photos = useProductPhotos(product.photos);
+  const photos = useProductPhotos(product.photos, product.thumbnailPhotoId);
 
   const save = async () => {
-    await uploadPhotos(product.id, photos.newPhotos);
+    await savePhotos(product.id, photos.changes);
     await queryClient.invalidateQueries({ queryKey: getGetStaffProductQueryKey(product.id) });
+    await queryClient.invalidateQueries({ queryKey: getListStaffProductsQueryKey() });
     onSaved();
   };
 

@@ -3,8 +3,11 @@ package com.solidtech.api.catalog;
 import com.solidtech.api.platform.storage.ImageStorage;
 import com.solidtech.api.platform.storage.ImageType;
 import com.solidtech.api.platform.web.ApiException;
+import java.util.Collection;
 import java.util.List;
+import java.util.Map;
 import java.util.UUID;
+import java.util.stream.Collectors;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.PlatformTransactionManager;
@@ -47,9 +50,20 @@ public class ProductPhotoService {
                 .toList();
     }
 
+    /** Where to load the small size of each photo, by photo id. */
+    @Transactional(readOnly = true)
+    public Map<Long, String> smallUrlsById(Collection<Long> photoIds) {
+        return imageRepository.findAllById(photoIds).stream()
+                .collect(
+                        Collectors.toMap(
+                                ProductImage::getId,
+                                image -> storage.urlOf(smallKey(image.getStorageKey()))));
+    }
+
     /**
      * Adds one photo, given in two sizes, to a product with fewer than 10. The files are named at
-     * random and their type comes from their content, never from the upload's name.
+     * random and their type comes from their content, never from the upload's name. A product's
+     * first photo becomes its thumbnail.
      */
     public PhotoView add(Long productId, byte[] large, byte[] small) {
         ImageType type = requireSupportedType(large);
@@ -69,15 +83,36 @@ public class ProductPhotoService {
         }
     }
 
+    /** Makes one of the product's own photos the one lists and cards show. */
+    @Transactional
+    public void setThumbnail(Long productId, Long photoId) {
+        Product product = lockProduct(productId);
+        product.setThumbnailImageId(findPhoto(productId, photoId).getId());
+    }
+
     private ProductImage addToPool(Long productId, String key) {
-        lockProduct(productId);
+        Product product = lockProduct(productId);
         if (imageRepository.countByProductId(productId) >= MAX_PHOTOS_PER_PRODUCT) {
             throw new ApiException(
                     HttpStatus.CONFLICT,
                     "PHOTO_LIMIT_REACHED",
                     "Product " + productId + " already has " + MAX_PHOTOS_PER_PRODUCT + " photos");
         }
-        return imageRepository.save(new ProductImage(productId, key));
+        ProductImage added = imageRepository.save(new ProductImage(productId, key));
+        if (product.getThumbnailImageId() == null) {
+            product.setThumbnailImageId(added.getId());
+        }
+        return added;
+    }
+
+    private ProductImage findPhoto(Long productId, Long photoId) {
+        return imageRepository
+                .findByIdAndProductId(photoId, productId)
+                .orElseThrow(() ->
+                        new ApiException(
+                                HttpStatus.NOT_FOUND,
+                                "NOT_FOUND",
+                                "Product " + productId + " has no photo " + photoId));
     }
 
     private Product lockProduct(Long productId) {

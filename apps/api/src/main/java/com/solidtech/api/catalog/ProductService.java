@@ -10,6 +10,7 @@ import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import java.util.Set;
 import java.util.stream.Collectors;
 import org.springframework.dao.DataIntegrityViolationException;
@@ -42,7 +43,8 @@ public class ProductService {
             boolean isActive,
             int variantCount,
             BigDecimal defaultPrice,
-            int totalStockOnHand) {}
+            int totalStockOnHand,
+            String thumbnailUrl) {}
 
     public record ProductDetailView(
             Long id,
@@ -55,7 +57,8 @@ public class ProductService {
             BigDecimal flatDeliveryFee,
             boolean isActive,
             List<ProductVariantView> variants,
-            List<ProductPhotoService.PhotoView> photos) {}
+            List<ProductPhotoService.PhotoView> photos,
+            Long thumbnailPhotoId) {}
 
     public record ProductPageView(
             List<ProductSummaryView> items, int page, int size, long totalItems, int totalPages) {}
@@ -113,13 +116,21 @@ public class ProductService {
                     .add(variant);
         }
 
+        List<Long> thumbnailIds =
+                products.stream()
+                        .map(Product::getThumbnailImageId)
+                        .filter(Objects::nonNull)
+                        .toList();
+        Map<Long, String> thumbnailUrls = photoService.smallUrlsById(thumbnailIds);
+
         List<ProductSummaryView> items =
                 products.stream()
                         .map(product ->
                                 toSummaryView(
                                         product,
                                         categoryNames.getOrDefault(product.getCategoryId(), ""),
-                                        variantsByProduct.getOrDefault(product.getId(), List.of())))
+                                        variantsByProduct.getOrDefault(product.getId(), List.of()),
+                                        thumbnailUrls.get(product.getThumbnailImageId())))
                         .toList();
 
         return new ProductPageView(
@@ -283,7 +294,10 @@ public class ProductService {
     }
 
     private static ProductSummaryView toSummaryView(
-            Product product, String categoryName, List<ProductVariant> variants) {
+            Product product,
+            String categoryName,
+            List<ProductVariant> variants,
+            String thumbnailUrl) {
         BigDecimal defaultPrice =
                 variants.stream()
                         .filter(ProductVariant::isActive)
@@ -303,7 +317,8 @@ public class ProductService {
                 product.isActive(),
                 variants.size(),
                 defaultPrice,
-                totalStock);
+                totalStock,
+                thumbnailUrl);
     }
 
     private ProductDetailView toDetailView(
@@ -328,6 +343,7 @@ public class ProductService {
                 product.getFlatDeliveryFee(),
                 product.isActive(),
                 variantViews,
-                photoService.listByProduct(product.getId()));
+                photoService.listByProduct(product.getId()),
+                product.getThumbnailImageId());
     }
 }

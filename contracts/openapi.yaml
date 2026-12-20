@@ -516,6 +516,53 @@ paths:
             application/problem+json:
               schema:
                 $ref: "#/components/schemas/ProblemDetail"
+  /api/v1/staff/products/{id}/thumbnail:
+    put:
+      tags: [productPhotos]
+      operationId: setProductThumbnail
+      summary: Pick the photo that lists and cards show
+      description: |
+        One of the product's own photos. A product's first photo becomes its thumbnail by itself.
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: integer
+            format: int64
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/SetProductThumbnailRequest"
+      responses:
+        "204":
+          description: The photo is now the product's thumbnail.
+        "400":
+          description: Invalid fields.
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+        "401":
+          description: Not signed in.
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+        "403":
+          description: Signed in, but not an admin.
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+        "404":
+          description: Product not found, or the photo isn't one of its photos.
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
   /api/v1/staff/session:
     get:
       tags: [session]
@@ -1046,6 +1093,10 @@ components:
         totalStockOnHand:
           type: integer
           format: int32
+        thumbnailUrl:
+          type: [string, "null"]
+          description: Where to load the thumbnail's small size. Null when the product has no photo.
+          examples: [/media/products/12/3f2a9c1e-640.webp]
     ProductPhoto:
       type: object
       required: [id, url, smallUrl]
@@ -1061,6 +1112,13 @@ components:
           type: string
           description: Where to load the small size (up to 640 x 640), for lists and cards.
           examples: [/media/products/12/3f2a9c1e-640.webp]
+    SetProductThumbnailRequest:
+      type: object
+      required: [photoId]
+      properties:
+        photoId:
+          type: integer
+          format: int64
     AddProductPhotoRequest:
       type: object
       required: [large, small]
@@ -1126,6 +1184,10 @@ components:
           description: The product's photos, oldest first.
           items:
             $ref: "#/components/schemas/ProductPhoto"
+        thumbnailPhotoId:
+          type: [integer, "null"]
+          format: int64
+          description: Which of the photos is the thumbnail. Null when the product has no photo.
     ProductPage:
       type: object
       required: [items, page, size, totalItems, totalPages]

@@ -34,6 +34,9 @@ import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.security.test.context.support.WithMockUser;
 import org.springframework.test.web.servlet.assertj.MockMvcTester;
 import org.springframework.test.web.servlet.assertj.MvcTestResult;
+import org.springframework.transaction.PlatformTransactionManager;
+import org.springframework.transaction.TransactionDefinition;
+import org.springframework.transaction.support.TransactionTemplate;
 import org.springframework.util.FileSystemUtils;
 
 /** CAT-4 (#44): a product's photos, from the upload to the file a browser loads. */
@@ -50,29 +53,24 @@ class ProductPhotoApiTest {
     @Autowired JdbcClient jdbc;
     @Autowired ProductService productService;
     @Autowired CategoryService categoryService;
+    @Autowired ProductPhotoService photoService;
+    @Autowired PlatformTransactionManager transactionManager;
 
     @Value("${solidtech.media.directory}")
     Path mediaDirectory;
 
+    private long categoryId;
     private long productId;
 
     @BeforeEach
     void createProduct() {
-        long categoryId = categoryService.create("Mice", null).id();
-        productId =
-                productService
-                        .create(
-                                "Smallwolf Mouse",
-                                categoryId,
-                                null,
-                                0,
-                                null,
-                                new BigDecimal("25.00"))
-                        .id();
+        categoryId = categoryService.create("Mice", null).id();
+        productId = createProduct("Smallwolf Mouse");
     }
 
     @AfterEach
     void cleanUp() throws IOException {
+        jdbc.sql("update products set thumbnail_image_id = null").update();
         jdbc.sql("delete from product_images").update();
         jdbc.sql("delete from product_variants").update();
         jdbc.sql("delete from products").update();
@@ -208,6 +206,99 @@ class ProductPhotoApiTest {
     void anEmployeeCannotAddPhotos() throws Exception {
         assertProblem(upload(productId, WEBP, SMALL_WEBP), HttpStatus.FORBIDDEN, "FORBIDDEN");
         assertThat(storedFiles()).isEmpty();
+    }
+
+    @Test
+    @WithMockUser(roles = "ADMIN")
+    void theFirstPhotoIsTheThumbnailUntilAnAdminPicksAnother() throws Exception {
+        long first = idIn(upload(productId, WEBP, SMALL_WEBP));
+        long second = idIn(upload(productId, WEBP, SMALL_WEBP));
+        assertThat(thumbnailPhotoId()).isEqualTo(first);
+
+        assertThat(setThumbnail(productId, second)).hasStatus(HttpStatus.NO_CONTENT);
+
+        assertThat(thumbnailPhotoId()).isEqualTo(second);
+    }
+
+    @Test
+    @WithMockUser(roles = "ADMIN")
+    void theProductListShowsEachThumbnailInTheSmallSize() throws Exception {
+        String smallUrl = smallUrlIn(upload(productId, WEBP, SMALL_WEBP));
+        createProduct("Wrist rest");
+
+        assertThat(mvc.get().uri("/api/v1/staff/products?sort=name,asc"))
+                .hasStatusOk()
+                .bodyJson()
+                .extractingPath("$.items[*].thumbnailUrl")
+                .asArray()
+                .containsExactly(smallUrl, null);
+    }
+
+    @Test
+    @WithMockUser(roles = "ADMIN")
+    void anotherProductsPhotoCannotBeTheThumbnail() throws Exception {
+        long own = idIn(upload(productId, WEBP, SMALL_WEBP));
+        long foreign = idIn(upload(createProduct("Wrist rest"), WEBP, SMALL_WEBP));
+
+        assertProblem(setThumbnail(productId, foreign), HttpStatus.NOT_FOUND, "NOT_FOUND");
+
+        assertThat(thumbnailPhotoId()).isEqualTo(own);
+    }
+
+    @Test
+    @WithMockUser(roles = "ADMIN")
+    void savingTheDetailsDoesNotUndoAThumbnailSetMeanwhile() throws Exception {
+        upload(productId, WEBP, SMALL_WEBP);
+        long second = idIn(upload(productId, WEBP, SMALL_WEBP));
+        TransactionTemplate edit = new TransactionTemplate(transactionManager);
+        TransactionTemplate meanwhile = new TransactionTemplate(transactionManager);
+        meanwhile.setPropagationBehavior(TransactionDefinition.PROPAGATION_REQUIRES_NEW);
+
+        edit.executeWithoutResult(status -> {
+            productService.getById(productId);
+            meanwhile.executeWithoutResult(other -> photoService.setThumbnail(productId, second));
+            productService.update(
+                    productId, "New name", categoryId, null, false, 0, null, false, null);
+        });
+
+        assertThat(productService.getById(productId).name()).isEqualTo("New name");
+        assertThat(thumbnailPhotoId()).isEqualTo(second);
+    }
+
+    @Test
+    void anEmployeeCannotPickTheThumbnail() {
+        assertProblem(
+                mvc.put()
+                        .uri("/api/v1/staff/products/{id}/thumbnail", productId)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"photoId\": 1}")
+                        .with(user("employee").roles("EMPLOYEE"))
+                        .with(csrf())
+                        .exchange(),
+                HttpStatus.FORBIDDEN,
+                "FORBIDDEN");
+    }
+
+    private long createProduct(String name) {
+        return productService.create(name, categoryId, null, 0, null, new BigDecimal("25.00")).id();
+    }
+
+    private Long thumbnailPhotoId() {
+        return productService.getById(productId).thumbnailPhotoId();
+    }
+
+    private MvcTestResult setThumbnail(long product, long photo) {
+        return mvc.put()
+                .uri("/api/v1/staff/products/{id}/thumbnail", product)
+                .contentType(MediaType.APPLICATION_JSON)
+                .content("{\"photoId\": " + photo + "}")
+                .with(csrf())
+                .exchange();
+    }
+
+    private static long idIn(MvcTestResult answer) throws Exception {
+        Number id = JsonPath.read(answer.getResponse().getContentAsString(), "$.id");
+        return id.longValue();
     }
 
     private MvcTestResult upload(long product, byte[] large, byte[] small) {

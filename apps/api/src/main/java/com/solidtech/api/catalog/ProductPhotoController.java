@@ -2,6 +2,7 @@ package com.solidtech.api.catalog;
 
 import com.solidtech.api.generated.api.ProductPhotosApi;
 import com.solidtech.api.generated.model.ProductPhoto;
+import com.solidtech.api.generated.model.SetProductThumbnailRequest;
 import java.io.IOException;
 import java.io.UncheckedIOException;
 import org.springframework.http.HttpStatus;
@@ -26,6 +27,13 @@ class ProductPhotoController implements ProductPhotosApi {
             Long id, MultipartFile large, MultipartFile small) {
         ProductPhotoService.PhotoView added = service.add(id, contentOf(large), contentOf(small));
         return ResponseEntity.status(HttpStatus.CREATED).body(toModel(added));
+    }
+
+    @Override
+    @PreAuthorize("hasRole('ADMIN')")
+    public ResponseEntity<Void> setProductThumbnail(Long id, SetProductThumbnailRequest request) {
+        service.setThumbnail(id, request.getPhotoId());
+        return ResponseEntity.noContent().build();
     }
 
     static ProductPhoto toModel(ProductPhotoService.PhotoView view) {
