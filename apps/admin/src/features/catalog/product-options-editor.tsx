@@ -14,6 +14,8 @@ export const MAX_PRODUCT_VARIANTS = 100;
 
 export interface OptionDraft {
   id: string;
+  /** Saved option row key (e.g. `opt-11`) when an unsaved option matches a removed saved option. */
+  keyId?: string;
   name: string;
   values: string[];
   saved?: boolean;
@@ -59,7 +61,6 @@ export function countCombinations(options: OptionDraft[]): number {
 export interface BuildVariantRowsOptions {
   fallbackPrice?: string;
   hydratedRows?: VariantRowDraft[];
-  isEditing?: boolean;
 }
 
 /**
@@ -72,11 +73,12 @@ export function buildVariantRows(
   previousRows: VariantRowDraft[],
   config: BuildVariantRowsOptions = {},
 ): VariantRowDraft[] {
-  const { fallbackPrice = "", hydratedRows = [], isEditing = false } = config;
+  const { fallbackPrice = "", hydratedRows = [] } = config;
   const readyOptions = options
     .map((opt) => ({
-      id: opt.id,
+      id: opt.keyId ?? opt.id,
       name: opt.name.trim(),
+      saved: Boolean(opt.saved),
       values: opt.values.map((v) => v.trim()).filter((v) => v.length > 0),
     }))
     .filter((opt) => opt.name.length > 0 && opt.values.length > 0);
@@ -95,6 +97,19 @@ export function buildVariantRows(
 
   const prevOptionIds = new Set(previousRows[0]?.optionValues.map((sel) => sel.optionId) ?? []);
   const nextOptionIds = new Set(readyOptions.map((opt) => opt.id));
+  const savedByOptionId = new Map(readyOptions.map((opt) => [opt.id, opt.saved]));
+
+  const prevValuesByOptionId = new Map<string, Set<string>>();
+  for (const row of previousRows) {
+    for (const sel of row.optionValues) {
+      let seen = prevValuesByOptionId.get(sel.optionId);
+      if (!seen) {
+        seen = new Set<string>();
+        prevValuesByOptionId.set(sel.optionId, seen);
+      }
+      seen.add(normalizeKey(sel.value));
+    }
+  }
 
   const addedOption =
     prevOptionIds.size > 0 &&
@@ -120,7 +135,17 @@ export function buildVariantRows(
     }
   }
 
+  const unanimousPrice = (group: VariantRowDraft[]): string => {
+    if (group.length === 0) return "";
+    const prices = group.map((row) => row.price.trim());
+    if (prices.some((p) => p.length === 0)) return "";
+    return new Set(prices).size === 1 ? prices[0] : "";
+  };
+
   const resolveNewPrice = (optionValues: VariantSelectionDraft[], key: string): string => {
+    if (prevOptionIds.size === 0) {
+      return fallbackPrice;
+    }
     if (addedOption) {
       const parentKey = combinationKey(
         optionValues.filter((sel) => prevOptionIds.has(sel.optionId)),
@@ -128,16 +153,28 @@ export function buildVariantRows(
       return prevByKey.get(parentKey)?.price ?? "";
     }
     if (removedOption) {
-      const group = collapsedByKey.get(key) ?? [];
-      if (group.length === 0) return "";
-      const prices = group.map((row) => row.price.trim());
-      if (prices.some((p) => p.length === 0)) return "";
-      return new Set(prices).size === 1 ? prices[0] : "";
+      return unanimousPrice(collapsedByKey.get(key) ?? []);
     }
-    if (prevOptionIds.size === 0) {
-      return fallbackPrice;
-    }
-    return isEditing ? "" : fallbackPrice;
+
+    const changedOptions = optionValues.filter(
+      (sel) => !prevValuesByOptionId.get(sel.optionId)?.has(normalizeKey(sel.value)),
+    );
+    if (changedOptions.length !== 1) return "";
+    const changedOptionId = changedOptions[0].optionId;
+    if (savedByOptionId.get(changedOptionId)) return "";
+
+    const siblings = previousRows.filter((row) =>
+      optionValues.every(
+        (sel) =>
+          sel.optionId === changedOptionId ||
+          row.optionValues.some(
+            (prevSel) =>
+              prevSel.optionId === sel.optionId &&
+              normalizeKey(prevSel.value) === normalizeKey(sel.value),
+          ),
+      ),
+    );
+    return unanimousPrice(siblings);
   };
 
   const rows: VariantRowDraft[] = [];
@@ -533,14 +570,14 @@ export function ProductOptionsEditor({
                             <Badge tone={badge.tone}>{badge.label}</Badge>
                           </div>
                         </div>
-                        <div className="flex flex-col gap-1 md:order-2 md:items-end">
+                        <div className="flex w-full flex-col gap-1 md:order-2 md:w-auto md:items-end">
                           <label
                             htmlFor={`product-variant-price-${index}`}
                             className="type-caption text-ink-muted md:sr-only"
                           >
                             Price (USD)
                           </label>
-                          <div className="relative flex w-32 items-center">
+                          <div className="relative flex w-full items-center md:w-32">
                             <span
                               aria-hidden="true"
                               className="pointer-events-none absolute left-3 type-body-sm text-ink-muted"

@@ -277,7 +277,7 @@ describe("buildVariantRows", () => {
         { id: "opt-color", name: "Color", values: ["Black", "White"] },
       ],
       priced,
-      { fallbackPrice: "9.00", isEditing: true },
+      { fallbackPrice: "9.00" },
     );
 
     expect(expanded.map((row) => ({ label: row.label, price: row.price }))).toEqual([
@@ -307,7 +307,7 @@ describe("buildVariantRows", () => {
         { id: "opt-len", name: "Length", values: ["1m", "2m"], saved: true },
       ],
       initial,
-      { fallbackPrice: "4.00", isEditing: true },
+      { fallbackPrice: "4.00" },
     );
 
     expect(expanded.find((row) => row.label === "Black / 1m")?.price).toBe("4.00");
@@ -316,37 +316,108 @@ describe("buildVariantRows", () => {
     expect(expanded.find((row) => row.label === "Red / 2m")?.price).toBe("");
   });
 
-  test("4. adding a value on New product takes the valid price from the Price box, otherwise blank", () => {
-    const first = buildVariantRows(
-      [
-        { id: "1", name: "Color", values: ["Black", "White"] },
-        { id: "2", name: "Length", values: ["1m", "2m"] },
-      ],
+  test("4. adding a value to an unsaved option copies matching sibling rows' price, otherwise blank", () => {
+    // New product: Price 5.00, Length 1m=5.00 and 2m=8.00, add Color=Black then White.
+    const lengthRows = buildVariantRows(
+      [{ id: "opt-len", name: "Length", values: ["1m", "2m"] }],
       [],
-      { fallbackPrice: "3.00", isEditing: false },
-    );
-    const edited = first.map((row, idx) => (idx === 1 ? { ...row, price: "4.50" } : row));
+      { fallbackPrice: "5.00" },
+    ).map((row) => (row.label === "2m" ? { ...row, price: "8.00" } : row));
 
-    const withSeed = buildVariantRows(
+    const withBlack = buildVariantRows(
       [
-        { id: "1", name: "Color", values: ["Black", "White", "Blue"] },
-        { id: "2", name: "Length", values: ["1m", "2m"] },
+        { id: "opt-len", name: "Length", values: ["1m", "2m"] },
+        { id: "opt-color", name: "Color", values: ["Black"] },
       ],
-      edited,
-      { fallbackPrice: "3.00", isEditing: false },
+      lengthRows,
+      { fallbackPrice: "5.00" },
     );
-    expect(withSeed.find((row) => row.label === "Black / 2m")?.price).toBe("4.50");
-    expect(withSeed.find((row) => row.label === "Blue / 1m")?.price).toBe("3.00");
+    expect(withBlack.map((row) => ({ label: row.label, price: row.price }))).toEqual([
+      { label: "1m / Black", price: "5.00" },
+      { label: "2m / Black", price: "8.00" },
+    ]);
 
-    const withoutSeed = buildVariantRows(
+    const withWhite = buildVariantRows(
       [
-        { id: "1", name: "Color", values: ["Black", "White", "Blue"] },
-        { id: "2", name: "Length", values: ["1m", "2m"] },
+        { id: "opt-len", name: "Length", values: ["1m", "2m"] },
+        { id: "opt-color", name: "Color", values: ["Black", "White"] },
       ],
-      edited,
-      { fallbackPrice: "", isEditing: false },
+      withBlack,
+      { fallbackPrice: "5.00" },
     );
-    expect(withoutSeed.find((row) => row.label === "Blue / 1m")?.price).toBe("");
+    expect(withWhite.map((row) => ({ label: row.label, price: row.price }))).toEqual([
+      { label: "1m / Black", price: "5.00" },
+      { label: "1m / White", price: "5.00" },
+      { label: "2m / Black", price: "8.00" },
+      { label: "2m / White", price: "8.00" },
+    ]);
+
+    // Single unsaved option with differing prices (1m=5.00, 2m=8.00): adding 3m starts blank.
+    const withThreeM = buildVariantRows(
+      [{ id: "opt-len", name: "Length", values: ["1m", "2m", "3m"] }],
+      lengthRows,
+      { fallbackPrice: "5.00" },
+    );
+    expect(withThreeM.map((row) => ({ label: row.label, price: row.price }))).toEqual([
+      { label: "1m", price: "5.00" },
+      { label: "2m", price: "8.00" },
+      { label: "3m", price: "" },
+    ]);
+
+    // Single unsaved option with matching price (Black=9.00): adding White gets 9.00.
+    const singleBlack = buildVariantRows(
+      [{ id: "opt-color", name: "Color", values: ["Black"] }],
+      [],
+      { fallbackPrice: "9.00" },
+    );
+    const blackAndWhite = buildVariantRows(
+      [{ id: "opt-color", name: "Color", values: ["Black", "White"] }],
+      singleBlack,
+      { fallbackPrice: "" },
+    );
+    expect(blackAndWhite.map((row) => ({ label: row.label, price: row.price }))).toEqual([
+      { label: "Black", price: "9.00" },
+      { label: "White", price: "9.00" },
+    ]);
+  });
+
+  test("4b. adding a second value to a new unsaved option on Edit product copies matching sibling prices", () => {
+    const savedLengthRows = buildVariantRows(
+      [{ id: "opt-len", name: "Length", values: ["1m", "2m"], saved: true }],
+      [],
+      { fallbackPrice: "" },
+    ).map((row) => ({
+      ...row,
+      price: row.label === "1m" ? "4.00" : "6.00",
+    }));
+
+    const withBlack = buildVariantRows(
+      [
+        { id: "opt-len", name: "Length", values: ["1m", "2m"], saved: true },
+        { id: "new-color", name: "Color", values: ["Black"], saved: false },
+      ],
+      savedLengthRows,
+      { fallbackPrice: "4.00" },
+    );
+    expect(withBlack.map((row) => ({ label: row.label, price: row.price }))).toEqual([
+      { label: "1m / Black", price: "4.00" },
+      { label: "2m / Black", price: "6.00" },
+    ]);
+
+    const withWhite = buildVariantRows(
+      [
+        { id: "opt-len", name: "Length", values: ["1m", "2m"], saved: true },
+        { id: "new-color", name: "Color", values: ["Black", "White"], saved: false },
+      ],
+      withBlack,
+      { fallbackPrice: "4.00" },
+    );
+    expect(withWhite.map((row) => ({ label: row.label, price: row.price }))).toEqual([
+      { label: "1m / Black", price: "4.00" },
+      { label: "1m / White", price: "4.00" },
+      { label: "2m / Black", price: "6.00" },
+      { label: "2m / White", price: "6.00" },
+    ]);
   });
 
   test("5. removing an option keeps the price only when all collapsed rows share the same price", () => {
@@ -368,7 +439,7 @@ describe("buildVariantRows", () => {
     const collapsed = buildVariantRows(
       [{ id: "opt-color", name: "Color", values: ["Black", "White"] }],
       matrix,
-      { fallbackPrice: "4.00", isEditing: true },
+      { fallbackPrice: "4.00" },
     );
 
     expect(collapsed.map((row) => ({ label: row.label, price: row.price }))).toEqual([
@@ -980,10 +1051,14 @@ describe("CreateProductPage with options and variants", () => {
     expect(removeBtn).not.toBeNull();
     expect(removeBtn?.className).toContain("tap-target");
 
-    // 3. Only one price input per variant (no separate mobile duplicate input).
+    // 3. Only one price input per variant (no separate mobile duplicate input), full-width on phones.
     expect(container.querySelectorAll('input[id^="product-variant-price-"]')).toHaveLength(1);
-    expect(container.querySelector("#product-variant-price-0")).not.toBeNull();
+    const variantPriceInput = container.querySelector<HTMLInputElement>("#product-variant-price-0");
+    expect(variantPriceInput).not.toBeNull();
     expect(container.querySelector("#product-variant-price-mobile-0")).toBeNull();
+    expect(variantPriceInput?.parentElement?.className).toContain("w-full");
+    expect(variantPriceInput?.parentElement?.className).toContain("md:w-32");
+    expect(variantPriceInput?.parentElement?.parentElement?.className).toContain("w-full");
 
     await act(async () => {
       root.unmount();
@@ -1293,6 +1368,131 @@ describe("EditProductPage with options and variants", () => {
       description: "Braided cable",
       options: [],
     });
+
+    await act(async () => {
+      root.unmount();
+    });
+  });
+
+  test("removing a saved option and adding it back by name restores saved prices, stock, and clears archive warning", async () => {
+    vi.stubGlobal(
+      "fetch",
+      vi.fn((input: RequestInfo | URL) => {
+        const url =
+          typeof input === "string" ? input : input instanceof URL ? input.href : input.url;
+        if (url.endsWith("/api/v1/staff/session")) {
+          return Promise.resolve(jsonResponse(adminSession));
+        }
+        if (url.endsWith("/api/v1/staff/categories")) {
+          return Promise.resolve(jsonResponse(sampleCategories));
+        }
+        if (url.endsWith("/api/v1/staff/products/42")) {
+          return Promise.resolve(jsonResponse(cableDetail));
+        }
+        return Promise.resolve(jsonResponse({ code: "NOT_FOUND" }, 404));
+      }),
+    );
+
+    const queryClient = new QueryClient({
+      defaultOptions: { queries: { retry: false } },
+    });
+    const router = createRouter({
+      routeTree,
+      history: createMemoryHistory({ initialEntries: ["/products/42/edit"] }),
+      context: { queryClient },
+    });
+
+    const container = document.createElement("div");
+    document.body.appendChild(container);
+    const root = createRoot(container);
+
+    await act(async () => {
+      root.render(
+        <QueryClientProvider client={queryClient}>
+          <RouterProvider router={router} />
+        </QueryClientProvider>,
+      );
+    });
+    await flushUi();
+
+    const setInput = (el: HTMLInputElement, val: string) => {
+      const descriptor = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value");
+      descriptor?.set?.call(el, val);
+      el.dispatchEvent(new Event("input", { bubbles: true }));
+      el.dispatchEvent(new Event("change", { bubbles: true }));
+    };
+
+    // 1. Remove saved option Length.
+    await act(async () => {
+      container
+        .querySelector<HTMLButtonElement>('button[aria-label="Remove option Length"]')
+        ?.click();
+    });
+    await flushUi();
+    expect(container.textContent).toContain("2 existing variants with stock will be archived");
+
+    // 2. Add a new option named " length " with 1m and 2m -> matches removed saved option Length.
+    await act(async () => {
+      const addBtn = [...container.querySelectorAll("button")].find(
+        (b) => b.textContent?.trim() === "Add option",
+      );
+      addBtn?.click();
+    });
+    await act(async () => {
+      const nameInput = container.querySelector<HTMLInputElement>("#product-option-name-1");
+      expect(nameInput).not.toBeNull();
+      if (nameInput) setInput(nameInput, " length ");
+    });
+    for (const val of ["1m", "2m"]) {
+      await act(async () => {
+        const valInput = container.querySelector<HTMLInputElement>("#product-option-value-1");
+        if (valInput) setInput(valInput, val);
+      });
+      await act(async () => {
+        const addValBtns = [...container.querySelectorAll("button")].filter(
+          (b) => b.textContent?.trim() === "Add value",
+        );
+        addValBtns[1]?.click();
+      });
+    }
+    await flushUi();
+
+    // All 4 saved prices and stock counts are restored, and the warning is gone.
+    expect(container.querySelector<HTMLInputElement>("#product-variant-price-0")?.value).toBe(
+      "4.00",
+    );
+    expect(container.querySelector<HTMLInputElement>("#product-variant-price-1")?.value).toBe(
+      "6.00",
+    );
+    expect(container.querySelector<HTMLInputElement>("#product-variant-price-2")?.value).toBe(
+      "4.25",
+    );
+    expect(container.querySelector<HTMLInputElement>("#product-variant-price-3")?.value).toBe(
+      "6.25",
+    );
+    expect(container.textContent).toContain("8 on hand");
+    expect(container.textContent).toContain("3 on hand");
+    expect(container.textContent).not.toContain("will be archived");
+
+    // 3. Renaming it away to "Size" reverts to its draft id and brings the archive warning back.
+    await act(async () => {
+      const nameInput = container.querySelector<HTMLInputElement>("#product-option-name-1");
+      if (nameInput) setInput(nameInput, "Size");
+    });
+    await flushUi();
+    expect(container.textContent).toContain("2 existing variants with stock will be archived");
+
+    // 4. Typing a saved option name still in the list ("Color") still fails duplicate validation.
+    await act(async () => {
+      const nameInput = container.querySelector<HTMLInputElement>("#product-option-name-1");
+      if (nameInput) setInput(nameInput, "Color");
+    });
+    await act(async () => {
+      const form = container.querySelector("form");
+      form?.dispatchEvent(new Event("submit", { bubbles: true, cancelable: true }));
+    });
+    await flushUi();
+    expect(container.textContent).toContain('Option "Color" is already listed.');
 
     await act(async () => {
       root.unmount();

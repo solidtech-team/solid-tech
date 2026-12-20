@@ -2063,6 +2063,190 @@ class ProductApiTest {
                 .isEqualTo("VALIDATION_FAILED");
     }
 
+    @Test
+    @WithMockUser(roles = "ADMIN")
+    void createAndUpdateRejectNullCharacterInTextFieldsAndAllowMultilineDescription()
+            throws Exception {
+        long categoryId = categoryService.create("Cables", null).id();
+
+        // Multi-line description succeeds on create and preserves newlines verbatim.
+        var created =
+                mvc.post()
+                        .uri("/api/v1/staff/products")
+                        .with(csrf())
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(
+                                """
+                                {
+                                  "name": "Braided USB-C Cable",
+                                  "categoryId": %d,
+                                  "description": "Line 1\\nLine 2",
+                                  "warrantyDays": 30,
+                                  "options": [{ "name": "Color", "values": ["Black"] }],
+                                  "variants": [
+                                    {
+                                      "optionValues": [{ "optionName": "Color", "value": "Black" }],
+                                      "price": "5.00"
+                                    }
+                                  ]
+                                }
+                                """
+                                        .formatted(categoryId))
+                        .exchange();
+        assertThat(created)
+                .hasStatus(HttpStatus.CREATED)
+                .bodyJson()
+                .extractingPath("$.description")
+                .isEqualTo("Line 1\nLine 2");
+
+        long productId =
+                jdbc.sql("select id from products where slug = 'braided-usb-c-cable'")
+                        .query(Long.class)
+                        .single();
+
+        // Multi-line description also succeeds on update.
+        assertThat(
+                        mvc.patch()
+                                .uri("/api/v1/staff/products/{id}", productId)
+                                .with(csrf())
+                                .contentType(MediaType.APPLICATION_JSON)
+                                .content(
+                                        """
+                                        {
+                                          "name": "Braided USB-C Cable",
+                                          "categoryId": %d,
+                                          "description": "Updated line 1\\nUpdated line 2",
+                                          "warrantyDays": 30,
+                                          "options": [{ "name": "Color", "values": ["Black"] }],
+                                          "variants": [
+                                            {
+                                              "optionValues": [{ "optionName": "Color", "value": "Black" }],
+                                              "price": "5.00"
+                                            }
+                                          ]
+                                        }
+                                        """
+                                                .formatted(categoryId)))
+                .hasStatusOk()
+                .bodyJson()
+                .extractingPath("$.description")
+                .isEqualTo("Updated line 1\nUpdated line 2");
+
+        // U+0000 in any product/option/variant text field is rejected with 400 VALIDATION_FAILED
+        // on both POST and PATCH (never reaching PostgreSQL as a 500).
+        List<String> invalidPayloads =
+                List.of(
+                        // name
+                        """
+                        {
+                          "name": "Bad\\u0000Name",
+                          "categoryId": %d,
+                          "warrantyDays": 30,
+                          "price": "5.00"
+                        }
+                        """
+                                .formatted(categoryId),
+                        // description
+                        """
+                        {
+                          "name": "Valid Name",
+                          "categoryId": %d,
+                          "description": "Line 1\\u0000Line 2",
+                          "warrantyDays": 30,
+                          "price": "5.00"
+                        }
+                        """
+                                .formatted(categoryId),
+                        // options[0].name
+                        """
+                        {
+                          "name": "Valid Name",
+                          "categoryId": %d,
+                          "warrantyDays": 30,
+                          "options": [{ "name": "Col\\u0000or", "values": ["Black"] }],
+                          "variants": [
+                            {
+                              "optionValues": [{ "optionName": "Color", "value": "Black" }],
+                              "price": "5.00"
+                            }
+                          ]
+                        }
+                        """
+                                .formatted(categoryId),
+                        // options[0].values[0]
+                        """
+                        {
+                          "name": "Valid Name",
+                          "categoryId": %d,
+                          "warrantyDays": 30,
+                          "options": [{ "name": "Color", "values": ["Bla\\u0000ck"] }],
+                          "variants": [
+                            {
+                              "optionValues": [{ "optionName": "Color", "value": "Black" }],
+                              "price": "5.00"
+                            }
+                          ]
+                        }
+                        """
+                                .formatted(categoryId),
+                        // variants[0].optionValues[0].optionName
+                        """
+                        {
+                          "name": "Valid Name",
+                          "categoryId": %d,
+                          "warrantyDays": 30,
+                          "options": [{ "name": "Color", "values": ["Black"] }],
+                          "variants": [
+                            {
+                              "optionValues": [{ "optionName": "Col\\u0000or", "value": "Black" }],
+                              "price": "5.00"
+                            }
+                          ]
+                        }
+                        """
+                                .formatted(categoryId),
+                        // variants[0].optionValues[0].value
+                        """
+                        {
+                          "name": "Valid Name",
+                          "categoryId": %d,
+                          "warrantyDays": 30,
+                          "options": [{ "name": "Color", "values": ["Black"] }],
+                          "variants": [
+                            {
+                              "optionValues": [{ "optionName": "Color", "value": "Bla\\u0000ck" }],
+                              "price": "5.00"
+                            }
+                          ]
+                        }
+                        """
+                                .formatted(categoryId));
+
+        for (String payload : invalidPayloads) {
+            assertThat(
+                            mvc.post()
+                                    .uri("/api/v1/staff/products")
+                                    .with(csrf())
+                                    .contentType(MediaType.APPLICATION_JSON)
+                                    .content(payload))
+                    .hasStatus(HttpStatus.BAD_REQUEST)
+                    .bodyJson()
+                    .extractingPath("$.code")
+                    .isEqualTo("VALIDATION_FAILED");
+
+            assertThat(
+                            mvc.patch()
+                                    .uri("/api/v1/staff/products/{id}", productId)
+                                    .with(csrf())
+                                    .contentType(MediaType.APPLICATION_JSON)
+                                    .content(payload))
+                    .hasStatus(HttpStatus.BAD_REQUEST)
+                    .bodyJson()
+                    .extractingPath("$.code")
+                    .isEqualTo("VALIDATION_FAILED");
+        }
+    }
+
     private static String buildSingleValueOptionsJson(long categoryId, String name, int count) {
         StringBuilder optionsJson = new StringBuilder("[");
         StringBuilder selectionsJson = new StringBuilder("[");

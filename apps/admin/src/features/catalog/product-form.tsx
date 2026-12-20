@@ -338,6 +338,31 @@ interface ProductSubmitPayload {
   variants: ProductVariantInput[];
 }
 
+function attachRestoredOptionKeyIds(
+  nextOptions: OptionDraft[],
+  savedProductOptions: ProductDetail["options"],
+): OptionDraft[] {
+  if (savedProductOptions.length === 0) return nextOptions;
+  const presentSavedIds = new Set(nextOptions.filter((opt) => opt.saved).map((opt) => opt.id));
+  const removedSavedByName = new Map<string, string>();
+  for (const savedOpt of savedProductOptions) {
+    const savedKeyId = `opt-${savedOpt.id}`;
+    if (!presentSavedIds.has(savedKeyId)) {
+      removedSavedByName.set(normalizeKey(savedOpt.name), savedKeyId);
+    }
+  }
+  const claimed = new Set<string>();
+  return nextOptions.map((opt) => {
+    if (opt.saved) return opt;
+    const matchedSavedKeyId = removedSavedByName.get(normalizeKey(opt.name));
+    if (matchedSavedKeyId && !claimed.has(matchedSavedKeyId)) {
+      claimed.add(matchedSavedKeyId);
+      return { ...opt, keyId: matchedSavedKeyId };
+    }
+    return opt.keyId != null ? { ...opt, keyId: undefined } : opt;
+  });
+}
+
 function hydrateOptions(product?: ProductDetail): OptionDraft[] {
   if (!product || product.options.length === 0) return [];
   return product.options.map((opt) => ({
@@ -481,16 +506,15 @@ function ProductFormLayout({
   }, [isEditing, options.length, product, variantRows]);
 
   const hydratedProductVariants = useMemo(() => hydrateVariants(product), [product]);
-  const hasSavedOptions = isEditing && product.options.length > 0;
 
   const syncVariants = (nextOptions: OptionDraft[], previousRows: VariantRowDraft[]) => {
     const seedPrice = form.getValues("price").trim();
     const fallback = MoneyRegExp.test(seedPrice) ? seedPrice : "";
+    const resolvedOptions = attachRestoredOptionKeyIds(nextOptions, product?.options ?? []);
     const sourceRows = previousRows.length > 0 ? previousRows : lastVariantRowsRef.current;
-    const nextRows = buildVariantRows(nextOptions, sourceRows, {
+    const nextRows = buildVariantRows(resolvedOptions, sourceRows, {
       fallbackPrice: fallback,
       hydratedRows: hydratedProductVariants,
-      isEditing: hasSavedOptions,
     });
     setVariantRows(nextRows);
     if (nextOptions.length === 0) {

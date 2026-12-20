@@ -962,6 +962,7 @@ components:
           type: string
           minLength: 1
           maxLength: 50
+          pattern: "^[^\\x00]*$"
           examples: [Color]
         values:
           type: array
@@ -971,6 +972,7 @@ components:
             type: string
             minLength: 1
             maxLength: 50
+            pattern: "^[^\\x00]*$"
           examples: [["Black", "White"]]
     VariantOptionValueInput:
       type: object
@@ -980,11 +982,13 @@ components:
           type: string
           minLength: 1
           maxLength: 50
+          pattern: "^[^\\x00]*$"
           examples: [Color]
         value:
           type: string
           minLength: 1
           maxLength: 50
+          pattern: "^[^\\x00]*$"
           examples: [Black]
     ProductVariantInput:
       type: object
@@ -1149,6 +1153,7 @@ components:
           type: string
           minLength: 1
           maxLength: 150
+          pattern: "^[^\\x00]*$"
           examples: [Smallwolf Mouse]
         categoryId:
           type: integer
@@ -1156,6 +1161,7 @@ components:
         description:
           type: [string, "null"]
           maxLength: 5000
+          pattern: "^[^\\x00]*$"
           examples: [Lightweight wireless gaming mouse.]
         warrantyDays:
           type: integer
@@ -1193,6 +1199,7 @@ components:
           type: string
           minLength: 1
           maxLength: 150
+          pattern: "^[^\\x00]*$"
           examples: [Smallwolf Mouse Pro]
         categoryId:
           type: integer
@@ -1200,6 +1207,7 @@ components:
         description:
           type: [string, "null"]
           maxLength: 5000
+          pattern: "^[^\\x00]*$"
           description: Omit or send null to keep the current description; send "" to clear it.
           examples: [Updated description.]
         warrantyDays:
