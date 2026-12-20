@@ -442,6 +442,119 @@ paths:
             application/problem+json:
               schema:
                 $ref: "#/components/schemas/ProblemDetail"
+  /api/v1/staff/variants/search:
+    get:
+      tags: [products]
+      operationId: searchStaffVariants
+      summary: Search active product variants by product name and option values for staff
+      description: |
+        Matches active variants of active products where every whitespace-separated search token
+        matches the product name or any of the variant's option values (case-insensitive). Returns
+        available stock (on hand minus active unexpired reservations) and never includes cost or
+        profit fields. Reused by POS and receiving.
+      parameters:
+        - name: q
+          in: query
+          required: false
+          description: Search text (e.g. "smallwolf black"). Omit or leave blank to browse active variants.
+          schema:
+            type: string
+            maxLength: 100
+        - name: page
+          in: query
+          required: false
+          schema:
+            type: integer
+            format: int32
+            minimum: 0
+            default: 0
+        - name: size
+          in: query
+          required: false
+          schema:
+            type: integer
+            format: int32
+            minimum: 1
+            maximum: 50
+            default: 20
+      responses:
+        "200":
+          description: A page of matching active variants without cost fields.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/VariantSearchPage"
+        "400":
+          description: Invalid query or paging parameters.
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+        "401":
+          description: Not signed in.
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+  /api/v1/staff/admin/variants/search:
+    get:
+      tags: [products]
+      operationId: searchAdminVariants
+      summary: Search active product variants with weighted average cost (admin only)
+      description: |
+        Same active-variant matching and available-stock calculation as /api/v1/staff/variants/search,
+        with each variant's weighted average cost included for admin screens only. Employees receive
+        403 FORBIDDEN.
+      parameters:
+        - name: q
+          in: query
+          required: false
+          description: Search text (e.g. "smallwolf black"). Omit or leave blank to browse active variants.
+          schema:
+            type: string
+            maxLength: 100
+        - name: page
+          in: query
+          required: false
+          schema:
+            type: integer
+            format: int32
+            minimum: 0
+            default: 0
+        - name: size
+          in: query
+          required: false
+          schema:
+            type: integer
+            format: int32
+            minimum: 1
+            maximum: 50
+            default: 20
+      responses:
+        "200":
+          description: A page of matching active variants including weighted average cost.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/AdminVariantSearchPage"
+        "400":
+          description: Invalid query or paging parameters.
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+        "401":
+          description: Not signed in.
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+        "403":
+          description: Signed in, but not an admin.
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
   /api/v1/staff/session:
     get:
       tags: [session]
@@ -1133,6 +1246,97 @@ components:
           type: array
           items:
             $ref: "#/components/schemas/ProductSummary"
+        page:
+          type: integer
+          format: int32
+        size:
+          type: integer
+          format: int32
+        totalItems:
+          type: integer
+          format: int64
+        totalPages:
+          type: integer
+          format: int32
+    VariantSearchItem:
+      type: object
+      required:
+        [variantId, productId, productName, price, availableStock]
+      properties:
+        variantId:
+          type: integer
+          format: int64
+        productId:
+          type: integer
+          format: int64
+        productName:
+          type: string
+          examples: [Smallwolf Mouse]
+        variantLabel:
+          type: [string, "null"]
+          description: Option values joined with ", " in option position order, or null for a single default variant.
+          examples: ["Black, 1m"]
+        price:
+          $ref: "#/components/schemas/Money"
+        availableStock:
+          type: integer
+          format: int32
+          description: Stock on hand minus active unexpired reservations, clamped at 0.
+    VariantSearchPage:
+      type: object
+      required: [items, page, size, totalItems, totalPages]
+      properties:
+        items:
+          type: array
+          items:
+            $ref: "#/components/schemas/VariantSearchItem"
+        page:
+          type: integer
+          format: int32
+        size:
+          type: integer
+          format: int32
+        totalItems:
+          type: integer
+          format: int64
+        totalPages:
+          type: integer
+          format: int32
+    AdminVariantSearchItem:
+      type: object
+      required:
+        [variantId, productId, productName, price, avgCost, availableStock]
+      properties:
+        variantId:
+          type: integer
+          format: int64
+        productId:
+          type: integer
+          format: int64
+        productName:
+          type: string
+          examples: [Smallwolf Mouse]
+        variantLabel:
+          type: [string, "null"]
+          description: Option values joined with ", " in option position order, or null for a single default variant.
+          examples: ["Black, 1m"]
+        price:
+          $ref: "#/components/schemas/Money"
+        avgCost:
+          $ref: "#/components/schemas/Money"
+          description: Weighted average cost rounded half-up to two decimal places for display (admin only).
+        availableStock:
+          type: integer
+          format: int32
+          description: Stock on hand minus active unexpired reservations, clamped at 0.
+    AdminVariantSearchPage:
+      type: object
+      required: [items, page, size, totalItems, totalPages]
+      properties:
+        items:
+          type: array
+          items:
+            $ref: "#/components/schemas/AdminVariantSearchItem"
         page:
           type: integer
           format: int32

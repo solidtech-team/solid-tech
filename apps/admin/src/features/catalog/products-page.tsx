@@ -2,6 +2,8 @@ import {
   problemNotice,
   useListStaffCategories,
   useListStaffProducts,
+  useSearchAdminVariants,
+  useSearchStaffVariants,
   type ListStaffProductsSort,
   type ProductSummary,
 } from "@solid-tech/api-client";
@@ -16,6 +18,7 @@ import {
   noticeTone,
 } from "@solid-tech/ui/components/callout";
 import { Card, CardFooter } from "@solid-tech/ui/components/card";
+import { Input } from "@solid-tech/ui/components/input";
 import { Select } from "@solid-tech/ui/components/select";
 import {
   Table,
@@ -26,10 +29,18 @@ import {
   TableRow,
 } from "@solid-tech/ui/components/table";
 import { Link, useNavigate } from "@tanstack/react-router";
-import { ChevronLeftIcon, ChevronRightIcon, PackageIcon, PlusIcon } from "lucide-react";
-import type { MouseEvent } from "react";
+import {
+  ChevronLeftIcon,
+  ChevronRightIcon,
+  PackageIcon,
+  PlusIcon,
+  SearchIcon,
+  XIcon,
+} from "lucide-react";
+import { useEffect, useState, type FormEvent, type MouseEvent } from "react";
 import { AddAction } from "@/components/add-action";
 import { ProductsHeader } from "@/features/catalog/products-header";
+import { VariantSearchResults } from "@/features/catalog/variant-search-results";
 import { useStaffSession } from "@/lib/staff-session";
 import { cn } from "@/lib/utils";
 
@@ -55,11 +66,16 @@ function formatWarranty(days: number): string {
   return `${days} days`;
 }
 
+const SEARCH_DEBOUNCE_MS = 250;
+const MAX_VARIANT_SEARCH_SIZE = 50;
+
 export function ProductsPage({
+  q = "",
   page,
   size,
   sort,
 }: {
+  q?: string;
   page: number;
   size: number;
   sort: ListStaffProductsSort;
@@ -68,7 +84,26 @@ export function ProductsPage({
   const isAdmin = role === "admin";
   const navigate = useNavigate({ from: "/products/" });
 
-  const productsQuery = useListStaffProducts({ page, size, sort });
+  const [searchDraft, setSearchDraft] = useState(q);
+  useEffect(() => {
+    setSearchDraft(q);
+  }, [q]);
+
+  const trimmedQuery = q.trim();
+  const isSearching = trimmedQuery.length > 0;
+
+  const productsQuery = useListStaffProducts(
+    { page, size, sort },
+    { query: { enabled: !isSearching } },
+  );
+  const searchParams = { q: trimmedQuery, page, size: Math.min(size, MAX_VARIANT_SEARCH_SIZE) };
+  const adminVariantSearchQuery = useSearchAdminVariants(searchParams, {
+    query: { enabled: isSearching && isAdmin },
+  });
+  const staffVariantSearchQuery = useSearchStaffVariants(searchParams, {
+    query: { enabled: isSearching && !isAdmin },
+  });
+  const variantSearchQuery = isAdmin ? adminVariantSearchQuery : staffVariantSearchQuery;
   const categoriesQuery = useListStaffCategories({
     query: { enabled: isAdmin },
   });
@@ -77,23 +112,85 @@ export function ProductsPage({
   const items = data?.items ?? [];
   const totalItems = data?.totalItems ?? 0;
   const totalPages = data?.totalPages ?? 0;
+
+  const searchData = variantSearchQuery.data;
+  const searchItems = searchData?.items ?? [];
+  const searchTotalItems = searchData?.totalItems ?? 0;
+  const searchTotalPages = searchData?.totalPages ?? 0;
+
   const activeCategoriesCount = categoriesQuery.data
     ? categoriesQuery.data.filter((c) => c.isActive).length
     : undefined;
 
-  const subtitle = productsQuery.isSuccess
-    ? `${totalItems} ${totalItems === 1 ? "product" : "products"} in the catalog.`
-    : "Browse products, prices and live stock.";
+  const subtitle = isSearching
+    ? variantSearchQuery.isSuccess
+      ? `${searchTotalItems} matching ${searchTotalItems === 1 ? "variant" : "variants"} for "${trimmedQuery}".`
+      : `Searching active variants for "${trimmedQuery}"…`
+    : productsQuery.isSuccess
+      ? `${totalItems} ${totalItems === 1 ? "product" : "products"} in the catalog.`
+      : "Browse products, prices and live stock.";
 
-  const updateSearch = (next: { page?: number; sort?: ListStaffProductsSort }) => {
+  const updateSearch = (next: { q?: string; page?: number; sort?: ListStaffProductsSort }) => {
     void navigate({
-      search: (prev) => ({
-        ...prev,
-        ...next,
-      }),
+      search: (prev) => {
+        const merged = { ...prev, ...next };
+        if (next.q !== undefined) {
+          const normalized = next.q.trim();
+          merged.q = normalized.length > 0 ? normalized : undefined;
+        }
+        return merged;
+      },
       replace: true,
     });
   };
+
+  useEffect(() => {
+    const normalizedDraft = searchDraft.trim();
+    if (normalizedDraft === trimmedQuery) {
+      return;
+    }
+    const timer = window.setTimeout(() => {
+      void navigate({
+        search: (prev) => ({
+          ...prev,
+          q: normalizedDraft.length > 0 ? normalizedDraft : undefined,
+          page: 0,
+        }),
+        replace: true,
+      });
+    }, SEARCH_DEBOUNCE_MS);
+    return () => window.clearTimeout(timer);
+  }, [navigate, searchDraft, trimmedQuery]);
+
+  const handleSearchSubmit = (event: FormEvent<HTMLFormElement>) => {
+    event.preventDefault();
+    updateSearch({ q: searchDraft, page: 0 });
+  };
+
+  const handleClearSearch = () => {
+    setSearchDraft("");
+    updateSearch({ q: "", page: 0 });
+  };
+
+  const activeError = isSearching
+    ? variantSearchQuery.isError
+      ? variantSearchQuery.error
+      : null
+    : productsQuery.isError
+      ? productsQuery.error
+      : null;
+
+  const toolbarSummary = isSearching
+    ? variantSearchQuery.isSuccess
+      ? searchTotalItems === 0
+        ? "No matching variants"
+        : `Showing ${searchItems.length} of ${searchTotalItems} variants`
+      : "Searching variants…"
+    : productsQuery.isSuccess
+      ? totalItems === 0
+        ? "No products yet"
+        : `Showing ${items.length} of ${totalItems}`
+      : "Loading products…";
 
   return (
     <div className="flex max-w-content-max flex-col gap-6">
@@ -104,126 +201,179 @@ export function ProductsPage({
         actions={isAdmin ? <AddAction label="New product" to="/products/new" /> : undefined}
       />
 
-      {productsQuery.isError ? (
-        <ProductsError error={productsQuery.error} onRetry={() => void productsQuery.refetch()} />
-      ) : (
-        <Card className="overflow-hidden">
-          <div className="flex flex-wrap items-center justify-between gap-3 border-b border-line px-5 py-3">
-            <p className="type-body-sm text-ink-muted tabular-nums">
-              {productsQuery.isSuccess
-                ? totalItems === 0
-                  ? "No products yet"
-                  : `Showing ${items.length} of ${totalItems}`
-                : "Loading products…"}
-            </p>
-            <div className="flex items-center gap-2">
-              <label htmlFor="products-sort" className="type-caption text-ink-muted">
-                Sort
-              </label>
-              <Select
-                id="products-sort"
-                value={sort}
-                onChange={(event) =>
-                  updateSearch({
-                    page: 0,
-                    sort: event.target.value as ListStaffProductsSort,
-                  })
+      <Card className="overflow-hidden">
+        <div className="flex flex-col gap-3 border-b border-line px-5 py-3 md:flex-row md:items-center md:justify-between">
+          <form role="search" onSubmit={handleSearchSubmit} className="relative w-full md:max-w-md">
+            <SearchIcon
+              aria-hidden="true"
+              strokeWidth={2}
+              className="pointer-events-none absolute top-1/2 left-3 size-5 -translate-y-1/2 text-ink-muted"
+            />
+            <Input
+              type="search"
+              value={searchDraft}
+              onChange={(event) => setSearchDraft(event.target.value)}
+              onKeyDown={(event) => {
+                if (event.key === "Escape" && searchDraft.length > 0) {
+                  event.preventDefault();
+                  handleClearSearch();
                 }
-                className="h-control-sm w-44 type-body-sm"
+              }}
+              maxLength={100}
+              aria-label="Search products and variants"
+              placeholder='Search by name or variant, e.g. "smallwolf black"'
+              className="pr-10 pl-10"
+            />
+            {searchDraft.length > 0 && (
+              <Button
+                type="button"
+                variant="ghost"
+                size="icon-sm"
+                aria-label="Clear search"
+                onClick={handleClearSearch}
+                className="absolute top-1/2 right-1 -translate-y-1/2 text-ink-muted hover:text-ink"
               >
-                {(Object.keys(SORT_LABELS) as ListStaffProductsSort[]).map((option) => (
-                  <option key={option} value={option}>
-                    {SORT_LABELS[option]}
-                  </option>
-                ))}
-              </Select>
-            </div>
-          </div>
+                <XIcon strokeWidth={2} aria-hidden="true" />
+              </Button>
+            )}
+          </form>
 
-          {productsQuery.isPending ? (
-            <div className="px-5 py-8 type-body-sm text-ink-muted">Loading products…</div>
-          ) : items.length === 0 ? (
-            totalItems > 0 ? (
-              <EmptyProductsPage
-                totalItems={totalItems}
-                onGoToFirstPage={() => updateSearch({ page: 0 })}
-              />
-            ) : (
-              <EmptyProducts isAdmin={isAdmin} />
-            )
-          ) : (
-            <>
-              <div className="hidden md:block">
-                <Table>
-                  <TableHeader>
-                    <TableRow>
-                      <TableHead>Product</TableHead>
-                      <TableHead>Category</TableHead>
-                      <TableHead className="text-right">Price</TableHead>
-                      <TableHead>Stock</TableHead>
-                      <TableHead className="text-right">Warranty</TableHead>
-                      <TableHead className="text-right">Delivery fee</TableHead>
-                      {isAdmin && (
-                        <TableHead className="text-right">
-                          <span className="sr-only">Actions</span>
-                        </TableHead>
-                      )}
-                    </TableRow>
-                  </TableHeader>
-                  <TableBody>
-                    {items.map((product) => (
-                      <ProductTableRow
-                        key={product.id}
-                        product={product}
-                        isAdmin={isAdmin}
-                        onOpenProduct={(id) =>
-                          void navigate({ to: "/products/$id/edit", params: { id: String(id) } })
-                        }
-                      />
-                    ))}
-                  </TableBody>
-                </Table>
-              </div>
-
-              <ul className="divide-y divide-line md:hidden">
-                {items.map((product) => (
-                  <ProductStackedRow key={product.id} product={product} isAdmin={isAdmin} />
-                ))}
-              </ul>
-            </>
-          )}
-
-          {totalPages > 1 && (
-            <CardFooter className="flex flex-wrap items-center justify-between gap-3">
-              <p className="type-body-sm text-ink-muted tabular-nums">
-                Page {page + 1} of {totalPages}
-              </p>
+          <div className="flex flex-wrap items-center justify-between gap-3 md:justify-end">
+            <p className="type-body-sm text-ink-muted tabular-nums">{toolbarSummary}</p>
+            {!isSearching && (
               <div className="flex items-center gap-2">
-                <Button
-                  type="button"
-                  variant="secondary"
-                  size="sm"
-                  disabled={page <= 0}
-                  onClick={() => updateSearch({ page: Math.max(0, page - 1) })}
+                <label htmlFor="products-sort" className="type-caption text-ink-muted">
+                  Sort
+                </label>
+                <Select
+                  id="products-sort"
+                  value={sort}
+                  onChange={(event) =>
+                    updateSearch({
+                      page: 0,
+                      sort: event.target.value as ListStaffProductsSort,
+                    })
+                  }
+                  className="h-control-sm w-44 type-body-sm"
                 >
-                  <ChevronLeftIcon strokeWidth={2} aria-hidden="true" data-icon="inline-start" />
-                  Previous
-                </Button>
-                <Button
-                  type="button"
-                  variant="secondary"
-                  size="sm"
-                  disabled={page + 1 >= totalPages}
-                  onClick={() => updateSearch({ page: page + 1 })}
-                >
-                  Next
-                  <ChevronRightIcon strokeWidth={2} aria-hidden="true" data-icon="inline-end" />
-                </Button>
+                  {(Object.keys(SORT_LABELS) as ListStaffProductsSort[]).map((option) => (
+                    <option key={option} value={option}>
+                      {SORT_LABELS[option]}
+                    </option>
+                  ))}
+                </Select>
               </div>
-            </CardFooter>
-          )}
-        </Card>
-      )}
+            )}
+          </div>
+        </div>
+
+        {activeError ? (
+          <div className="p-5">
+            <ProductsError
+              error={activeError}
+              onRetry={() =>
+                void (isSearching ? variantSearchQuery.refetch() : productsQuery.refetch())
+              }
+            />
+          </div>
+        ) : isSearching ? (
+          <VariantSearchResults
+            items={searchItems}
+            isAdmin={isAdmin}
+            queryText={trimmedQuery}
+            page={page}
+            totalItems={searchTotalItems}
+            totalPages={searchTotalPages}
+            isPending={variantSearchQuery.isPending}
+            onClearSearch={handleClearSearch}
+            onPageChange={(nextPage) => updateSearch({ page: nextPage })}
+            onOpenProduct={(productId) =>
+              void navigate({ to: "/products/$id/edit", params: { id: String(productId) } })
+            }
+          />
+        ) : productsQuery.isPending ? (
+          <div className="px-5 py-8 type-body-sm text-ink-muted">Loading products…</div>
+        ) : items.length === 0 ? (
+          totalItems > 0 ? (
+            <EmptyProductsPage
+              totalItems={totalItems}
+              onGoToFirstPage={() => updateSearch({ page: 0 })}
+            />
+          ) : (
+            <EmptyProducts isAdmin={isAdmin} />
+          )
+        ) : (
+          <>
+            <div className="hidden md:block">
+              <Table>
+                <TableHeader>
+                  <TableRow>
+                    <TableHead>Product</TableHead>
+                    <TableHead>Category</TableHead>
+                    <TableHead className="text-right">Price</TableHead>
+                    <TableHead>Stock</TableHead>
+                    <TableHead className="text-right">Warranty</TableHead>
+                    <TableHead className="text-right">Delivery fee</TableHead>
+                    {isAdmin && (
+                      <TableHead className="text-right">
+                        <span className="sr-only">Actions</span>
+                      </TableHead>
+                    )}
+                  </TableRow>
+                </TableHeader>
+                <TableBody>
+                  {items.map((product) => (
+                    <ProductTableRow
+                      key={product.id}
+                      product={product}
+                      isAdmin={isAdmin}
+                      onOpenProduct={(id) =>
+                        void navigate({ to: "/products/$id/edit", params: { id: String(id) } })
+                      }
+                    />
+                  ))}
+                </TableBody>
+              </Table>
+            </div>
+
+            <ul className="divide-y divide-line md:hidden">
+              {items.map((product) => (
+                <ProductStackedRow key={product.id} product={product} isAdmin={isAdmin} />
+              ))}
+            </ul>
+
+            {totalPages > 1 && (
+              <CardFooter className="flex flex-wrap items-center justify-between gap-3">
+                <p className="type-body-sm text-ink-muted tabular-nums">
+                  Page {page + 1} of {totalPages}
+                </p>
+                <div className="flex items-center gap-2">
+                  <Button
+                    type="button"
+                    variant="secondary"
+                    size="sm"
+                    disabled={page <= 0}
+                    onClick={() => updateSearch({ page: Math.max(0, page - 1) })}
+                  >
+                    <ChevronLeftIcon strokeWidth={2} aria-hidden="true" data-icon="inline-start" />
+                    Previous
+                  </Button>
+                  <Button
+                    type="button"
+                    variant="secondary"
+                    size="sm"
+                    disabled={page + 1 >= totalPages}
+                    onClick={() => updateSearch({ page: page + 1 })}
+                  >
+                    Next
+                    <ChevronRightIcon strokeWidth={2} aria-hidden="true" data-icon="inline-end" />
+                  </Button>
+                </div>
+              </CardFooter>
+            )}
+          </>
+        )}
+      </Card>
     </div>
   );
 }

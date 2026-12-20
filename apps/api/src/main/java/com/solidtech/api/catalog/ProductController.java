@@ -1,6 +1,8 @@
 package com.solidtech.api.catalog;
 
 import com.solidtech.api.generated.api.ProductsApi;
+import com.solidtech.api.generated.model.AdminVariantSearchItem;
+import com.solidtech.api.generated.model.AdminVariantSearchPage;
 import com.solidtech.api.generated.model.CreateProductRequest;
 import com.solidtech.api.generated.model.ProductDetail;
 import com.solidtech.api.generated.model.ProductOption;
@@ -12,6 +14,8 @@ import com.solidtech.api.generated.model.ProductVariantInput;
 import com.solidtech.api.generated.model.ProductVariantSummary;
 import com.solidtech.api.generated.model.UpdateProductRequest;
 import com.solidtech.api.generated.model.VariantOptionSelection;
+import com.solidtech.api.generated.model.VariantSearchItem;
+import com.solidtech.api.generated.model.VariantSearchPage;
 import com.solidtech.api.platform.web.ApiException;
 import java.math.BigDecimal;
 import java.math.RoundingMode;
@@ -43,6 +47,27 @@ class ProductController implements ProductsApi {
         ProductService.ProductPageView result =
                 service.list(PageRequest.of(pageNumber, pageSize, resolvedSort));
         return ResponseEntity.ok(toPageModel(result));
+    }
+
+    @Override
+    public ResponseEntity<VariantSearchPage> searchStaffVariants(
+            String q, Integer page, Integer size) {
+        int pageNumber = page != null ? page : 0;
+        int pageSize = size != null ? size : 20;
+        ProductService.VariantSearchPageView result =
+                service.searchActiveVariants(q, PageRequest.of(pageNumber, pageSize));
+        return ResponseEntity.ok(toVariantSearchPageModel(result));
+    }
+
+    @Override
+    @PreAuthorize("hasRole('ADMIN')")
+    public ResponseEntity<AdminVariantSearchPage> searchAdminVariants(
+            String q, Integer page, Integer size) {
+        int pageNumber = page != null ? page : 0;
+        int pageSize = size != null ? size : 20;
+        ProductService.AdminVariantSearchPageView result =
+                service.searchActiveVariantsForAdmin(q, PageRequest.of(pageNumber, pageSize));
+        return ResponseEntity.ok(toAdminVariantSearchPageModel(result));
     }
 
     @Override
@@ -151,6 +176,13 @@ class ProductController implements ProductsApi {
                 .toList();
     }
 
+    private static String formatCost(BigDecimal value) {
+        if (value == null) {
+            return null;
+        }
+        return value.setScale(2, RoundingMode.HALF_UP).toPlainString();
+    }
+
     private static ProductPage toPageModel(ProductService.ProductPageView view) {
         return new ProductPage(
                 view.items().stream().map(ProductController::toSummaryModel).toList(),
@@ -173,6 +205,51 @@ class ProductController implements ProductsApi {
                         formatMoney(view.defaultPrice()),
                         view.totalStockOnHand())
                 .flatDeliveryFee(formatMoney(view.flatDeliveryFee()));
+    }
+
+    private static VariantSearchPage toVariantSearchPageModel(
+            ProductService.VariantSearchPageView view) {
+        return new VariantSearchPage(
+                view.items().stream().map(ProductController::toVariantSearchItemModel).toList(),
+                view.page(),
+                view.size(),
+                view.totalItems(),
+                view.totalPages());
+    }
+
+    private static VariantSearchItem toVariantSearchItemModel(
+            ProductService.VariantSearchItemView view) {
+        return new VariantSearchItem(
+                        view.variantId(),
+                        view.productId(),
+                        view.productName(),
+                        formatMoney(view.price()),
+                        view.availableStock())
+                .variantLabel(view.variantLabel());
+    }
+
+    private static AdminVariantSearchPage toAdminVariantSearchPageModel(
+            ProductService.AdminVariantSearchPageView view) {
+        return new AdminVariantSearchPage(
+                view.items().stream()
+                        .map(ProductController::toAdminVariantSearchItemModel)
+                        .toList(),
+                view.page(),
+                view.size(),
+                view.totalItems(),
+                view.totalPages());
+    }
+
+    private static AdminVariantSearchItem toAdminVariantSearchItemModel(
+            ProductService.AdminVariantSearchItemView view) {
+        return new AdminVariantSearchItem(
+                        view.variantId(),
+                        view.productId(),
+                        view.productName(),
+                        formatMoney(view.price()),
+                        formatCost(view.avgCost()),
+                        view.availableStock())
+                .variantLabel(view.variantLabel());
     }
 
     private static ProductDetail toDetailModel(ProductService.ProductDetailView view) {
