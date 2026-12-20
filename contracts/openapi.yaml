@@ -516,6 +516,47 @@ paths:
             application/problem+json:
               schema:
                 $ref: "#/components/schemas/ProblemDetail"
+  /api/v1/staff/products/{id}/photos/{photoId}:
+    delete:
+      tags: [productPhotos]
+      operationId: removeProductPhoto
+      summary: Remove a photo and its files for good
+      description: |
+        When it was the thumbnail, the product's oldest remaining photo takes over.
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: integer
+            format: int64
+        - name: photoId
+          in: path
+          required: true
+          schema:
+            type: integer
+            format: int64
+      responses:
+        "204":
+          description: Photo removed.
+        "401":
+          description: Not signed in.
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+        "403":
+          description: Signed in, but not an admin.
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+        "404":
+          description: Product not found, or the photo isn't one of its photos.
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
   /api/v1/staff/products/{id}/thumbnail:
     put:
       tags: [productPhotos]

@@ -279,6 +279,61 @@ class ProductPhotoApiTest {
                 "FORBIDDEN");
     }
 
+    @Test
+    @WithMockUser(roles = "ADMIN")
+    void aRemovedPhotoAndBothItsFilesAreGone() throws Exception {
+        long removed = idIn(upload(productId, WEBP, SMALL_WEBP));
+        long kept = idIn(upload(productId, WEBP, SMALL_WEBP));
+
+        assertThat(remove(productId, removed)).hasStatus(HttpStatus.NO_CONTENT);
+
+        assertThat(productService.getById(productId).photos())
+                .extracting(ProductPhotoService.PhotoView::id)
+                .containsExactly(kept);
+        assertThat(storedFiles()).hasSize(2);
+        assertProblem(remove(productId, removed), HttpStatus.NOT_FOUND, "NOT_FOUND");
+    }
+
+    @Test
+    @WithMockUser(roles = "ADMIN")
+    void removingTheThumbnailHandsItToTheOldestPhotoLeft() throws Exception {
+        long oldest = idIn(upload(productId, WEBP, SMALL_WEBP));
+        long middle = idIn(upload(productId, WEBP, SMALL_WEBP));
+        long newest = idIn(upload(productId, WEBP, SMALL_WEBP));
+        setThumbnail(productId, newest);
+
+        remove(productId, middle);
+        assertThat(thumbnailPhotoId()).isEqualTo(newest);
+        remove(productId, newest);
+        assertThat(thumbnailPhotoId()).isEqualTo(oldest);
+        remove(productId, oldest);
+        assertThat(thumbnailPhotoId()).isNull();
+        assertThat(storedFiles()).isEmpty();
+    }
+
+    @Test
+    @WithMockUser(roles = "ADMIN")
+    void aPhotoCannotBeRemovedThroughAnotherProduct() throws Exception {
+        long photo = idIn(upload(productId, WEBP, SMALL_WEBP));
+
+        assertProblem(
+                remove(createProduct("Wrist rest"), photo), HttpStatus.NOT_FOUND, "NOT_FOUND");
+
+        assertThat(storedFiles()).hasSize(2);
+    }
+
+    @Test
+    void anEmployeeCannotRemovePhotos() {
+        assertProblem(
+                mvc.delete()
+                        .uri("/api/v1/staff/products/{id}/photos/{photoId}", productId, 1)
+                        .with(user("employee").roles("EMPLOYEE"))
+                        .with(csrf())
+                        .exchange(),
+                HttpStatus.FORBIDDEN,
+                "FORBIDDEN");
+    }
+
     private long createProduct(String name) {
         return productService.create(name, categoryId, null, 0, null, new BigDecimal("25.00")).id();
     }
@@ -292,6 +347,13 @@ class ProductPhotoApiTest {
                 .uri("/api/v1/staff/products/{id}/thumbnail", product)
                 .contentType(MediaType.APPLICATION_JSON)
                 .content("{\"photoId\": " + photo + "}")
+                .with(csrf())
+                .exchange();
+    }
+
+    private MvcTestResult remove(long product, long photo) {
+        return mvc.delete()
+                .uri("/api/v1/staff/products/{id}/photos/{photoId}", product, photo)
                 .with(csrf())
                 .exchange();
     }

@@ -8,6 +8,8 @@ import java.util.List;
 import java.util.Map;
 import java.util.UUID;
 import java.util.stream.Collectors;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.PlatformTransactionManager;
@@ -19,6 +21,8 @@ import org.springframework.transaction.support.TransactionTemplate;
 public class ProductPhotoService {
 
     public record PhotoView(Long id, String url, String smallUrl) {}
+
+    private static final Logger log = LoggerFactory.getLogger(ProductPhotoService.class);
 
     private static final int MAX_PHOTOS_PER_PRODUCT = 10;
     // The same limit as spring.servlet.multipart.max-file-size, which stops a bigger upload
@@ -90,6 +94,20 @@ public class ProductPhotoService {
         product.setThumbnailImageId(findPhoto(productId, photoId).getId());
     }
 
+    /**
+     * Removes a photo and its files for good. When it was the thumbnail, the oldest photo left
+     * takes over.
+     */
+    public void remove(Long productId, Long photoId) {
+        String key = transaction.execute(status -> removeFromPool(productId, photoId));
+        // After the commit: a photo is never listed without its files.
+        try {
+            deleteFiles(key);
+        } catch (RuntimeException ex) {
+            log.error("Photo {} is removed, but its files {} are still stored", photoId, key, ex);
+        }
+    }
+
     private ProductImage addToPool(Long productId, String key) {
         Product product = lockProduct(productId);
         if (imageRepository.countByProductId(productId) >= MAX_PHOTOS_PER_PRODUCT) {
@@ -103,6 +121,24 @@ public class ProductPhotoService {
             product.setThumbnailImageId(added.getId());
         }
         return added;
+    }
+
+    private String removeFromPool(Long productId, Long photoId) {
+        Product product = lockProduct(productId);
+        ProductImage photo = findPhoto(productId, photoId);
+        if (photoId.equals(product.getThumbnailImageId())) {
+            product.setThumbnailImageId(oldestPhotoIdExcept(productId, photoId));
+        }
+        imageRepository.delete(photo);
+        return photo.getStorageKey();
+    }
+
+    private Long oldestPhotoIdExcept(Long productId, Long photoId) {
+        return imageRepository.findByProductIdOrderByIdAsc(productId).stream()
+                .map(ProductImage::getId)
+                .filter(id -> !id.equals(photoId))
+                .findFirst()
+                .orElse(null);
     }
 
     private ProductImage findPhoto(Long productId, Long photoId) {

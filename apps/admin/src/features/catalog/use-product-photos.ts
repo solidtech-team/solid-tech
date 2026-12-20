@@ -16,6 +16,8 @@ export interface FormPhoto {
   src: string;
   savedId?: number;
   files?: PhotoFiles;
+  /** A saved photo the admin removed. It stays, with Undo, until the product is saved. */
+  isRemoved?: boolean;
 }
 
 /**
@@ -25,6 +27,7 @@ export interface FormPhoto {
 export function useProductPhotos(savedPhotos: ProductPhoto[], savedThumbnailId?: number | null) {
   const [newPhotos, setNewPhotos] = useState<FormPhoto[]>([]);
   const [pickedThumbnailKey, setPickedThumbnailKey] = useState<string>();
+  const [removedIds, setRemovedIds] = useState<number[]>([]);
   const [preparingCount, setPreparingCount] = useState(0);
   const [problems, setProblems] = useState<string[]>([]);
   const nextId = useRef(1);
@@ -39,16 +42,23 @@ export function useProductPhotos(savedPhotos: ProductPhoto[], savedThumbnailId?:
   }, []);
 
   const photos: FormPhoto[] = [
-    ...savedPhotos.map(({ id, smallUrl }) => ({ key: savedKey(id), src: smallUrl, savedId: id })),
+    ...savedPhotos.map(({ id, smallUrl }) => ({
+      key: savedKey(id),
+      src: smallUrl,
+      savedId: id,
+      isRemoved: removedIds.includes(id),
+    })),
     ...newPhotos,
   ];
-  const photoCount = photos.length + preparingCount;
+  const keptPhotos = photos.filter((photo) => !photo.isRemoved);
+  const photoCount = keptPhotos.length + preparingCount;
   const freeSpaces = MAX_PRODUCT_PHOTOS - photoCount;
 
-  // Without a pick it is what the API would choose: the saved one, or a product's first photo.
-  const defaultThumbnailKey =
-    savedThumbnailId == null ? photos[0]?.key : savedKey(savedThumbnailId);
-  const thumbnailKey = pickedThumbnailKey ?? defaultThumbnailKey;
+  // Without a pick it is what the API would choose: the saved one, or else the oldest one left.
+  const findKept = (key?: string) => keptPhotos.find((photo) => photo.key === key);
+  const defaultThumbnail =
+    (savedThumbnailId != null && findKept(savedKey(savedThumbnailId))) || keptPhotos[0];
+  const thumbnail = findKept(pickedThumbnailKey) ?? defaultThumbnail;
 
   const addFiles = useCallback(
     async (files: File[]) => {
@@ -80,23 +90,37 @@ export function useProductPhotos(savedPhotos: ProductPhoto[], savedThumbnailId?:
     [freeSpaces],
   );
 
+  const removePhoto = ({ key, src, savedId }: FormPhoto) => {
+    setProblems([]);
+    if (savedId !== undefined) {
+      setRemovedIds((ids) => [...ids, savedId]);
+      return;
+    }
+    setNewPhotos((current) => current.filter((photo) => photo.key !== key));
+    URL.revokeObjectURL(src);
+    previewUrls.current.delete(src);
+  };
+
+  const undoRemove = ({ savedId }: FormPhoto) =>
+    setRemovedIds((ids) => ids.filter((id) => id !== savedId));
+
   const changes: PhotoChanges = {
+    removedIds,
     added: newPhotos,
-    thumbnail:
-      thumbnailKey === defaultThumbnailKey
-        ? undefined
-        : photos.find((photo) => photo.key === thumbnailKey),
+    thumbnail: thumbnail === defaultThumbnail ? undefined : thumbnail,
   };
 
   return {
     photos,
-    thumbnailKey,
+    thumbnailKey: thumbnail?.key,
     preparingCount,
     problems,
     photoCount,
     changes,
     addFiles,
-    makeThumbnail: setPickedThumbnailKey,
+    makeThumbnail: (photo: FormPhoto) => setPickedThumbnailKey(photo.key),
+    removePhoto,
+    undoRemove,
   };
 }
 

@@ -31,6 +31,13 @@ class ProductPhotoController implements ProductPhotosApi {
 
     @Override
     @PreAuthorize("hasRole('ADMIN')")
+    public ResponseEntity<Void> removeProductPhoto(Long id, Long photoId) {
+        service.remove(id, photoId);
+        return ResponseEntity.noContent().build();
+    }
+
+    @Override
+    @PreAuthorize("hasRole('ADMIN')")
     public ResponseEntity<Void> setProductThumbnail(Long id, SetProductThumbnailRequest request) {
         service.setThumbnail(id, request.getPhotoId());
         return ResponseEntity.noContent().build();

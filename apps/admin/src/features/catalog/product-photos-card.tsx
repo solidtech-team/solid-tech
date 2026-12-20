@@ -14,8 +14,15 @@ import {
 } from "@solid-tech/ui/components/dropdown-menu";
 import { FieldDescription, FieldError } from "@solid-tech/ui/components/field";
 import { PhotoTile } from "@solid-tech/ui/components/photo-tile";
-import { EllipsisIcon, ImagePlusIcon, Loader2Icon, StarIcon, UploadIcon } from "lucide-react";
-import { useRef, useState, type DragEvent } from "react";
+import {
+  EllipsisIcon,
+  ImagePlusIcon,
+  Loader2Icon,
+  StarIcon,
+  Trash2Icon,
+  UploadIcon,
+} from "lucide-react";
+import { useEffect, useRef, useState, type DragEvent } from "react";
 import { ACCEPTED_PHOTO_TYPES } from "@/features/catalog/photo-image";
 import {
   MAX_PRODUCT_PHOTOS,
@@ -30,6 +37,20 @@ export function ProductPhotosCard({ photos }: { photos: ProductPhotosState }) {
   const [isDropTarget, setIsDropTarget] = useState(false);
   const { photos: formPhotos, thumbnailKey, preparingCount, problems, photoCount } = photos;
   const isFull = photoCount >= MAX_PRODUCT_PHOTOS;
+
+  // Remove and Undo replace the button that was just used, so focus goes to the one in its place,
+  // or to "Add photos" when the photo is gone.
+  const grid = useRef<HTMLUListElement>(null);
+  const addButton = useRef<HTMLButtonElement>(null);
+  const changedPhotoKey = useRef<string>(undefined);
+  useEffect(() => {
+    if (changedPhotoKey.current === undefined) return;
+    const button = grid.current?.querySelector<HTMLElement>(
+      `[data-photo-button="${changedPhotoKey.current}"]`,
+    );
+    (button ?? addButton.current)?.focus();
+    changedPhotoKey.current = undefined;
+  });
 
   const pickFiles = () => fileInput.current?.click();
 
@@ -77,7 +98,7 @@ export function ProductPhotosCard({ photos }: { photos: ProductPhotosState }) {
           }}
         />
 
-        {photoCount === 0 ? (
+        {formPhotos.length + preparingCount === 0 ? (
           <div
             className={cn(
               "flex min-h-40 flex-col items-center justify-center gap-2 rounded-md border border-dashed border-line-strong bg-surface p-6 text-center transition-control",
@@ -85,21 +106,32 @@ export function ProductPhotosCard({ photos }: { photos: ProductPhotosState }) {
             )}
           >
             <PhotoTile className="size-14" />
-            <Button type="button" variant="secondary" size="sm" onClick={pickFiles}>
+            <Button ref={addButton} type="button" variant="secondary" size="sm" onClick={pickFiles}>
               <UploadIcon strokeWidth={2} aria-hidden="true" data-icon="inline-start" />
               Add photos
             </Button>
             <span className="hidden type-caption text-ink-muted md:block">or drop them here</span>
           </div>
         ) : (
-          <ul className="grid grid-cols-2 gap-4 @sm:grid-cols-3 @lg:grid-cols-4 @2xl:grid-cols-5">
+          <ul
+            ref={grid}
+            className="grid grid-cols-2 gap-4 @sm:grid-cols-3 @lg:grid-cols-4 @2xl:grid-cols-5"
+          >
             {formPhotos.map((photo, index) => (
               <PhotoItem
                 key={photo.key}
                 photo={photo}
                 position={index + 1}
                 isThumbnail={photo.key === thumbnailKey}
-                onMakeThumbnail={() => photos.makeThumbnail(photo.key)}
+                onMakeThumbnail={() => photos.makeThumbnail(photo)}
+                onRemove={() => {
+                  changedPhotoKey.current = photo.key;
+                  photos.removePhoto(photo);
+                }}
+                onUndoRemove={() => {
+                  changedPhotoKey.current = photo.key;
+                  photos.undoRemove(photo);
+                }}
               />
             ))}
             {Array.from({ length: preparingCount }, (_, index) => (
@@ -114,6 +146,7 @@ export function ProductPhotosCard({ photos }: { photos: ProductPhotosState }) {
             {!isFull && (
               <li>
                 <button
+                  ref={addButton}
                   type="button"
                   onClick={pickFiles}
                   className={cn(
@@ -143,18 +176,44 @@ function PhotoItem({
   position,
   isThumbnail,
   onMakeThumbnail,
+  onRemove,
+  onUndoRemove,
 }: {
   photo: FormPhoto;
   position: number;
   isThumbnail: boolean;
   onMakeThumbnail: () => void;
+  onRemove: () => void;
+  onUndoRemove: () => void;
 }) {
-  const isSaved = photo.savedId !== undefined;
+  const alt = `Photo ${position}${photo.savedId === undefined ? ", not saved yet" : ""}`;
+
+  if (photo.isRemoved) {
+    return (
+      <li className="relative">
+        <PhotoTile src={photo.src} alt={alt} className="w-full" />
+        <div className="absolute inset-0 flex flex-col items-center justify-center gap-2 rounded-md border border-line bg-surface-raised/90 p-2 text-center">
+          <p className="type-caption text-pretty text-ink">Removed when you save</p>
+          <Button
+            type="button"
+            variant="secondary"
+            size="sm"
+            aria-label={`Undo removing photo ${position}`}
+            data-photo-button={photo.key}
+            onClick={onUndoRemove}
+          >
+            Undo
+          </Button>
+        </div>
+      </li>
+    );
+  }
+
   return (
     <li className="relative">
       <PhotoTile
         src={photo.src}
-        alt={`Photo ${position}${isSaved ? "" : ", not saved yet"}`}
+        alt={alt}
         className={cn("w-full", isThumbnail && "outline-2 outline-primary")}
       />
       {isThumbnail && (
@@ -162,29 +221,34 @@ function PhotoItem({
           Thumbnail
         </span>
       )}
-      {!isThumbnail && (
-        <DropdownMenu>
-          <DropdownMenuTrigger
-            render={
-              <Button
-                type="button"
-                variant="secondary"
-                size="icon-sm"
-                aria-label={`Options for photo ${position}`}
-                className="absolute! top-2 right-2"
-              />
-            }
-          >
-            <EllipsisIcon strokeWidth={2} aria-hidden="true" />
-          </DropdownMenuTrigger>
-          <DropdownMenuContent align="end">
+      <DropdownMenu>
+        <DropdownMenuTrigger
+          render={
+            <Button
+              type="button"
+              variant="secondary"
+              size="icon-sm"
+              aria-label={`Options for photo ${position}`}
+              data-photo-button={photo.key}
+              className="absolute! top-2 right-2"
+            />
+          }
+        >
+          <EllipsisIcon strokeWidth={2} aria-hidden="true" />
+        </DropdownMenuTrigger>
+        <DropdownMenuContent align="end">
+          {!isThumbnail && (
             <DropdownMenuItem onClick={onMakeThumbnail}>
               <StarIcon strokeWidth={2} aria-hidden="true" />
               Make thumbnail
             </DropdownMenuItem>
-          </DropdownMenuContent>
-        </DropdownMenu>
-      )}
+          )}
+          <DropdownMenuItem variant="danger" onClick={onRemove}>
+            <Trash2Icon strokeWidth={2} aria-hidden="true" />
+            Remove
+          </DropdownMenuItem>
+        </DropdownMenuContent>
+      </DropdownMenu>
     </li>
   );
 }
