@@ -4,6 +4,8 @@ import {
   getGetStaffProductQueryKey,
   getListStaffCategoriesQueryKey,
   getListStaffProductsQueryKey,
+  getSearchAdminVariantsQueryKey,
+  getSearchStaffVariantsQueryKey,
   problemNotice,
   useCreateProduct,
   useGetStaffProduct,
@@ -175,6 +177,8 @@ export function CreateProductPage() {
         await Promise.all([
           queryClient.invalidateQueries({ queryKey: getListStaffProductsQueryKey() }),
           queryClient.invalidateQueries({ queryKey: getListStaffCategoriesQueryKey() }),
+          queryClient.invalidateQueries({ queryKey: getSearchStaffVariantsQueryKey() }),
+          queryClient.invalidateQueries({ queryKey: getSearchAdminVariantsQueryKey() }),
         ]);
         await navigate({ to: "/products" });
       },
@@ -234,6 +238,8 @@ export function EditProductPage({ productId }: { productId: number }) {
           queryClient.invalidateQueries({ queryKey: getListStaffProductsQueryKey() }),
           queryClient.invalidateQueries({ queryKey: getGetStaffProductQueryKey(productId) }),
           queryClient.invalidateQueries({ queryKey: getListStaffCategoriesQueryKey() }),
+          queryClient.invalidateQueries({ queryKey: getSearchStaffVariantsQueryKey() }),
+          queryClient.invalidateQueries({ queryKey: getSearchAdminVariantsQueryKey() }),
         ]);
         await navigate({ to: "/products" });
       },

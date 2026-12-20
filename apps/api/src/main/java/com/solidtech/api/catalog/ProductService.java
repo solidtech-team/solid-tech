@@ -13,6 +13,7 @@ import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
+import java.util.function.Function;
 import java.util.stream.Collectors;
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.data.domain.Page;
@@ -80,6 +81,48 @@ public class ProductService {
 
     public record VariantInput(List<VariantOptionSelectionInput> optionValues, BigDecimal price) {}
 
+    public record VariantSearchItemView(
+            Long variantId,
+            Long productId,
+            String productName,
+            String variantLabel,
+            BigDecimal price,
+            int availableStock) {}
+
+    public record VariantSearchPageView(
+            List<VariantSearchItemView> items,
+            int page,
+            int size,
+            long totalItems,
+            int totalPages) {}
+
+    public record AdminVariantSearchItemView(
+            Long variantId,
+            Long productId,
+            String productName,
+            String variantLabel,
+            BigDecimal price,
+            BigDecimal avgCost,
+            int availableStock,
+            boolean isActive) {}
+
+    public record AdminVariantSearchPageView(
+            List<AdminVariantSearchItemView> items,
+            int page,
+            int size,
+            long totalItems,
+            int totalPages) {}
+
+    private record ResolvedVariantRow(
+            ProductVariant variant,
+            String productName,
+            String variantLabel,
+            int availableStock,
+            boolean isActive) {}
+
+    private record ResolvedVariantPage(
+            List<ResolvedVariantRow> rows, int page, int size, long totalItems, int totalPages) {}
+
     private static final int MAX_SLUG_LENGTH = 170;
     private static final int MAX_SLUG_ATTEMPTS = 10;
     private static final BigDecimal ZERO_PRICE =
@@ -90,7 +133,9 @@ public class ProductService {
     private final ProductOptionRepository optionRepository;
     private final OptionValueRepository optionValueRepository;
     private final VariantOptionValueRepository variantOptionValueRepository;
+    private final VariantSearchQuery variantSearchQuery;
     private final CategoryService categoryService;
+    private final ReservedStock reservedStock;
     private final TransactionTemplate requiresNewTransaction;
 
     ProductService(
@@ -99,14 +144,18 @@ public class ProductService {
             ProductOptionRepository optionRepository,
             OptionValueRepository optionValueRepository,
             VariantOptionValueRepository variantOptionValueRepository,
+            VariantSearchQuery variantSearchQuery,
             CategoryService categoryService,
+            ReservedStock reservedStock,
             PlatformTransactionManager transactionManager) {
         this.productRepository = productRepository;
         this.variantRepository = variantRepository;
         this.optionRepository = optionRepository;
         this.optionValueRepository = optionValueRepository;
         this.variantOptionValueRepository = variantOptionValueRepository;
+        this.variantSearchQuery = variantSearchQuery;
         this.categoryService = categoryService;
+        this.reservedStock = reservedStock;
         this.requiresNewTransaction = new TransactionTemplate(transactionManager);
         this.requiresNewTransaction.setPropagationBehavior(
                 TransactionDefinition.PROPAGATION_REQUIRES_NEW);
@@ -726,6 +775,156 @@ public class ProductService {
         List<ProductVariantView> variantViews =
                 sortable.stream().map(SortableVariant::view).toList();
         return toDetailView(product, categoryName, optionViews, variantViews);
+    }
+
+    /**
+     * Searches active variants of active products by product name and option values for staff
+     * (business-flow, Catalog and Reservations). Never exposes cost or profit fields.
+     */
+    @Transactional(readOnly = true)
+    public VariantSearchPageView searchActiveVariants(String query, Pageable pageable) {
+        ResolvedVariantPage resolved = resolveVariantSearch(query, false, pageable);
+        List<VariantSearchItemView> items =
+                resolved.rows().stream()
+                        .map(row ->
+                                new VariantSearchItemView(
+                                        row.variant().getId(),
+                                        row.variant().getProductId(),
+                                        row.productName(),
+                                        row.variantLabel(),
+                                        row.variant().getPrice(),
+                                        row.availableStock()))
+                        .toList();
+        return new VariantSearchPageView(
+                items,
+                resolved.page(),
+                resolved.size(),
+                resolved.totalItems(),
+                resolved.totalPages());
+    }
+
+    /**
+     * Searches active and archived variants (active first) with each variant's weighted average
+     * cost for admin screens only (business-flow, Catalog).
+     */
+    @Transactional(readOnly = true)
+    public AdminVariantSearchPageView searchVariantsForAdmin(String query, Pageable pageable) {
+        ResolvedVariantPage resolved = resolveVariantSearch(query, true, pageable);
+        List<AdminVariantSearchItemView> items =
+                resolved.rows().stream()
+                        .map(row ->
+                                new AdminVariantSearchItemView(
+                                        row.variant().getId(),
+                                        row.variant().getProductId(),
+                                        row.productName(),
+                                        row.variantLabel(),
+                                        row.variant().getPrice(),
+                                        row.variant().getAvgCost(),
+                                        row.availableStock(),
+                                        row.isActive()))
+                        .toList();
+        return new AdminVariantSearchPageView(
+                items,
+                resolved.page(),
+                resolved.size(),
+                resolved.totalItems(),
+                resolved.totalPages());
+    }
+
+    private ResolvedVariantPage resolveVariantSearch(
+            String query, boolean includeArchived, Pageable pageable) {
+        Page<VariantSearchQuery.MatchedVariantRow> page =
+                variantSearchQuery.search(query, includeArchived, pageable);
+        List<VariantSearchQuery.MatchedVariantRow> matchedRows = page.getContent();
+        if (matchedRows.isEmpty()) {
+            return new ResolvedVariantPage(
+                    List.of(),
+                    page.getNumber(),
+                    page.getSize(),
+                    page.getTotalElements(),
+                    page.getTotalPages());
+        }
+
+        List<Long> variantIds = matchedRows.stream().map(row -> row.variant().getId()).toList();
+        Map<Long, String> labelsByVariantId = loadVariantLabels(variantIds);
+        Map<Long, Integer> reservedByVariantId = reservedStock.quantitiesByVariantIds(variantIds);
+
+        List<ResolvedVariantRow> rows =
+                matchedRows.stream()
+                        .map(row -> {
+                            ProductVariant variant = row.variant();
+                            int reserved = reservedByVariantId.getOrDefault(variant.getId(), 0);
+                            int available = Math.max(0, variant.getStockOnHand() - reserved);
+                            boolean active = row.productActive() && variant.isActive();
+                            return new ResolvedVariantRow(
+                                    variant,
+                                    row.productName(),
+                                    labelsByVariantId.get(variant.getId()),
+                                    available,
+                                    active);
+                        })
+                        .toList();
+
+        return new ResolvedVariantPage(
+                rows,
+                page.getNumber(),
+                page.getSize(),
+                page.getTotalElements(),
+                page.getTotalPages());
+    }
+
+    private Map<Long, String> loadVariantLabels(List<Long> variantIds) {
+        List<VariantOptionValue> links = variantOptionValueRepository.findByVariantIdIn(variantIds);
+        if (links.isEmpty()) {
+            return Map.of();
+        }
+
+        Set<Long> optionIds =
+                links.stream().map(VariantOptionValue::getOptionId).collect(Collectors.toSet());
+        Set<Long> optionValueIds =
+                links.stream()
+                        .map(VariantOptionValue::getOptionValueId)
+                        .collect(Collectors.toSet());
+
+        Map<Long, ProductOption> optionsById =
+                optionRepository.findAllById(optionIds).stream()
+                        .collect(Collectors.toMap(ProductOption::getId, Function.identity()));
+        Map<Long, OptionValue> valuesById =
+                optionValueRepository.findAllById(optionValueIds).stream()
+                        .collect(Collectors.toMap(OptionValue::getId, Function.identity()));
+
+        Map<Long, List<VariantOptionValue>> linksByVariant = new HashMap<>();
+        for (VariantOptionValue link : links) {
+            linksByVariant
+                    .computeIfAbsent(link.getVariantId(), ignored -> new ArrayList<>())
+                    .add(link);
+        }
+
+        Comparator<VariantOptionValue> byOptionPosition =
+                Comparator.comparingInt(
+                                (VariantOptionValue link) -> {
+                                    ProductOption option = optionsById.get(link.getOptionId());
+                                    return option != null
+                                            ? option.getPosition()
+                                            : Integer.MAX_VALUE;
+                                })
+                        .thenComparingLong(VariantOptionValue::getOptionId);
+
+        Map<Long, String> labels = new HashMap<>(linksByVariant.size());
+        for (Map.Entry<Long, List<VariantOptionValue>> entry : linksByVariant.entrySet()) {
+            List<VariantOptionValue> sorted = new ArrayList<>(entry.getValue());
+            sorted.sort(byOptionPosition);
+            String label =
+                    sorted.stream()
+                            .map(link -> valuesById.get(link.getOptionValueId()))
+                            .filter(value -> value != null)
+                            .map(OptionValue::getValue)
+                            .collect(Collectors.joining(", "));
+            if (!label.isEmpty()) {
+                labels.put(entry.getKey(), label);
+            }
+        }
+        return labels;
     }
 
     private Product findProduct(Long id) {
