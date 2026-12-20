@@ -1,6 +1,7 @@
 import type { ProductPhoto } from "@solid-tech/api-client";
-import { act } from "react";
+import { act, useEffect, useRef } from "react";
 import { createRoot } from "react-dom/client";
+import type { Area } from "react-easy-crop";
 import { afterEach, beforeEach, describe, expect, test, vi } from "vite-plus/test";
 import { ProductPhotosCard } from "@/features/catalog/product-photos-card";
 import { savePhotos, type PhotoChanges } from "@/features/catalog/save-photos";
@@ -14,8 +15,22 @@ vi.mock("@/features/catalog/photo-image", async (importOriginal) => ({
   readPhoto: (file: File) =>
     file.name.startsWith("broken")
       ? Promise.reject(new Error("unreadable"))
-      : Promise.resolve({ width: 1600, height: 1600, close: () => {} }),
+      : Promise.resolve(
+          file.name.startsWith("small")
+            ? { width: 700, height: 900, close: () => {} }
+            : { width: 1600, height: 1200, close: () => {} },
+        ),
   makePhotoFiles: () => Promise.resolve({ large: new Blob(["large"]), small: new Blob(["small"]) }),
+}));
+
+// Stands for an admin who dragged the photo: it reports the area they chose as soon as it opens.
+const draggedTo = { x: 10, y: 20, width: 700, height: 700 };
+vi.mock("react-easy-crop", () => ({
+  default: function FakeCropper(props: { onCropAreaChange: (area: Area, pixels: Area) => void }) {
+    const report = useRef(props.onCropAreaChange);
+    useEffect(() => report.current({ x: 1, y: 2, width: 50, height: 60 }, draggedTo), []);
+    return null;
+  },
 }));
 
 let changes: PhotoChanges;
@@ -64,6 +79,11 @@ async function choose(position: number, item: string) {
   await click(document.querySelector(`[aria-label="Options for photo ${position}"]`));
   const items = [...document.querySelectorAll("[role=menuitem]")];
   await click(items.find((element) => element.textContent === item));
+}
+
+function applyButton() {
+  const button = [...document.querySelectorAll("button")].find((b) => b.textContent === "Apply");
+  return button?.disabled ? null : button;
 }
 
 const tiles = () => [...document.querySelectorAll("li")];
@@ -160,6 +180,37 @@ describe("the Photos card", () => {
     await pick("one.jpg");
 
     expect(changes.added).toHaveLength(1);
+  });
+});
+
+describe("adjusting the crop", () => {
+  test("starts centred and uses the square the admin chose", async () => {
+    await renderForm([]);
+    await pick("one.jpg");
+    expect(changes.added[0]?.picked?.crop).toEqual({ x: 200, y: 0, width: 1200, height: 1200 });
+
+    await choose(1, "Adjust");
+    await vi.waitFor(() => click(applyButton()));
+    await vi.waitFor(() => expect(changes.added[0]?.picked?.crop).toEqual(draggedTo));
+
+    expect(changes.added[0]?.picked?.cropArea).toEqual({ x: 1, y: 2, width: 50, height: 60 });
+  });
+
+  test("a photo with a square under 800px gets a warning and is kept", async () => {
+    await renderForm([]);
+    await pick("one.jpg", "small.jpg");
+
+    expect(changes.added).toHaveLength(2);
+    expect(document.body.textContent).toContain(
+      "small.jpg: This photo is small and may look blurry. Use a bigger one if you have it.",
+    );
+    expect(document.body.textContent).not.toContain("one.jpg: This photo is small");
+  });
+
+  test("a saved photo can't be adjusted", async () => {
+    await renderForm(savedPhotos(1), 1);
+
+    await expect(choose(1, "Adjust")).rejects.toThrow("Nothing to click");
   });
 });
 

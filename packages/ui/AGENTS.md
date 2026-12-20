@@ -48,7 +48,8 @@ steps outside the scale. shadcn role classes (`bg-muted`, `text-muted-foreground
 Added so far: button, badge, input, label, field, card (the DESIGN.md "Panel"), table, tabs,
 separator, dialog, sheet, callout (shadcn `alert`; tones warning, danger, success, quiet),
 error-summary (the callout at the top of a form: links to each wrong field and takes focus, or
-one notice) and sonner (the `Toaster`, mounted once per app with its theme, `toast` and
+one notice), photo-tile (a square product photo, or the box outline), dropdown-menu, slider (one
+value) and sonner (the `Toaster`, mounted once per app with its theme, `toast` and
 `toastNotice`). How
 screens show API errors: "Frontend state and validation" in the root `AGENTS.md`. Everything else
 gets added by the first issue that needs it.

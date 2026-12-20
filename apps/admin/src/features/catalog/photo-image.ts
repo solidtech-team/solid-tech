@@ -5,6 +5,9 @@ export const ACCEPTED_PHOTO_TYPES = ["image/jpeg", "image/png", "image/webp"];
 export const LARGE_PHOTO_SIZE = 1600;
 export const SMALL_PHOTO_SIZE = 640;
 
+/** Below this many pixels a photo looks blurry on the product page. */
+export const MIN_SHARP_PHOTO_SIZE = 800;
+
 // High on purpose: the files are converted once more, to AVIF or WebP, when the store goes live
 // (issue 146), and each conversion loses a little.
 const PHOTO_QUALITY = 0.9;

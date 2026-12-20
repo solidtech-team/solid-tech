@@ -15,6 +15,7 @@ import {
 import { FieldDescription, FieldError } from "@solid-tech/ui/components/field";
 import { PhotoTile } from "@solid-tech/ui/components/photo-tile";
 import {
+  CropIcon,
   EllipsisIcon,
   ImagePlusIcon,
   Loader2Icon,
@@ -23,7 +24,9 @@ import {
   UploadIcon,
 } from "lucide-react";
 import { useEffect, useRef, useState, type DragEvent } from "react";
-import { ACCEPTED_PHOTO_TYPES } from "@/features/catalog/photo-image";
+import { PhotoCropDialog } from "@/features/catalog/photo-crop-dialog";
+import { ACCEPTED_PHOTO_TYPES, MIN_SHARP_PHOTO_SIZE } from "@/features/catalog/photo-image";
+import { SmallPhotoWarning } from "@/features/catalog/small-photo-warning";
 import {
   MAX_PRODUCT_PHOTOS,
   type FormPhoto,
@@ -42,15 +45,17 @@ export function ProductPhotosCard({ photos }: { photos: ProductPhotosState }) {
   // or to "Add photos" when the photo is gone.
   const grid = useRef<HTMLUListElement>(null);
   const addButton = useRef<HTMLButtonElement>(null);
+  const photoButton = (key?: string) =>
+    grid.current?.querySelector<HTMLElement>(`[data-photo-button="${key}"]`) ?? null;
   const changedPhotoKey = useRef<string>(undefined);
   useEffect(() => {
     if (changedPhotoKey.current === undefined) return;
-    const button = grid.current?.querySelector<HTMLElement>(
-      `[data-photo-button="${changedPhotoKey.current}"]`,
-    );
-    (button ?? addButton.current)?.focus();
+    (photoButton(changedPhotoKey.current) ?? addButton.current)?.focus();
     changedPhotoKey.current = undefined;
   });
+
+  const [adjustedPhoto, setAdjustedPhoto] = useState<FormPhoto>();
+  const [isAdjusting, setIsAdjusting] = useState(false);
 
   const pickFiles = () => fileInput.current?.click();
 
@@ -123,6 +128,10 @@ export function ProductPhotosCard({ photos }: { photos: ProductPhotosState }) {
                 photo={photo}
                 position={index + 1}
                 isThumbnail={photo.key === thumbnailKey}
+                onAdjust={() => {
+                  setAdjustedPhoto(photo);
+                  setIsAdjusting(true);
+                }}
                 onMakeThumbnail={() => photos.makeThumbnail(photo)}
                 onRemove={() => {
                   changedPhotoKey.current = photo.key;
@@ -162,11 +171,27 @@ export function ProductPhotosCard({ photos }: { photos: ProductPhotosState }) {
           </ul>
         )}
 
+        {formPhotos.map(
+          ({ key, picked }) =>
+            picked &&
+            picked.crop.width < MIN_SHARP_PHOTO_SIZE && (
+              <SmallPhotoWarning key={key} fileName={picked.file.name} />
+            ),
+        )}
         <FieldError errors={problems.map((message) => ({ message }))} />
         <FieldDescription>
           Photos are cropped to a square. The thumbnail is the one shown in lists.
         </FieldDescription>
       </CardContent>
+      <PhotoCropDialog
+        photo={adjustedPhoto?.picked}
+        open={isAdjusting}
+        onOpenChange={setIsAdjusting}
+        onApply={async (crop, cropArea) => {
+          if (adjustedPhoto) await photos.adjustPhoto(adjustedPhoto, crop, cropArea);
+        }}
+        returnFocusTo={() => photoButton(adjustedPhoto?.key)}
+      />
     </Card>
   );
 }
@@ -175,6 +200,7 @@ function PhotoItem({
   photo,
   position,
   isThumbnail,
+  onAdjust,
   onMakeThumbnail,
   onRemove,
   onUndoRemove,
@@ -182,6 +208,7 @@ function PhotoItem({
   photo: FormPhoto;
   position: number;
   isThumbnail: boolean;
+  onAdjust: () => void;
   onMakeThumbnail: () => void;
   onRemove: () => void;
   onUndoRemove: () => void;
@@ -237,6 +264,12 @@ function PhotoItem({
           <EllipsisIcon strokeWidth={2} aria-hidden="true" />
         </DropdownMenuTrigger>
         <DropdownMenuContent align="end">
+          {photo.picked && (
+            <DropdownMenuItem onClick={onAdjust}>
+              <CropIcon strokeWidth={2} aria-hidden="true" />
+              Adjust
+            </DropdownMenuItem>
+          )}
           {!isThumbnail && (
             <DropdownMenuItem onClick={onMakeThumbnail}>
               <StarIcon strokeWidth={2} aria-hidden="true" />

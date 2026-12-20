@@ -1,21 +1,32 @@
 import type { ProductPhoto } from "@solid-tech/api-client";
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
+import type { Area } from "react-easy-crop";
 import {
   centredSquare,
   makePhotoFiles,
   readPhoto,
+  type PhotoCrop,
   type PhotoFiles,
 } from "@/features/catalog/photo-image";
 import type { PhotoChanges } from "@/features/catalog/save-photos";
 
 export const MAX_PRODUCT_PHOTOS = 10;
 
-/** One photo in the product form: saved already (`savedId`) or picked and not saved yet (`files`). */
+/** A photo picked from the device. The file stays at hand, so its crop can change until Save. */
+export interface PickedPhoto {
+  file: File;
+  files: PhotoFiles;
+  crop: PhotoCrop;
+  /** The crop in percent, once the admin has adjusted it: how the crop dialog opens it again. */
+  cropArea?: Area;
+}
+
+/** One photo in the product form: saved already (`savedId`), or `picked` and not saved yet. */
 export interface FormPhoto {
   key: string;
   src: string;
   savedId?: number;
-  files?: PhotoFiles;
+  picked?: PickedPhoto;
   /** A saved photo the admin removed. It stays, with Undo, until the product is saved. */
   isRemoved?: boolean;
 }
@@ -41,6 +52,16 @@ export function useProductPhotos(savedPhotos: ProductPhoto[], savedThumbnailId?:
     };
   }, []);
 
+  const addPreview = (files: PhotoFiles) => {
+    const url = URL.createObjectURL(files.small);
+    previewUrls.current.add(url);
+    return url;
+  };
+  const dropPreview = (url: string) => {
+    URL.revokeObjectURL(url);
+    previewUrls.current.delete(url);
+  };
+
   const photos: FormPhoto[] = [
     ...savedPhotos.map(({ id, smallUrl }) => ({
       key: savedKey(id),
@@ -60,35 +81,44 @@ export function useProductPhotos(savedPhotos: ProductPhoto[], savedThumbnailId?:
     (savedThumbnailId != null && findKept(savedKey(savedThumbnailId))) || keptPhotos[0];
   const thumbnail = findKept(pickedThumbnailKey) ?? defaultThumbnail;
 
-  const addFiles = useCallback(
-    async (files: File[]) => {
-      const accepted = files.slice(0, Math.max(0, freeSpaces));
-      setProblems(
-        files.length > accepted.length
-          ? ["A product can have up to 10 photos. Remove one to add another."]
-          : [],
-      );
-      setPreparingCount((count) => count + accepted.length);
-      // One at a time: a phone can run out of memory with ten camera photos open at once.
-      for (const file of accepted) {
-        try {
-          const photoFiles = await preparePhoto(file);
-          const src = URL.createObjectURL(photoFiles.small);
-          previewUrls.current.add(src);
-          const key = `new-${nextId.current++}`;
-          setNewPhotos((current) => [...current, { key, src, files: photoFiles }]);
-        } catch {
-          setProblems((current) => [
-            ...current,
-            `${file.name}: This file can't be used. Pick a JPEG, PNG or WebP.`,
-          ]);
-        } finally {
-          setPreparingCount((count) => count - 1);
-        }
+  const addFiles = async (files: File[]) => {
+    const accepted = files.slice(0, Math.max(0, freeSpaces));
+    setProblems(
+      files.length > accepted.length
+        ? ["A product can have up to 10 photos. Remove one to add another."]
+        : [],
+    );
+    setPreparingCount((count) => count + accepted.length);
+    // One at a time: a phone can run out of memory with ten camera photos open at once.
+    for (const file of accepted) {
+      try {
+        const picked = await preparePhoto(file);
+        const src = addPreview(picked.files);
+        const key = `new-${nextId.current++}`;
+        setNewPhotos((current) => [...current, { key, src, picked }]);
+      } catch {
+        setProblems((current) => [...current, unusableFile(file)]);
+      } finally {
+        setPreparingCount((count) => count - 1);
       }
-    },
-    [freeSpaces],
-  );
+    }
+  };
+
+  const adjustPhoto = async ({ key, src, picked }: FormPhoto, crop: PhotoCrop, cropArea: Area) => {
+    if (!picked) return;
+    try {
+      const adjusted = { ...(await preparePhoto(picked.file, crop)), cropArea };
+      const newSrc = addPreview(adjusted.files);
+      setNewPhotos((current) =>
+        current.map((photo) =>
+          photo.key === key ? { key, src: newSrc, picked: adjusted } : photo,
+        ),
+      );
+      dropPreview(src);
+    } catch {
+      setProblems([unusableFile(picked.file)]);
+    }
+  };
 
   const removePhoto = ({ key, src, savedId }: FormPhoto) => {
     setProblems([]);
@@ -97,8 +127,7 @@ export function useProductPhotos(savedPhotos: ProductPhoto[], savedThumbnailId?:
       return;
     }
     setNewPhotos((current) => current.filter((photo) => photo.key !== key));
-    URL.revokeObjectURL(src);
-    previewUrls.current.delete(src);
+    dropPreview(src);
   };
 
   const undoRemove = ({ savedId }: FormPhoto) =>
@@ -118,6 +147,7 @@ export function useProductPhotos(savedPhotos: ProductPhoto[], savedThumbnailId?:
     photoCount,
     changes,
     addFiles,
+    adjustPhoto,
     makeThumbnail: (photo: FormPhoto) => setPickedThumbnailKey(photo.key),
     removePhoto,
     undoRemove,
@@ -130,10 +160,15 @@ function savedKey(photoId: number): string {
   return `saved-${photoId}`;
 }
 
-async function preparePhoto(file: File): Promise<PhotoFiles> {
+function unusableFile(file: File): string {
+  return `${file.name}: This file can't be used. Pick a JPEG, PNG or WebP.`;
+}
+
+async function preparePhoto(file: File, chosenCrop?: PhotoCrop): Promise<PickedPhoto> {
   const photo = await readPhoto(file);
   try {
-    return await makePhotoFiles(photo, centredSquare(photo.width, photo.height));
+    const crop = chosenCrop ?? centredSquare(photo.width, photo.height);
+    return { file, crop, files: await makePhotoFiles(photo, crop) };
   } finally {
     photo.close();
   }

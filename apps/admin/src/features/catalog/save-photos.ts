@@ -15,9 +15,9 @@ export async function savePhotos(productId: number, changes: PhotoChanges): Prom
 
   const uploadedIds = new Map<string, number>();
   // One by one: the API lists photos in the order they arrive.
-  for (const { key, files } of changes.added) {
-    if (!files) continue;
-    const uploaded = await addProductPhoto(productId, files);
+  for (const { key, picked } of changes.added) {
+    if (!picked) continue;
+    const uploaded = await addProductPhoto(productId, picked.files);
     uploadedIds.set(key, uploaded.id);
   }
 
