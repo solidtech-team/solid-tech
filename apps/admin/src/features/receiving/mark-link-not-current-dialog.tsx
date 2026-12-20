@@ -124,7 +124,9 @@ export function MarkLinkNotCurrentDialog({
 
   return (
     <Dialog open={open} onOpenChange={handleOpenChange}>
-      <DialogContent>
+      <DialogContent
+        initialFocus={(type) => type === "touch" || document.getElementById(inputIds.reason)}
+      >
         <DialogHeader>
           <DialogTitle>Mark this link not current</DialogTitle>
         </DialogHeader>

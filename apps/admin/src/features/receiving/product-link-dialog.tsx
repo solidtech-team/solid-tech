@@ -211,7 +211,7 @@ export function ProductLinkDialog({
                 <option value="">All variants</option>
                 {variants.map((variant) => (
                   <option key={variant.id} value={String(variant.id)}>
-                    {formatVariantChoice(variant, variants.length)}
+                    {formatVariantChoice(variant)}
                   </option>
                 ))}
               </Select>

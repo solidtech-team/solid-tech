@@ -172,8 +172,8 @@ export function ProductLinksPanel({ productId }: { productId: number }) {
                   link.variantId == null
                     ? null
                     : variant != null
-                      ? formatVariantChoice(variant, product.variants.length)
-                      : `Variant #${link.variantId}`;
+                      ? formatVariantChoice(variant)
+                      : "Removed variant";
                 const displayUrl = formatDisplayUrl(link.url);
                 const caption = formatLinkCaption(link, variantLabel);
                 const clickable = isHttpUrl(link.url);

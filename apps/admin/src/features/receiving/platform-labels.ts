@@ -26,8 +26,9 @@ export function formatChinaPlatform(platform: ChinaPlatform): string {
   }
 }
 
-export function formatVariantChoice(variant: ProductVariantSummary, totalVariants: number): string {
-  const base = totalVariants === 1 ? "Default variant" : `Variant #${variant.id}`;
+export function formatVariantChoice(variant: ProductVariantSummary): string {
+  const optionLabel = variant.optionValues.map((sel) => sel.value).join(" / ");
+  const base = optionLabel || "Default variant";
   return `${base} ($${variant.price})`;
 }
 

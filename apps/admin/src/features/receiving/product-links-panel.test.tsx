@@ -516,6 +516,7 @@ describe("ProductLinksPanel", () => {
       "#mark-link-not-current-reason",
     );
     expect(reasonField).not.toBeNull();
+    expect(document.activeElement).toBe(reasonField);
     expect(reasonField?.getAttribute("placeholder")).toBe("Like out of stock or price up");
 
     const setReason = async (value: string) => {
@@ -785,6 +786,119 @@ describe("ProductLinksPanel", () => {
     );
     expect(reopenedReason).not.toBeNull();
     expect(reopenedReason?.value).toBe("");
+
+    await view.unmount();
+  });
+
+  test("shows joined option values for optioned variants and Removed variant only for archived variants", async () => {
+    const optionedProduct: ProductDetail = {
+      ...sampleProduct,
+      options: [
+        {
+          id: 1,
+          name: "Color",
+          position: 0,
+          values: [{ id: 101, value: "Black", position: 0 }],
+        },
+        {
+          id: 2,
+          name: "Length",
+          position: 1,
+          values: [{ id: 201, value: "1m", position: 0 }],
+        },
+      ],
+      variants: [
+        {
+          id: 20,
+          price: "12.00",
+          stockOnHand: 5,
+          isActive: true,
+          optionValues: [
+            { optionId: 1, optionName: "Color", optionValueId: 101, value: "Black" },
+            { optionId: 2, optionName: "Length", optionValueId: 201, value: "1m" },
+          ],
+        },
+        {
+          id: 21,
+          price: "15.00",
+          stockOnHand: 3,
+          isActive: true,
+          optionValues: [
+            { optionId: 1, optionName: "Color", optionValueId: 101, value: "Black" },
+            { optionId: 2, optionName: "Length", optionValueId: 202, value: "2m" },
+          ],
+        },
+      ],
+    };
+
+    const optionedLinks: ProductLink[] = [
+      {
+        id: 31,
+        productId: 1,
+        variantId: 20,
+        platform: "taobao",
+        url: "https://item.taobao.com/item.htm?id=111",
+        isCurrent: true,
+        replacedAt: null,
+        replacedBy: null,
+        replacedByName: null,
+        replacedReason: null,
+        createdBy: 1,
+        createdByName: "Sothcheat",
+        createdAt: "2026-11-28T05:00:00Z",
+      },
+      {
+        id: 32,
+        productId: 1,
+        variantId: 999,
+        platform: "pinduoduo",
+        url: "https://mobile.yangkeduo.com/goods.html?goods_id=222",
+        isCurrent: true,
+        replacedAt: null,
+        replacedBy: null,
+        replacedByName: null,
+        replacedReason: null,
+        createdBy: 1,
+        createdByName: "Sothcheat",
+        createdAt: "2026-11-28T05:00:00Z",
+      },
+    ];
+
+    const fetchMock = vi.fn((input: RequestInfo | URL) => {
+      const url = typeof input === "string" ? input : input instanceof URL ? input.href : input.url;
+      if (url.endsWith("/api/v1/staff/products/1")) {
+        return Promise.resolve(jsonResponse(optionedProduct));
+      }
+      if (url.endsWith("/api/v1/staff/products/1/links")) {
+        return Promise.resolve(jsonResponse({ items: optionedLinks }));
+      }
+      return Promise.resolve(jsonResponse({ code: "NOT_FOUND" }, 404));
+    });
+    vi.stubGlobal("fetch", fetchMock);
+
+    const view = renderPanel("admin");
+    await view.mount();
+
+    expect(view.container.textContent).toContain(
+      "Black / 1m ($12.00) only · added by Sothcheat on 28 Nov",
+    );
+    expect(view.container.textContent).toContain(
+      "Removed variant only · added by Sothcheat on 28 Nov",
+    );
+
+    const addButton = [...view.container.querySelectorAll("button")].find((button) =>
+      button.textContent?.includes("Add link"),
+    );
+    await act(async () => {
+      addButton?.click();
+    });
+    await flushUi();
+
+    const variantSelect = document.querySelector<HTMLSelectElement>("#product-link-variant");
+    const optionTexts = [...(variantSelect?.querySelectorAll("option") ?? [])].map(
+      (opt) => opt.textContent,
+    );
+    expect(optionTexts).toEqual(["All variants", "Black / 1m ($12.00)", "Black / 2m ($15.00)"]);
 
     await view.unmount();
   });
