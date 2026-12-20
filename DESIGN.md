@@ -538,7 +538,10 @@ centred, and the admin sidebar stays 220px. There are no `xl` or `2xl` layouts.
   sets `scroll-padding-bottom` to the bar's height, so a focused field is never under it.
 - **Fields.** Two fields side by side from `md` up; one column below.
 - **Page header.** Title and description first; below `md` the actions wrap under them, the
-  primary first. More than two secondary actions go into an overflow menu.
+  primary first. More than two secondary actions go into an overflow menu. A list page's add
+  action ("New product", "Add category", "Add staff member") leaves the header below `md` and
+  becomes the floating add button: bottom right, 16px from the edge and 16px above the tab bar.
+  The page leaves room under its last row so the button never covers it.
 - **Stat cards.** Two per row below `md`, three at `md`, up to five from `lg`.
 - **Tabs.** One row that scrolls sideways below `md`, with the selected tab scrolled into view.
   Never two lines.
@@ -554,8 +557,8 @@ centred, and the admin sidebar stays 220px. There are no `xl` or `2xl` layouts.
 Depth is quiet. Cards are set off from `surface-sunken` by `shadow-border` (a 1px ring and a soft
 lift) instead of a line border; a card that is a link lifts to `shadow-border-hover` on hover
 (pointer devices only, 150ms). Things that float over content (menus, popovers, the quick-add
-button) use `shadow-pop`; bottom sheets and the POS charge bar use `shadow-sheet` over a `scrim`.
-In dark, cards keep a single faint white ring.
+button, the floating add button) use `shadow-pop`; bottom sheets and the POS charge bar use
+`shadow-sheet` over a `scrim`. In dark, cards keep a single faint white ring.
 
 <!-- shadows:start (generated, do not edit) -->
 | Token | Light | Dark (admin) | Use |
@@ -570,9 +573,10 @@ In dark, cards keep a single faint white ring.
 
 Shapes are crisp, like the box the logo draws. `md` (6px) for buttons, inputs, chips, cards and
 photo tiles; `sm` (4px) for badges and price tags; `lg` (10px) for sheets (top corners), dialogs
-and admin stat cards. `full` is only for colour swatches and count dots: no pill-shaped buttons.
-Nested corners are concentric: the outer radius equals the inner radius plus the padding between
-them; past 24px of padding, treat them as separate surfaces.
+and admin stat cards. `full` is only for colour swatches, count dots and the round floating
+add button on phones: no pill-shaped buttons. Nested corners are concentric: the outer radius
+equals the inner radius plus the padding between them; past 24px of padding, treat them as
+separate surfaces.
 
 The brand angle is the logo's own edge, a 2:1 slope (about 26.6°), used only for the cut edge of
 the price tag in posts and deal tags. A product without a photo shows the box outline on `shelf`;
@@ -589,7 +593,9 @@ components in `packages/ui`.
   border) or `ghost`; `danger` only for actions that destroy or cancel, always with a confirmation
   step. Sizes: default 44px, `sm` 36px (hit area 44px) in table rows, `lg` 52px for the one big
   action. Leading icons take about 2px less padding on the icon side. Disabled buttons say why
-  when they can ("Out of stock"). Icon-only buttons are 44 × 44 with an `aria-label`.
+  when they can ("Out of stock"). Icon-only buttons are 44 × 44 with an `aria-label`. The
+  floating add button (admin phones only, one per list page) is a 56px `primary` circle with
+  `shadow-pop`, a 24px plus and the action's name as its `aria-label`.
 - **Badge.** One to three words of state; the word carries the meaning, the colour repeats it.
   A 6px dot in the text colour leads, except for `neutral` labels marked plain and for `deal`.
   Tones: `success` (In stock, Paid, Completed, Arrived, Costed, Matched, Current), `warning`
@@ -645,7 +651,7 @@ Every size in these patterns is a type style; the social posts use the post temp
 | Pattern | Build it with | Drawn on |
 | --- | --- | --- |
 | Admin shell | Sidebar 220px on `surface`, `line` right border, padding 16/12. Items 44px min, `md` radius, 24px icon, gap 12; active item `primary-soft` + `primary` text with `aria-current`. Logo tile 40px on `shelf-deep`. The employee's menu has no Reports or Settings. Account block at the bottom: `line` top border, 36px avatar, name, role, sign-out icon button. Phones: bottom tab bar, five items at most | Every admin board |
-| Page header | `headline` title, `body-sm` `ink-muted` subtitle, actions on the right, wraps. Optional back link: `label` + 16px chevron, 44px min height | Admin pages |
+| Page header | `headline` title, `body-sm` `ink-muted` subtitle, actions on the right, wraps; a list page's add action floats on phones (see Responsive). Optional back link: `label` + 16px chevron, 44px min height | Admin pages |
 | Panel | `surface-raised`, `shadow-border`, `lg` radius. Header 56px min, padding 0 20, `title`. Body padding 0 20 20. Footer: `line` top border, padding 12/20, `ink-muted` note on the left, actions on the right | Most admin boards |
 | Data table | Header row 40px, `surface-sunken`, `label` in `ink-muted`. Rows 48px (56px with a second line in `caption` `ink-muted`), `line` dividers, 20px padding on the first and last cells, numbers right-aligned and tabular. Thumbnails 40 or 48px on `shelf`, `sm` radius. Row hover `shelf` (pointer only); archived rows in `ink-muted`; whole-row links. Admin-only columns carry a 16px lock icon. Sub-categories indent 44px | Most admin boards |
 | Tabs | 44px, `label` in `ink-muted`; selected `ink` with a 2px `primary` underline; counts weight 500 `ink-muted`. Page tabs look the same and use links with `aria-current` | Settings, Products, order boards |

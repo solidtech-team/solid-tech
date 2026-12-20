@@ -18,7 +18,8 @@ const sampleProduct: ProductDetail = {
   warrantyDays: 180,
   flatDeliveryFee: null,
   isActive: true,
-  variants: [{ id: 10, price: "25.00", stockOnHand: 4, isActive: true }],
+  options: [],
+  variants: [{ id: 10, price: "25.00", stockOnHand: 4, isActive: true, optionValues: [] }],
 };
 
 const sampleLinks: ProductLink[] = [

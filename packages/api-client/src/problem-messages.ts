@@ -132,6 +132,22 @@ export const problemMessages: Record<string, Message> = {
     title: "This product already has this link.",
     description: "It's not current, so use Make current again on it instead.",
   },
+  PRODUCT_PRICE_REQUIRED: {
+    title: "Enter a price for the product.",
+    description: "Add a default price, or add options with a price for each variant.",
+  },
+  PRODUCT_OPTION_DUPLICATE: {
+    title: "Two options or values have the same name.",
+    description: "Remove or rename the duplicate, then try again.",
+  },
+  PRODUCT_VARIANTS_MISMATCH: {
+    title: "Each variant needs one value per option and a price.",
+    description: "Check the options and variant prices, then try again.",
+  },
+  PRODUCT_TOO_MANY_VARIANTS: {
+    title: "That creates too many variants.",
+    description: "Keep a product to 100 variants or fewer.",
+  },
   INTERNAL_ERROR: unexpected,
 };
 
