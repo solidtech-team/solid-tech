@@ -154,10 +154,16 @@ describe("EditProductPage direct load / refresh", () => {
         </QueryClientProvider>,
       );
     });
-    await flushUi();
 
     // While categories are still in flight, the loading card stays visible instead of showing a
-    // half-loaded select defaulting to "Pick a category".
+    // half-loaded select defaulting to "Pick a category". The first test also loads the page's
+    // code, which takes longer on a slow machine.
+    await act(() =>
+      vi.waitFor(() => expect(container.textContent).toContain("Loading product…"), {
+        timeout: 4000,
+      }),
+    );
+    await flushUi();
     expect(container.textContent).toContain("Loading product…");
     expect(container.querySelector("#product-category")).toBeNull();
 
