@@ -5,6 +5,7 @@ import { createMemoryHistory, createRouter, RouterProvider } from "@tanstack/rea
 import { act } from "react";
 import { createRoot } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, test, vi } from "vite-plus/test";
+import { savePhotosInBackground } from "@/features/catalog/save-photos-in-background";
 import { routeTree } from "@/routeTree.gen";
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
@@ -53,6 +54,7 @@ let product: ProductDetail;
 /** Every change sent to the API, in order. */
 let changes: string[];
 let createAnswer: () => Response;
+let offline: boolean;
 let queryClient: QueryClient;
 let unmount = () => {};
 
@@ -61,6 +63,7 @@ beforeEach(() => {
   product = savedProduct;
   changes = [];
   createAnswer = () => Response.json(savedProduct, { status: 201 });
+  offline = false;
   vi.stubGlobal(
     "URL",
     Object.assign(URL, { createObjectURL: () => "blob:x", revokeObjectURL() {} }),
@@ -69,6 +72,7 @@ beforeEach(() => {
     const path = url.replace(/^.*\/api\/v1\/staff/, "");
     const method = init?.method ?? "GET";
     if (method !== "GET") changes.push(`${method} ${path}`);
+    if (offline && method !== "GET") return Promise.reject(new TypeError("Failed to fetch"));
     return Promise.resolve(answer(method, path));
   });
 });
@@ -119,6 +123,10 @@ async function openPage(path: string) {
 }
 
 const settled = (check: () => void) => act(() => vi.waitFor(check, { timeout: 3000 }));
+const button = (label: string) =>
+  [...document.querySelectorAll<HTMLButtonElement>("button")].find(
+    (element) => element.textContent?.trim() === label,
+  );
 const saveButton = () => document.querySelector<HTMLButtonElement>("button[type=submit]")!;
 const save = () => act(async () => saveButton().click());
 
@@ -208,6 +216,33 @@ describe("photos in the product form", () => {
 
     expect(document.querySelectorAll("[data-photo-button]")).toHaveLength(1);
     expect(document.querySelector('img[alt="Photo 2, not saved yet"]')).toBeNull();
+  });
+
+  test("a link being added to one product closes when a toast opens another", async () => {
+    const router = await openPage("/products/8/edit");
+    await settled(() => expect(button("Add link")).toBeTruthy());
+    offline = true;
+    await act(() =>
+      savePhotosInBackground({
+        productId: 7,
+        changes: { removedIds: [50], added: [] },
+        queryClient,
+        openProduct: () => void router.navigate({ to: "/products/$id/edit", params: { id: "7" } }),
+      }),
+    );
+    offline = false;
+    await act(async () => button("Add link")!.click());
+    await settled(() => expect(document.querySelector("#product-link-url")).not.toBeNull());
+    await fill("product-link-url", "https://item.taobao.com/item.htm?id=8");
+
+    await act(async () => button("Open product")!.click());
+
+    await settled(() =>
+      expect(document.querySelector<HTMLInputElement>("#product-name")?.value).toBe(
+        "Smallwolf Mouse",
+      ),
+    );
+    expect(document.querySelector("#product-link-url")).toBeNull();
   });
 
   test("saving waits for a photo that is still being cropped", async () => {

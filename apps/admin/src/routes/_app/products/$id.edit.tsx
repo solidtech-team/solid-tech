@@ -12,7 +12,12 @@ function EditProductRoute() {
   return (
     <div className="flex flex-col gap-6">
       <EditProductPage productId={productId} />
-      <ProductLinksPanel productId={productId} />
+      <ProductLinksPanel
+        // Its own panel per product, like the form: "Open product" in a toast can go from one
+        // product straight to another while Add link is open.
+        key={productId}
+        productId={productId}
+      />
     </div>
   );
 }

@@ -19,6 +19,7 @@ const sampleProduct: ProductDetail = {
   flatDeliveryFee: null,
   isActive: true,
   options: [],
+  photos: [],
   variants: [{ id: 10, price: "25.00", stockOnHand: 4, isActive: true, optionValues: [] }],
 };
 
