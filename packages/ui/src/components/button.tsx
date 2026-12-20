@@ -25,6 +25,8 @@ const buttonVariants = cva(
         lg: "h-control-lg min-w-tap-target px-6 type-body font-semibold",
         icon: "size-tap-target text-ink",
         "icon-sm": "hit-area-44 size-control-sm text-ink",
+        // The round + that floats over a phone list (DESIGN.md "Button").
+        floating: "size-topbar rounded-full shadow-pop [&_svg:not([class*='size-'])]:size-6",
       },
     },
     defaultVariants: {
