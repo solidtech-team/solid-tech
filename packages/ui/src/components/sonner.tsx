@@ -5,6 +5,7 @@ import {
   Loader2Icon,
   TriangleAlertIcon,
   WifiIcon,
+  XIcon,
 } from "lucide-react";
 import { Toaster as Sonner, toast, type ExternalToast, type ToasterProps } from "sonner";
 
@@ -32,18 +33,24 @@ function Toaster({
         warning: <TriangleAlertIcon className="text-warning" />,
         error: <CircleAlertIcon className="text-danger" />,
         loading: <Loader2Icon className="animate-spin text-ink-muted" />,
+        close: <XIcon className="size-5" />,
       }}
       toastOptions={{
         unstyled: true,
         classNames: {
+          // One button sits beside the text. With a second one (`cancel`), both go under it.
           toast:
-            "flex w-full items-start gap-3 rounded-lg bg-surface-raised px-5 py-4 text-ink shadow-pop",
+            "flex w-full items-start gap-3 rounded-lg bg-surface-raised px-5 py-4 text-ink shadow-pop has-data-cancel:flex-wrap has-data-cancel:*:data-content:basis-4/5 has-data-close-button:*:data-content:pr-6",
           icon: "flex size-5 shrink-0 items-center justify-center [&>svg]:size-5",
           content: "flex min-w-0 flex-1 flex-col gap-1",
           title: "type-label text-pretty",
           description: "type-body-sm text-ink-muted",
           actionButton:
-            "ml-auto h-control-sm shrink-0 rounded-md px-3 type-label text-primary hover:bg-primary-soft",
+            "ml-auto h-control-sm shrink-0 cursor-pointer rounded-md px-3 type-label text-primary hover:bg-primary-soft in-has-data-cancel:ml-0",
+          cancelButton:
+            "ml-auto h-control-sm shrink-0 cursor-pointer rounded-md px-3 type-label text-primary hover:bg-primary-soft",
+          closeButton:
+            "absolute top-2 right-2 grid size-control-sm cursor-pointer place-items-center rounded-md text-ink-muted hover:bg-shelf",
         },
       }}
       {...props}

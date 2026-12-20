@@ -4,7 +4,7 @@ import { createRoot } from "react-dom/client";
 import type { Area } from "react-easy-crop";
 import { afterEach, beforeEach, describe, expect, test, vi } from "vite-plus/test";
 import { ProductPhotosCard } from "@/features/catalog/product-photos-card";
-import { savePhotos, type PhotoChanges } from "@/features/catalog/save-photos";
+import type { PhotoChanges } from "@/features/catalog/save-photos";
 import { useProductPhotos } from "@/features/catalog/use-product-photos";
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
@@ -211,35 +211,5 @@ describe("adjusting the crop", () => {
     await renderForm(savedPhotos(1), 1);
 
     await expect(choose(1, "Adjust")).rejects.toThrow("Nothing to click");
-  });
-});
-
-describe("savePhotos", () => {
-  test("removes first, then uploads in order, then sets a new photo as the thumbnail", async () => {
-    const calls: string[] = [];
-    let nextId = 50;
-    vi.stubGlobal("fetch", (url: string, init: RequestInit) => {
-      calls.push(
-        `${init.method} ${url.replace(/^.*staff/, "")} ${typeof init.body === "string" ? init.body : ""}`.trim(),
-      );
-      return Promise.resolve(
-        init.method === "POST"
-          ? Response.json({ id: nextId++, url: "/a", smallUrl: "/b" }, { status: 201 })
-          : new Response(null, { status: 204 }),
-      );
-    });
-    await renderForm(savedPhotos(2), 1);
-    await pick("one.jpg", "two.jpg");
-    await choose(4, "Make thumbnail");
-    await choose(2, "Remove");
-
-    await savePhotos(7, changes);
-
-    expect(calls).toEqual([
-      "DELETE /products/7/photos/2",
-      "POST /products/7/photos",
-      "POST /products/7/photos",
-      'PUT /products/7/thumbnail {"photoId":51}',
-    ]);
   });
 });

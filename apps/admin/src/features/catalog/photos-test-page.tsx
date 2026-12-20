@@ -1,36 +1,34 @@
 // TEMPORARY (issue 44): tries the Photos card on a real product until PR 140 is merged and the card
 // moves into the product form. Never merge this page.
-import {
-  getGetStaffProductQueryKey,
-  getListStaffProductsQueryKey,
-  useGetStaffProduct,
-  type ProductDetail,
-} from "@solid-tech/api-client";
+import { useGetStaffProduct, type ProductDetail } from "@solid-tech/api-client";
 import { Button } from "@solid-tech/ui/components/button";
 import { useQueryClient } from "@tanstack/react-query";
-import { useState } from "react";
+import { useNavigate } from "@tanstack/react-router";
 import { ProductPhotosCard } from "@/features/catalog/product-photos-card";
-import { savePhotos } from "@/features/catalog/save-photos";
+import { savePhotosInBackground } from "@/features/catalog/save-photos-in-background";
 import { useProductPhotos } from "@/features/catalog/use-product-photos";
 
 export function PhotosTestPage({ productId }: { productId: number }) {
   const product = useGetStaffProduct(productId);
-  const [saves, setSaves] = useState(0);
   if (!product.data) return <p className="type-body">Loading…</p>;
-  return (
-    <PhotosTest key={saves} product={product.data} onSaved={() => setSaves((count) => count + 1)} />
-  );
+  return <PhotosTest product={product.data} />;
 }
 
-function PhotosTest({ product, onSaved }: { product: ProductDetail; onSaved: () => void }) {
+function PhotosTest({ product }: { product: ProductDetail }) {
   const queryClient = useQueryClient();
+  const navigate = useNavigate();
   const photos = useProductPhotos(product.photos, product.thumbnailPhotoId);
+  const productId = product.id;
 
-  const save = async () => {
-    await savePhotos(product.id, photos.changes);
-    await queryClient.invalidateQueries({ queryKey: getGetStaffProductQueryKey(product.id) });
-    await queryClient.invalidateQueries({ queryKey: getListStaffProductsQueryKey() });
-    onSaved();
+  const leave = () => void navigate({ to: "/products" });
+  const save = () => {
+    void savePhotosInBackground({
+      productId,
+      changes: photos.changes,
+      queryClient,
+      openProduct: () => void navigate({ to: "/products/photos-test", search: { id: productId } }),
+    });
+    leave();
   };
 
   return (
@@ -38,10 +36,10 @@ function PhotosTest({ product, onSaved }: { product: ProductDetail; onSaved: () 
       <h1 className="type-headline">Photos of {product.name}</h1>
       <ProductPhotosCard photos={photos} />
       <div className="flex justify-end gap-3">
-        <Button variant="secondary" onClick={onSaved}>
+        <Button variant="secondary" onClick={leave}>
           Cancel
         </Button>
-        <Button onClick={() => void save()}>Save changes</Button>
+        <Button onClick={save}>Save changes</Button>
       </div>
     </div>
   );
