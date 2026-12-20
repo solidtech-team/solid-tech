@@ -373,15 +373,21 @@ Table bundle_items {
 //////////////////////////////////////////////////////////////
 
 Table product_links {
-  id         bigint         [pk, increment]
-  product_id bigint         [not null, ref: > products.id]
-  variant_id bigint         [ref: > product_variants.id, note: 'Usually null: the link is for the whole product']
-  platform   china_platform [not null]
-  url        varchar(1000)  [not null]
-  is_current boolean        [not null, default: true, note: 'A replaced link stays as history, never deleted']
-  note       text
-  created_by bigint         [not null, ref: > staff.id]
-  created_at timestamptz    [not null, default: `now()`]
+  id              bigint         [pk, increment]
+  product_id      bigint         [not null, ref: > products.id]
+  variant_id      bigint         [ref: > product_variants.id, note: 'Usually null: the link is for the whole product']
+  platform        china_platform [not null]
+  url             varchar(1000)  [not null]
+  is_current      boolean        [not null, default: true, note: 'A replaced link stays as history, never deleted']
+  replaced_at     timestamptz    [note: 'When it was marked not current']
+  replaced_by     bigint         [ref: > staff.id]
+  replaced_reason varchar(200)   [note: 'Why we stopped using it, e.g. out of stock']
+  note            text
+  created_by      bigint         [not null, ref: > staff.id]
+  created_at      timestamptz    [not null, default: `now()`]
+  checks {
+    `(is_current = true and replaced_at is null and replaced_by is null and replaced_reason is null) or (is_current = false and replaced_at is not null and replaced_by is not null and replaced_reason is not null)` [name: 'product_links_replaced_check']
+  }
   Note: 'Where we buy a product on Pinduoduo, Taobao or 1688. Store names are not kept.'
 }
 

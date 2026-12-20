@@ -9,9 +9,9 @@
   and the contract lists its `403`. Check the role in the API even when the screen already hides
   the button: anyone can send the request by hand.
 - Each admin-only endpoint has a test that a signed-in employee gets 403 `FORBIDDEN`.
-- Need to know who is acting (the staff member who recorded a sale or decided a discount)?
-  `platform/security` doesn't offer that to modules yet: ask Sothcheat, so it is built once
-  there and not differently in every module.
+- Need to know who is acting (the staff member who recorded a sale, added a link or decided a
+  discount)? Inject `CurrentStaff` from `platform/security` into the controller and pass
+  `currentStaff.id()` to its service as a plain value.
 
 ## What leaves the API
 

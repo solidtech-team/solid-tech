@@ -9,12 +9,11 @@ import jakarta.persistence.GenerationType;
 import jakarta.persistence.Id;
 import jakarta.persistence.Table;
 import java.time.Instant;
-import org.hibernate.annotations.JdbcTypeCode;
-import org.hibernate.type.SqlTypes;
 
 /**
  * A China platform link where the store buys a product (or one variant of it). Replaced links are
- * marked not current and stay as history, never deleted.
+ * marked not current with a reason and stay as history, never deleted. The {@code note} column
+ * stays in the table for future use and is intentionally omitted here.
  */
 @Entity
 @Table(name = "product_links")
@@ -40,9 +39,14 @@ class ProductLink {
     @Column(name = "is_current", nullable = false)
     private boolean isCurrent = true;
 
-    @JdbcTypeCode(SqlTypes.LONG32VARCHAR)
-    @Column(name = "note")
-    private String note;
+    @Column(name = "replaced_at")
+    private Instant replacedAt;
+
+    @Column(name = "replaced_by")
+    private Long replacedBy;
+
+    @Column(name = "replaced_reason", length = 200)
+    private String replacedReason;
 
     @Column(name = "created_by", nullable = false)
     private Long createdBy;
@@ -53,18 +57,12 @@ class ProductLink {
     protected ProductLink() {}
 
     ProductLink(
-            Long productId,
-            Long variantId,
-            ChinaPlatform platform,
-            String url,
-            String note,
-            Long createdBy) {
+            Long productId, Long variantId, ChinaPlatform platform, String url, Long createdBy) {
         this.productId = productId;
         this.variantId = variantId;
         this.platform = platform;
         this.url = url;
         this.isCurrent = true;
-        this.note = note;
         this.createdBy = createdBy;
     }
 
@@ -92,12 +90,16 @@ class ProductLink {
         return isCurrent;
     }
 
-    void setCurrent(boolean current) {
-        isCurrent = current;
+    Instant getReplacedAt() {
+        return replacedAt;
     }
 
-    String getNote() {
-        return note;
+    Long getReplacedBy() {
+        return replacedBy;
+    }
+
+    String getReplacedReason() {
+        return replacedReason;
     }
 
     Long getCreatedBy() {

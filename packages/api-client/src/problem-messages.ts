@@ -124,6 +124,14 @@ export const problemMessages: Record<string, Message> = {
     title: "That variant doesn't belong to this product.",
     description: "Pick a variant from this product, or leave it for the whole product.",
   },
+  PRODUCT_LINK_EXISTS: {
+    title: "This product already has this link.",
+    description: "Use the one in the list, or add a different link.",
+  },
+  PRODUCT_LINK_EXISTS_NOT_CURRENT: {
+    title: "This product already has this link.",
+    description: "It's not current, so use Make current again on it instead.",
+  },
   INTERNAL_ERROR: unexpected,
 };
 

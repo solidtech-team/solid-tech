@@ -529,11 +529,72 @@ paths:
             application/problem+json:
               schema:
                 $ref: "#/components/schemas/ProblemDetail"
+        "409":
+          description: Product already has this link (PRODUCT_LINK_EXISTS if current, PRODUCT_LINK_EXISTS_NOT_CURRENT if not current).
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
   /api/v1/staff/products/{productId}/links/{linkId}/mark-not-current:
     post:
       tags: [receiving]
       operationId: markProductLinkNotCurrent
-      summary: Mark a product link as not current while keeping it in link history
+      summary: Mark a product link as not current with a reason while keeping it in link history
+      parameters:
+        - name: productId
+          in: path
+          required: true
+          schema:
+            type: integer
+            format: int64
+        - name: linkId
+          in: path
+          required: true
+          schema:
+            type: integer
+            format: int64
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/MarkProductLinkNotCurrentRequest"
+      responses:
+        "200":
+          description: Link marked not current (idempotent if already not current, keeping the original date, person and reason).
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ProductLink"
+        "400":
+          description: Invalid or blank reason (VALIDATION_FAILED).
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+        "401":
+          description: Not signed in.
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+        "403":
+          description: Signed in, but not an admin.
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+        "404":
+          description: Product or link not found (NOT_FOUND).
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+  /api/v1/staff/products/{productId}/links/{linkId}/make-current:
+    post:
+      tags: [receiving]
+      operationId: makeProductLinkCurrent
+      summary: Make a replaced product link current again, clearing its replaced date, person and reason
       parameters:
         - name: productId
           in: path
@@ -549,7 +610,7 @@ paths:
             format: int64
       responses:
         "200":
-          description: Link marked not current (idempotent if already not current).
+          description: Link is current again (idempotent if already current).
           content:
             application/json:
               schema:
@@ -1353,7 +1414,7 @@ components:
       description: China sourcing platform. alibaba_1688 is shown as 1688 in the UI.
     ProductLink:
       type: object
-      required: [id, productId, platform, url, isCurrent, createdBy, createdAt]
+      required: [id, productId, platform, url, isCurrent, createdBy, createdByName, createdAt]
       properties:
         id:
           type: integer
@@ -1372,12 +1433,28 @@ components:
           examples: ["https://item.taobao.com/item.htm?id=741234567890"]
         isCurrent:
           type: boolean
-        note:
+        replacedAt:
           type: [string, "null"]
-          examples: ["Main store, faster shipping"]
+          format: date-time
+          description: When the link was marked not current (null while current).
+        replacedBy:
+          type: [integer, "null"]
+          format: int64
+          description: Staff id who marked the link not current (null while current).
+        replacedByName:
+          type: [string, "null"]
+          description: Display name of the staff member who marked the link not current (null while current).
+          examples: [Sothcheat]
+        replacedReason:
+          type: [string, "null"]
+          description: Why the store stopped using this link (null while current).
+          examples: [Out of stock]
         createdBy:
           type: integer
           format: int64
+        createdByName:
+          type: string
+          examples: [Sothcheat]
         createdAt:
           type: string
           format: date-time
@@ -1406,10 +1483,16 @@ components:
           type: [integer, "null"]
           format: int64
           description: Optional variant id belonging to this product; omit or send null for the whole product.
-        note:
-          type: [string, "null"]
-          maxLength: 1000
-          examples: ["Backup store when main is out of stock"]
+    MarkProductLinkNotCurrentRequest:
+      type: object
+      required: [reason]
+      properties:
+        reason:
+          type: string
+          minLength: 1
+          maxLength: 200
+          description: Why the store stopped using this link (e.g. out of stock or price up).
+          examples: ["Out of stock"]
     ProblemDetail:
       type: object
       description: |

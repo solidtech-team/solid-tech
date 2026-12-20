@@ -191,6 +191,16 @@ describe("problemNotice", () => {
       title: "That variant doesn't belong to this product.",
       description: "Pick a variant from this product, or leave it for the whole product.",
     });
+    expect(problemNotice(problem("PRODUCT_LINK_EXISTS", 409))).toEqual({
+      kind: "problem",
+      title: "This product already has this link.",
+      description: "Use the one in the list, or add a different link.",
+    });
+    expect(problemNotice(problem("PRODUCT_LINK_EXISTS_NOT_CURRENT", 409))).toEqual({
+      kind: "problem",
+      title: "This product already has this link.",
+      description: "It's not current, so use Make current again on it instead.",
+    });
   });
 
   it("never shows the server's detail", () => {

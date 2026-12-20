@@ -1,10 +1,19 @@
 package com.solidtech.api.receiving;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.csrf;
 
 import com.solidtech.api.TestDatabase;
 import jakarta.servlet.http.Cookie;
+import java.time.Instant;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+import java.util.concurrent.Future;
+import java.util.concurrent.TimeUnit;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -12,6 +21,7 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
 import org.springframework.context.annotation.Import;
+import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
 import org.springframework.jdbc.core.simple.JdbcClient;
@@ -78,7 +88,7 @@ class ProductLinkApiTest {
 
     // AC1: admin adds product-level and variant-level links across all three platforms.
     @Test
-    void adminAddsProductAndVariantLinksAndListsThem() {
+    void adminAddsProductAndVariantLinksAndListsThem() throws Exception {
         String taobaoUrl = "https://item.taobao.com/item.htm?id=741234567890&spm=a1z10.1";
         MvcTestResult createdTaobao =
                 mvc.post()
@@ -90,8 +100,7 @@ class ProductLinkApiTest {
                                 """
                                 {
                                   "platform": "taobao",
-                                  "url": "%s",
-                                  "note": "Main store"
+                                  "url": "%s"
                                 }
                                 """
                                         .formatted(taobaoUrl))
@@ -108,11 +117,16 @@ class ProductLinkApiTest {
                           "platform": "taobao",
                           "url": "%s",
                           "isCurrent": true,
-                          "note": "Main store",
-                          "createdBy": %d
+                          "createdBy": %d,
+                          "createdByName": "Chanthy Admin",
+                          "replacedAt": null,
+                          "replacedBy": null,
+                          "replacedByName": null,
+                          "replacedReason": null
                         }
                         """
                                 .formatted(mouseProductId, taobaoUrl, adminId));
+        assertThat(createdTaobao.getResponse().getContentAsString()).doesNotContain("\"note\"");
 
         String aliUrl = "https://detail.1688.com/offer/678901234567.html";
         MvcTestResult createdVariantLink =
@@ -143,8 +157,8 @@ class ProductLinkApiTest {
                           "platform": "alibaba_1688",
                           "url": "%s",
                           "isCurrent": true,
-                          "note": null,
-                          "createdBy": %d
+                          "createdBy": %d,
+                          "createdByName": "Chanthy Admin"
                         }
                         """
                                 .formatted(mouseProductId, mouseVariantId, aliUrl, adminId));
@@ -187,22 +201,14 @@ class ProductLinkApiTest {
                 .isEqualTo("VARIANT_NOT_IN_PRODUCT");
     }
 
-    // AC4: links are admin-only (403 for employee) and never appear on product responses.
+    // AC4: links are admin-only (403 on all four endpoints) and never appear on product responses.
     @Test
     void employeeGets403OnLinkEndpointsAndProductResponseHasNoLinks() throws Exception {
-        mvc.post()
-                .uri("/api/v1/staff/products/{productId}/links", mouseProductId)
-                .cookie(adminSession)
-                .with(csrf())
-                .contentType(MediaType.APPLICATION_JSON)
-                .content(
-                        """
-                        {
-                          "platform": "pinduoduo",
-                          "url": "https://mobile.yangkeduo.com/goods.html?goods_id=999"
-                        }
-                        """)
-                .exchange();
+        Long linkId =
+                createLink(
+                        mouseProductId,
+                        "pinduoduo",
+                        "https://mobile.yangkeduo.com/goods.html?goods_id=999");
 
         assertThat(
                         mvc.get()
@@ -232,6 +238,47 @@ class ProductLinkApiTest {
                 .bodyJson()
                 .extractingPath("$.code")
                 .isEqualTo("FORBIDDEN");
+
+        assertThat(
+                        mvc.post()
+                                .uri(
+                                        "/api/v1/staff/products/{productId}/links/{linkId}/mark-not-current",
+                                        mouseProductId,
+                                        linkId)
+                                .cookie(employeeSession)
+                                .with(csrf())
+                                .contentType(MediaType.APPLICATION_JSON)
+                                .content(
+                                        """
+                                        {"reason": "blocked"}
+                                        """))
+                .hasStatus(HttpStatus.FORBIDDEN)
+                .hasContentTypeCompatibleWith(MediaType.APPLICATION_PROBLEM_JSON)
+                .bodyJson()
+                .extractingPath("$.code")
+                .isEqualTo("FORBIDDEN");
+
+        assertThat(
+                        mvc.post()
+                                .uri(
+                                        "/api/v1/staff/products/{productId}/links/{linkId}/make-current",
+                                        mouseProductId,
+                                        linkId)
+                                .cookie(employeeSession)
+                                .with(csrf()))
+                .hasStatus(HttpStatus.FORBIDDEN)
+                .hasContentTypeCompatibleWith(MediaType.APPLICATION_PROBLEM_JSON)
+                .bodyJson()
+                .extractingPath("$.code")
+                .isEqualTo("FORBIDDEN");
+
+        MvcTestResult productListResponse =
+                mvc.get().uri("/api/v1/staff/products").cookie(employeeSession).exchange();
+        assertThat(productListResponse).hasStatusOk();
+        assertThat(productListResponse.getResponse().getContentAsString())
+                .doesNotContain("yangkeduo")
+                .doesNotContain("productLinks")
+                .doesNotContain("\"links\"");
 
         MvcTestResult productResponse =
                 mvc.get()
@@ -313,6 +360,49 @@ class ProductLinkApiTest {
                 .isEqualTo("UNAUTHENTICATED");
     }
 
+    // Item 1: product_links_replaced_check refuses inconsistent current / replaced columns.
+    @Test
+    void replacedColumnsConstraintIsEnforcedByDatabase() {
+        assertThatThrownBy(() ->
+                        jdbc.sql(
+                                        """
+                                        insert into product_links (
+                                          product_id, platform, url, is_current, replaced_reason, created_by
+                                        )
+                                        values (:productId, 'taobao', 'https://item.taobao.com/item.htm?id=1', true, 'out of stock', :createdBy)
+                                        """)
+                                .param("productId", mouseProductId)
+                                .param("createdBy", adminId)
+                                .update())
+                .isInstanceOf(DataIntegrityViolationException.class);
+
+        assertThatThrownBy(() ->
+                        jdbc.sql(
+                                        """
+                                        insert into product_links (
+                                          product_id, platform, url, is_current, created_by
+                                        )
+                                        values (:productId, 'taobao', 'https://item.taobao.com/item.htm?id=2', false, :createdBy)
+                                        """)
+                                .param("productId", mouseProductId)
+                                .param("createdBy", adminId)
+                                .update())
+                .isInstanceOf(DataIntegrityViolationException.class);
+
+        jdbc.sql(
+                        """
+                        insert into product_links (
+                          product_id, platform, url, is_current, replaced_at, replaced_by, replaced_reason, created_by
+                        )
+                        values (:productId, 'taobao', 'https://item.taobao.com/item.htm?id=3', false, :replacedAt, :replacedBy, 'out of stock', :createdBy)
+                        """)
+                .param("productId", mouseProductId)
+                .param("replacedAt", java.sql.Timestamp.from(Instant.now()))
+                .param("replacedBy", adminId)
+                .param("createdBy", adminId)
+                .update();
+    }
+
     // AC2: marking a link not current keeps it in link history (current links listed first).
     @Test
     void markingLinkNotCurrentKeepsItInHistoryAndOrdersCurrentFirst() throws Exception {
@@ -365,7 +455,12 @@ class ProductLinkApiTest {
                                         mouseProductId,
                                         oldLinkId)
                                 .cookie(adminSession)
-                                .with(csrf()))
+                                .with(csrf())
+                                .contentType(MediaType.APPLICATION_JSON)
+                                .content(
+                                        """
+                                        {"reason": "out of stock"}
+                                        """))
                 .hasStatusOk()
                 .bodyJson()
                 .isLenientlyEqualTo(
@@ -373,20 +468,6 @@ class ProductLinkApiTest {
                         {"id": %d, "productId": %d, "isCurrent": false}
                         """
                                 .formatted(oldLinkId, mouseProductId));
-
-        // Idempotent when called a second time on an already not-current link.
-        assertThat(
-                        mvc.post()
-                                .uri(
-                                        "/api/v1/staff/products/{productId}/links/{linkId}/mark-not-current",
-                                        mouseProductId,
-                                        oldLinkId)
-                                .cookie(adminSession)
-                                .with(csrf()))
-                .hasStatusOk()
-                .bodyJson()
-                .extractingPath("$.isCurrent")
-                .isEqualTo(false);
 
         // Both links remain in history, with the current link listed before the historical one.
         MvcTestResult listResult =
@@ -411,7 +492,12 @@ class ProductLinkApiTest {
                                         keyboardProductId,
                                         oldLinkId)
                                 .cookie(adminSession)
-                                .with(csrf()))
+                                .with(csrf())
+                                .contentType(MediaType.APPLICATION_JSON)
+                                .content(
+                                        """
+                                        {"reason": "wrong product"}
+                                        """))
                 .hasStatus(HttpStatus.NOT_FOUND)
                 .bodyJson()
                 .extractingPath("$.code")
@@ -424,11 +510,450 @@ class ProductLinkApiTest {
                                         mouseProductId,
                                         newLinkId)
                                 .cookie(employeeSession)
+                                .with(csrf())
+                                .contentType(MediaType.APPLICATION_JSON)
+                                .content(
+                                        """
+                                        {"reason": "not allowed"}
+                                        """))
+                .hasStatus(HttpStatus.FORBIDDEN)
+                .bodyJson()
+                .extractingPath("$.code")
+                .isEqualTo("FORBIDDEN");
+    }
+
+    // Item 2: reason is required (1..200 chars trimmed), saved with date/staff, and idempotent.
+    @Test
+    void markingLinkNotCurrentSavesTrimmedReasonAndRefusesInvalidReasons() throws Exception {
+        insertStaff("Second Admin", "admin2", ADMIN_PASSWORD, "admin");
+        Cookie secondAdminSession = sessionCookie(signIn("admin2", ADMIN_PASSWORD));
+
+        Long linkId =
+                createLink(mouseProductId, "taobao", "https://item.taobao.com/item.htm?id=5001");
+        Long link200Id =
+                createLink(
+                        mouseProductId,
+                        "pinduoduo",
+                        "https://mobile.yangkeduo.com/goods.html?goods_id=5002");
+
+        for (String body :
+                new String[] {
+                    "{}",
+                    """
+                    {"reason": "   "}
+                    """,
+                    """
+                    {"reason": "%s"}
+                    """
+                            .formatted("r".repeat(201))
+                }) {
+            assertThat(
+                            mvc.post()
+                                    .uri(
+                                            "/api/v1/staff/products/{productId}/links/{linkId}/mark-not-current",
+                                            mouseProductId,
+                                            linkId)
+                                    .cookie(adminSession)
+                                    .with(csrf())
+                                    .contentType(MediaType.APPLICATION_JSON)
+                                    .content(body))
+                    .hasStatus(HttpStatus.BAD_REQUEST)
+                    .hasContentTypeCompatibleWith(MediaType.APPLICATION_PROBLEM_JSON)
+                    .bodyJson()
+                    .satisfies(json -> {
+                        assertThat(json).extractingPath("$.code").isEqualTo("VALIDATION_FAILED");
+                        assertThat(json).extractingPath("$.errors[0].field").isEqualTo("reason");
+                    });
+        }
+
+        assertThat(
+                        mvc.post()
+                                .uri(
+                                        "/api/v1/staff/products/{productId}/links/{linkId}/mark-not-current",
+                                        mouseProductId,
+                                        linkId)
+                                .cookie(adminSession)
+                                .with(csrf())
+                                .contentType(MediaType.APPLICATION_JSON)
+                                .content(
+                                        """
+                                        {"reason": "  out of stock  "}
+                                        """))
+                .hasStatusOk();
+
+        String savedReason =
+                jdbc.sql("select replaced_reason from product_links where id = :id")
+                        .param("id", linkId)
+                        .query(String.class)
+                        .single();
+        Long savedBy =
+                jdbc.sql("select replaced_by from product_links where id = :id")
+                        .param("id", linkId)
+                        .query(Long.class)
+                        .single();
+        Instant savedAt =
+                jdbc.sql("select replaced_at from product_links where id = :id")
+                        .param("id", linkId)
+                        .query(Instant.class)
+                        .single();
+        assertThat(savedReason).isEqualTo("out of stock");
+        assertThat(savedBy).isEqualTo(adminId);
+        assertThat(savedAt).isNotNull();
+
+        // Second mark by another admin answers 200 and keeps the original date, person and reason.
+        assertThat(
+                        mvc.post()
+                                .uri(
+                                        "/api/v1/staff/products/{productId}/links/{linkId}/mark-not-current",
+                                        mouseProductId,
+                                        linkId)
+                                .cookie(secondAdminSession)
+                                .with(csrf())
+                                .contentType(MediaType.APPLICATION_JSON)
+                                .content(
+                                        """
+                                        {"reason": "different reason"}
+                                        """))
+                .hasStatusOk();
+
+        assertThat(
+                        jdbc.sql("select replaced_reason from product_links where id = :id")
+                                .param("id", linkId)
+                                .query(String.class)
+                                .single())
+                .isEqualTo("out of stock");
+        assertThat(
+                        jdbc.sql("select replaced_by from product_links where id = :id")
+                                .param("id", linkId)
+                                .query(Long.class)
+                                .single())
+                .isEqualTo(adminId);
+        assertThat(
+                        jdbc.sql("select replaced_at from product_links where id = :id")
+                                .param("id", linkId)
+                                .query(Instant.class)
+                                .single())
+                .isEqualTo(savedAt);
+
+        String reason200 = "x".repeat(200);
+        assertThat(
+                        mvc.post()
+                                .uri(
+                                        "/api/v1/staff/products/{productId}/links/{linkId}/mark-not-current",
+                                        mouseProductId,
+                                        link200Id)
+                                .cookie(adminSession)
+                                .with(csrf())
+                                .contentType(MediaType.APPLICATION_JSON)
+                                .content(
+                                        """
+                                        {"reason": "%s"}
+                                        """
+                                                .formatted(reason200)))
+                .hasStatusOk();
+        assertThat(
+                        jdbc.sql("select replaced_reason from product_links where id = :id")
+                                .param("id", link200Id)
+                                .query(String.class)
+                                .single())
+                .isEqualTo(reason200);
+    }
+
+    // Item 3: Make current again clears replaced_at, replaced_by and replaced_reason.
+    @Test
+    void makingLinkCurrentAgainClearsReplacedFields() throws Exception {
+        Long linkId =
+                createLink(mouseProductId, "taobao", "https://item.taobao.com/item.htm?id=6001");
+
+        assertThat(
+                        mvc.post()
+                                .uri(
+                                        "/api/v1/staff/products/{productId}/links/{linkId}/mark-not-current",
+                                        mouseProductId,
+                                        linkId)
+                                .cookie(adminSession)
+                                .with(csrf())
+                                .contentType(MediaType.APPLICATION_JSON)
+                                .content(
+                                        """
+                                        {"reason": "temporary stockout"}
+                                        """))
+                .hasStatusOk();
+
+        assertThat(
+                        mvc.post()
+                                .uri(
+                                        "/api/v1/staff/products/{productId}/links/{linkId}/make-current",
+                                        mouseProductId,
+                                        linkId)
+                                .cookie(adminSession)
+                                .with(csrf()))
+                .hasStatusOk()
+                .bodyJson()
+                .isLenientlyEqualTo(
+                        """
+                        {"id": %d, "productId": %d, "isCurrent": true}
+                        """
+                                .formatted(linkId, mouseProductId));
+
+        Integer nonNullReplaced =
+                jdbc.sql(
+                                """
+                                select count(*) from product_links
+                                where id = :id and (replaced_at is not null or replaced_by is not null or replaced_reason is not null)
+                                """)
+                        .param("id", linkId)
+                        .query(Integer.class)
+                        .single();
+        assertThat(nonNullReplaced).isZero();
+
+        assertThat(
+                        mvc.post()
+                                .uri(
+                                        "/api/v1/staff/products/{productId}/links/{linkId}/make-current",
+                                        mouseProductId,
+                                        linkId)
+                                .cookie(adminSession)
+                                .with(csrf()))
+                .hasStatusOk()
+                .bodyJson()
+                .extractingPath("$.isCurrent")
+                .isEqualTo(true);
+
+        assertThat(
+                        mvc.post()
+                                .uri(
+                                        "/api/v1/staff/products/{productId}/links/{linkId}/make-current",
+                                        keyboardProductId,
+                                        linkId)
+                                .cookie(adminSession)
+                                .with(csrf()))
+                .hasStatus(HttpStatus.NOT_FOUND)
+                .bodyJson()
+                .extractingPath("$.code")
+                .isEqualTo("NOT_FOUND");
+
+        assertThat(
+                        mvc.post()
+                                .uri(
+                                        "/api/v1/staff/products/{productId}/links/{linkId}/make-current",
+                                        mouseProductId,
+                                        linkId)
+                                .cookie(employeeSession)
                                 .with(csrf()))
                 .hasStatus(HttpStatus.FORBIDDEN)
                 .bodyJson()
                 .extractingPath("$.code")
                 .isEqualTo("FORBIDDEN");
+    }
+
+    // Item 4: duplicate URL on the same product returns 409 (current vs not current) and races save
+    // once.
+    @Test
+    void duplicateLinkOnSameProductIsRefusedWith409AndConcurrentAddsSaveOnlyOne() throws Exception {
+        String url = "https://item.taobao.com/item.htm?id=8001";
+        Long linkId = createLink(mouseProductId, "taobao", url);
+
+        // Same URL on the same product with another platform and variant is refused as current
+        // duplicate.
+        assertThat(
+                        mvc.post()
+                                .uri("/api/v1/staff/products/{productId}/links", mouseProductId)
+                                .cookie(adminSession)
+                                .with(csrf())
+                                .contentType(MediaType.APPLICATION_JSON)
+                                .content(
+                                        """
+                                        {"platform": "pinduoduo", "url": "%s", "variantId": %d}
+                                        """
+                                                .formatted(url, mouseVariantId)))
+                .hasStatus(HttpStatus.CONFLICT)
+                .hasContentTypeCompatibleWith(MediaType.APPLICATION_PROBLEM_JSON)
+                .bodyJson()
+                .extractingPath("$.code")
+                .isEqualTo("PRODUCT_LINK_EXISTS");
+
+        // Different URL on same product and same URL on another product both succeed.
+        createLink(mouseProductId, "taobao", "https://item.taobao.com/item.htm?id=8002");
+        createLink(keyboardProductId, "taobao", url);
+
+        // Once marked not current, adding the same URL again answers
+        // PRODUCT_LINK_EXISTS_NOT_CURRENT.
+        assertThat(
+                        mvc.post()
+                                .uri(
+                                        "/api/v1/staff/products/{productId}/links/{linkId}/mark-not-current",
+                                        mouseProductId,
+                                        linkId)
+                                .cookie(adminSession)
+                                .with(csrf())
+                                .contentType(MediaType.APPLICATION_JSON)
+                                .content(
+                                        """
+                                        {"reason": "out of stock"}
+                                        """))
+                .hasStatusOk();
+
+        assertThat(
+                        mvc.post()
+                                .uri("/api/v1/staff/products/{productId}/links", mouseProductId)
+                                .cookie(adminSession)
+                                .with(csrf())
+                                .contentType(MediaType.APPLICATION_JSON)
+                                .content(
+                                        """
+                                        {"platform": "alibaba_1688", "url": "%s"}
+                                        """
+                                                .formatted(url)))
+                .hasStatus(HttpStatus.CONFLICT)
+                .hasContentTypeCompatibleWith(MediaType.APPLICATION_PROBLEM_JSON)
+                .bodyJson()
+                .extractingPath("$.code")
+                .isEqualTo("PRODUCT_LINK_EXISTS_NOT_CURRENT");
+
+        // Race: two admins adding the same URL at the same moment get one 201, one 409, and one
+        // row.
+        String raceUrl = "https://detail.1688.com/offer/race9999.html";
+        CountDownLatch ready = new CountDownLatch(2);
+        CountDownLatch start = new CountDownLatch(1);
+        List<Future<Integer>> futures = new ArrayList<>();
+        try (ExecutorService pool = Executors.newFixedThreadPool(2)) {
+            for (int i = 0; i < 2; i++) {
+                futures.add(
+                        pool.submit(() -> {
+                            ready.countDown();
+                            assertThat(start.await(10, TimeUnit.SECONDS)).isTrue();
+                            return mvc.post()
+                                    .uri("/api/v1/staff/products/{productId}/links", mouseProductId)
+                                    .cookie(adminSession)
+                                    .with(csrf())
+                                    .contentType(MediaType.APPLICATION_JSON)
+                                    .content(
+                                            """
+                                            {"platform": "alibaba_1688", "url": "%s"}
+                                            """
+                                                    .formatted(raceUrl))
+                                    .exchange()
+                                    .getResponse()
+                                    .getStatus();
+                        }));
+            }
+            assertThat(ready.await(10, TimeUnit.SECONDS)).isTrue();
+            start.countDown();
+            List<Integer> statuses = new ArrayList<>();
+            for (Future<Integer> future : futures) {
+                statuses.add(future.get(30, TimeUnit.SECONDS));
+            }
+            assertThat(statuses)
+                    .containsExactlyInAnyOrder(
+                            HttpStatus.CREATED.value(), HttpStatus.CONFLICT.value());
+        }
+
+        Integer raceCount =
+                jdbc.sql(
+                                "select count(*) from product_links where product_id = :pid and url = :url")
+                        .param("pid", mouseProductId)
+                        .param("url", raceUrl)
+                        .query(Integer.class)
+                        .single();
+        assertThat(raceCount).isEqualTo(1);
+    }
+
+    // Item 5: list returns createdByName and replacedByName, including for deactivated staff.
+    @Test
+    void listReturnsStaffNamesAndReplacedDetailsEvenAfterDeactivation() throws Exception {
+        Long formerAdminId = insertStaff("Dara Former", "daraadmin", ADMIN_PASSWORD, "admin");
+        Cookie formerAdminSession = sessionCookie(signIn("daraadmin", ADMIN_PASSWORD));
+
+        MvcTestResult created =
+                mvc.post()
+                        .uri("/api/v1/staff/products/{productId}/links", mouseProductId)
+                        .cookie(formerAdminSession)
+                        .with(csrf())
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(
+                                """
+                                {"platform": "taobao", "url": "https://item.taobao.com/item.htm?id=9001"}
+                                """)
+                        .exchange();
+        assertThat(created).hasStatus(HttpStatus.CREATED);
+        Long linkId =
+                jsonMapper.readTree(created.getResponse().getContentAsString()).get("id").asLong();
+
+        assertThat(
+                        mvc.post()
+                                .uri(
+                                        "/api/v1/staff/products/{productId}/links/{linkId}/mark-not-current",
+                                        mouseProductId,
+                                        linkId)
+                                .cookie(adminSession)
+                                .with(csrf())
+                                .contentType(MediaType.APPLICATION_JSON)
+                                .content(
+                                        """
+                                        {"reason": "price went up"}
+                                        """))
+                .hasStatusOk()
+                .bodyJson()
+                .isLenientlyEqualTo(
+                        """
+                        {
+                          "id": %d,
+                          "isCurrent": false,
+                          "createdBy": %d,
+                          "createdByName": "Dara Former",
+                          "replacedBy": %d,
+                          "replacedByName": "Chanthy Admin",
+                          "replacedReason": "price went up"
+                        }
+                        """
+                                .formatted(linkId, formerAdminId, adminId));
+
+        // Deactivate the creator and verify the list still resolves their name.
+        jdbc.sql("update staff set is_active = false where id = :id")
+                .param("id", formerAdminId)
+                .update();
+
+        assertThat(
+                        mvc.get()
+                                .uri("/api/v1/staff/products/{productId}/links", mouseProductId)
+                                .cookie(adminSession))
+                .hasStatusOk()
+                .bodyJson()
+                .isLenientlyEqualTo(
+                        """
+                        {
+                          "items": [
+                            {
+                              "id": %d,
+                              "isCurrent": false,
+                              "createdBy": %d,
+                              "createdByName": "Dara Former",
+                              "replacedBy": %d,
+                              "replacedByName": "Chanthy Admin",
+                              "replacedReason": "price went up"
+                            }
+                          ]
+                        }
+                        """
+                                .formatted(linkId, formerAdminId, adminId));
+    }
+
+    private Long createLink(Long productId, String platform, String url) throws Exception {
+        MvcTestResult created =
+                mvc.post()
+                        .uri("/api/v1/staff/products/{productId}/links", productId)
+                        .cookie(adminSession)
+                        .with(csrf())
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(
+                                """
+                                {"platform": "%s", "url": "%s"}
+                                """
+                                        .formatted(platform, url))
+                        .exchange();
+        assertThat(created).hasStatus(HttpStatus.CREATED);
+        return jsonMapper.readTree(created.getResponse().getContentAsString()).get("id").asLong();
     }
 
     private Long insertStaff(String fullName, String username, String password, String role) {

@@ -2,6 +2,7 @@ package com.solidtech.api.receiving;
 
 import com.solidtech.api.generated.api.ReceivingApi;
 import com.solidtech.api.generated.model.CreateProductLinkRequest;
+import com.solidtech.api.generated.model.MarkProductLinkNotCurrentRequest;
 import com.solidtech.api.generated.model.ProductLink;
 import com.solidtech.api.generated.model.ProductLinkList;
 import com.solidtech.api.platform.security.CurrentStaff;
@@ -48,15 +49,24 @@ class ProductLinkController implements ReceivingApi {
                         request.getVariantId(),
                         toPlatform(request.getPlatform()),
                         request.getUrl(),
-                        request.getNote(),
                         currentStaff.id());
         return ResponseEntity.status(HttpStatus.CREATED).body(toModel(created));
     }
 
     @Override
     @PreAuthorize("hasRole('ADMIN')")
-    public ResponseEntity<ProductLink> markProductLinkNotCurrent(Long productId, Long linkId) {
-        return ResponseEntity.ok(toModel(service.markNotCurrent(productId, linkId)));
+    public ResponseEntity<ProductLink> markProductLinkNotCurrent(
+            Long productId, Long linkId, MarkProductLinkNotCurrentRequest request) {
+        return ResponseEntity.ok(
+                toModel(
+                        service.markNotCurrent(
+                                productId, linkId, request.getReason(), currentStaff.id())));
+    }
+
+    @Override
+    @PreAuthorize("hasRole('ADMIN')")
+    public ResponseEntity<ProductLink> makeProductLinkCurrent(Long productId, Long linkId) {
+        return ResponseEntity.ok(toModel(service.makeCurrent(productId, linkId)));
     }
 
     private static ChinaPlatform toPlatform(
@@ -86,9 +96,16 @@ class ProductLinkController implements ReceivingApi {
                         view.url(),
                         view.isCurrent(),
                         view.createdBy(),
+                        view.createdByName(),
                         OffsetDateTime.ofInstant(view.createdAt(), ZoneOffset.UTC));
         model.setVariantId(view.variantId());
-        model.setNote(view.note());
+        model.setReplacedAt(
+                view.replacedAt() != null
+                        ? OffsetDateTime.ofInstant(view.replacedAt(), ZoneOffset.UTC)
+                        : null);
+        model.setReplacedBy(view.replacedBy());
+        model.setReplacedByName(view.replacedByName());
+        model.setReplacedReason(view.replacedReason());
         return model;
     }
 }

@@ -330,7 +330,7 @@ Only admins see top-ups, China orders, links, prices and fees. The employee sees
 
 ### 1. Product links (admin)
 
-A product has one or more links (`product_links`): the platform and the URL, and a variant when the link is for one variant only (rare). We don't keep store names, because they are in Chinese. When we switch stores (out of stock, price up), the admin adds the new link and marks the old one not current; old links stay as history.
+A product has one or more links (`product_links`): the platform and the URL, and a variant when the link is for one variant only (rare). Any website is accepted (the platforms use several domains). The same URL can't be added twice to one product, whatever the platform or variant. We don't keep store names, because they are in Chinese. When we switch stores (out of stock, price up), the admin adds the new link and marks the old one not current with a required reason; the date, the person who replaced it and the reason are kept as history, never deleted. **Make current again** switches a replaced link back to current and clears its replaced date, person and reason.
 
 ### 2. Top-ups and the average rate (admin)
 
