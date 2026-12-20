@@ -205,7 +205,7 @@ CAT-1's create category; until it lands, `ValidationProblemTest` in `apps/api` s
 ## Run the frontends
 
 Both apps are Vite+ projects in the pnpm workspace. Start the API first; each dev server
-forwards `/api` to it.
+forwards `/api` and `/media` (product photos) to it.
 
 ```bash
 pnpm dev:admin        # admin + POS (Vite + React SPA)        http://localhost:5173

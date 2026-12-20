@@ -3,7 +3,7 @@ import { tanstackStart } from "@tanstack/react-start/plugin/vite";
 import react from "@vitejs/plugin-react";
 import { defineConfig } from "vite-plus";
 
-// The Spring Boot API the dev server forwards /api to. If 8080 is taken on your machine:
+// The Spring Boot API the dev server forwards /api and /media to. If 8080 is taken on your machine:
 // API_URL=http://localhost:8081 pnpm dev:storefront
 const apiUrl = process.env.API_URL ?? "http://localhost:8080";
 
@@ -14,7 +14,11 @@ export default defineConfig({
   plugins: [tailwindcss(), tanstackStart(), react()],
   server: {
     port: 3000,
-    proxy: { "/api": { target: apiUrl, changeOrigin: true } },
+    proxy: {
+      "/api": { target: apiUrl, changeOrigin: true },
+      // Product photos, which the API serves itself until they move to a CDN (#146).
+      "/media": { target: apiUrl, changeOrigin: true },
+    },
   },
   fmt: {
     ignorePatterns: ["src/routeTree.gen.ts"],

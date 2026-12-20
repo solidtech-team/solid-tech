@@ -26,6 +26,7 @@ import { Route as AppStockRouteImport } from './routes/_app/stock'
 import { Route as AppProductsIndexRouteImport } from './routes/_app/products/index'
 import { Route as AppProductsCategoriesRouteImport } from './routes/_app/products/categories'
 import { Route as AppProductsNewRouteImport } from './routes/_app/products/new'
+import { Route as AppProductsPhotosTestRouteImport } from './routes/_app/products/photos-test'
 import { Route as AppProductsIdEditRouteImport } from './routes/_app/products/$id.edit'
 
 const AppRoute = AppRouteImport.update({
@@ -112,6 +113,11 @@ const AppProductsNewRoute = AppProductsNewRouteImport.update({
   path: '/products/new',
   getParentRoute: () => AppRoute,
 } as any)
+const AppProductsPhotosTestRoute = AppProductsPhotosTestRouteImport.update({
+  id: '/products/photos-test',
+  path: '/products/photos-test',
+  getParentRoute: () => AppRoute,
+} as any)
 const AppProductsIdEditRoute = AppProductsIdEditRouteImport.update({
   id: '/products/$id/edit',
   path: '/products/$id/edit',
@@ -134,6 +140,7 @@ export interface FileRoutesByFullPath {
   '/stock': typeof AppStockRoute
   '/products/categories': typeof AppProductsCategoriesRoute
   '/products/new': typeof AppProductsNewRoute
+  '/products/photos-test': typeof AppProductsPhotosTestRoute
   '/products/': typeof AppProductsIndexRoute
   '/products/$id/edit': typeof AppProductsIdEditRoute
 }
@@ -153,6 +160,7 @@ export interface FileRoutesByTo {
   '/': typeof AppIndexRoute
   '/products/categories': typeof AppProductsCategoriesRoute
   '/products/new': typeof AppProductsNewRoute
+  '/products/photos-test': typeof AppProductsPhotosTestRoute
   '/products': typeof AppProductsIndexRoute
   '/products/$id/edit': typeof AppProductsIdEditRoute
 }
@@ -174,6 +182,7 @@ export interface FileRoutesById {
   '/_app/': typeof AppIndexRoute
   '/_app/products/categories': typeof AppProductsCategoriesRoute
   '/_app/products/new': typeof AppProductsNewRoute
+  '/_app/products/photos-test': typeof AppProductsPhotosTestRoute
   '/_app/products/': typeof AppProductsIndexRoute
   '/_app/products/$id/edit': typeof AppProductsIdEditRoute
 }
@@ -195,6 +204,7 @@ export interface FileRouteTypes {
     | '/stock'
     | '/products/categories'
     | '/products/new'
+    | '/products/photos-test'
     | '/products/'
     | '/products/$id/edit'
   fileRoutesByTo: FileRoutesByTo
@@ -214,6 +224,7 @@ export interface FileRouteTypes {
     | '/'
     | '/products/categories'
     | '/products/new'
+    | '/products/photos-test'
     | '/products'
     | '/products/$id/edit'
   id:
@@ -234,6 +245,7 @@ export interface FileRouteTypes {
     | '/_app/'
     | '/_app/products/categories'
     | '/_app/products/new'
+    | '/_app/products/photos-test'
     | '/_app/products/'
     | '/_app/products/$id/edit'
   fileRoutesById: FileRoutesById
@@ -365,6 +377,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AppProductsNewRouteImport
       parentRoute: typeof AppRoute
     }
+    '/_app/products/photos-test': {
+      id: '/_app/products/photos-test'
+      path: '/products/photos-test'
+      fullPath: '/products/photos-test'
+      preLoaderRoute: typeof AppProductsPhotosTestRouteImport
+      parentRoute: typeof AppRoute
+    }
     '/_app/products/$id/edit': {
       id: '/_app/products/$id/edit'
       path: '/products/$id/edit'
@@ -389,6 +408,7 @@ interface AppRouteChildren {
   AppIndexRoute: typeof AppIndexRoute
   AppProductsCategoriesRoute: typeof AppProductsCategoriesRoute
   AppProductsNewRoute: typeof AppProductsNewRoute
+  AppProductsPhotosTestRoute: typeof AppProductsPhotosTestRoute
   AppProductsIndexRoute: typeof AppProductsIndexRoute
   AppProductsIdEditRoute: typeof AppProductsIdEditRoute
 }
@@ -407,6 +427,7 @@ const AppRouteChildren: AppRouteChildren = {
   AppIndexRoute: AppIndexRoute,
   AppProductsCategoriesRoute: AppProductsCategoriesRoute,
   AppProductsNewRoute: AppProductsNewRoute,
+  AppProductsPhotosTestRoute: AppProductsPhotosTestRoute,
   AppProductsIndexRoute: AppProductsIndexRoute,
   AppProductsIdEditRoute: AppProductsIdEditRoute,
 }

@@ -54,6 +54,7 @@ const sampleProduct: ProductDetail = {
   flatDeliveryFee: "2.00",
   isActive: true,
   variants: [{ id: 10, price: "25.00", stockOnHand: 4, isActive: true }],
+  photos: [],
 };
 
 function jsonResponse(body: unknown, status = 200) {

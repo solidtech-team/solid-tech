@@ -148,7 +148,8 @@ class ProductController implements ProductsApi {
                                                 formatMoney(variant.price()),
                                                 variant.stockOnHand(),
                                                 variant.isActive()))
-                                .toList())
+                                .toList(),
+                        view.photos().stream().map(ProductPhotoController::toModel).toList())
                 .description(view.description())
                 .flatDeliveryFee(formatMoney(view.flatDeliveryFee()));
     }

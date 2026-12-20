@@ -45,7 +45,7 @@ Thumbs.db
 desktop.ini
 
 # --- Uploaded images (local storage) ---
-data/media/
+**/data/media/
 
 # --- Environment files: never commit secrets ---
 .env

@@ -29,8 +29,8 @@ import org.springframework.session.web.http.DefaultCookieSerializer;
  * Session JDBC; the idle timeout is server.servlet.session.timeout in application.yml.
  *
  * <ul>
- *   <li>Public endpoints, the API docs and the health check are open; every other request needs a
- *       session, or answers 401 UNAUTHENTICATED.
+ *   <li>Public endpoints, product photos, the API docs and the health check are open; every other
+ *       request needs a session, or answers 401 UNAUTHENTICATED.
  *   <li>Admin-only endpoints say so on the controller method with
  *       {@code @PreAuthorize("hasRole('ADMIN')")}; an employee gets 403 FORBIDDEN.
  *   <li>CSRF: the API sets an {@code XSRF-TOKEN} cookie and every POST, PATCH, PUT or DELETE
@@ -58,6 +58,9 @@ class SecurityConfig {
                                         "/swagger-ui/**",
                                         "/v3/api-docs/**",
                                         "/actuator/health")
+                                .permitAll()
+                                // Product photos: the storefront shows them to everyone.
+                                .requestMatchers(HttpMethod.GET, "/media/**")
                                 .permitAll()
                                 .requestMatchers(HttpMethod.POST, SESSION_PATH)
                                 .permitAll()

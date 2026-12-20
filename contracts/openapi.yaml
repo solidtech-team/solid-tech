@@ -16,6 +16,10 @@ tags:
     description: Categories, products, variants and bundles
   - name: products
     description: Products and default variants
+  - name: productPhotos
+    description: |
+      A product's photos. The admin app crops each photo to a square and sends it in two sizes;
+      the API checks the files, stores them and answers with the addresses to load them from.
   - name: session
     description: |
       Staff sign in and out. Signing in starts a server session held in an httpOnly, Secure,
@@ -438,6 +442,76 @@ paths:
                 $ref: "#/components/schemas/ProblemDetail"
         "409":
           description: Target category is archived (CATEGORY_ARCHIVED).
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+  /api/v1/staff/products/{id}/photos:
+    post:
+      tags: [productPhotos]
+      operationId: addProductPhoto
+      summary: Add one photo to a product
+      description: |
+        One photo per request, in two sizes of the same square picture. Each file is a JPEG, PNG
+        or WebP of up to 5 MB, whatever its name says. A product has up to 10 photos.
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: integer
+            format: int64
+      requestBody:
+        required: true
+        content:
+          multipart/form-data:
+            schema:
+              $ref: "#/components/schemas/AddProductPhotoRequest"
+      responses:
+        "201":
+          description: Photo stored and added to the product.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ProductPhoto"
+        "400":
+          description: A file is missing.
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+        "401":
+          description: Not signed in.
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+        "403":
+          description: Signed in, but not an admin.
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+        "404":
+          description: Product not found.
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+        "409":
+          description: The product already has 10 photos (code PHOTO_LIMIT_REACHED).
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+        "413":
+          description: A file is over 5 MB (code PHOTO_TOO_LARGE).
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+        "415":
+          description: A file isn't a JPEG, PNG or WebP (code PHOTO_TYPE_NOT_SUPPORTED).
           content:
             application/problem+json:
               schema:
@@ -972,6 +1046,33 @@ components:
         totalStockOnHand:
           type: integer
           format: int32
+    ProductPhoto:
+      type: object
+      required: [id, url, smallUrl]
+      properties:
+        id:
+          type: integer
+          format: int64
+        url:
+          type: string
+          description: Where to load the large size (up to 1600 x 1600), for the product page.
+          examples: [/media/products/12/3f2a9c1e.webp]
+        smallUrl:
+          type: string
+          description: Where to load the small size (up to 640 x 640), for lists and cards.
+          examples: [/media/products/12/3f2a9c1e-640.webp]
+    AddProductPhotoRequest:
+      type: object
+      required: [large, small]
+      properties:
+        large:
+          type: string
+          format: binary
+          description: The square photo, up to 1600 x 1600.
+        small:
+          type: string
+          format: binary
+          description: The same photo and file type, up to 640 x 640.
     ProductDetail:
       type: object
       required:
@@ -984,6 +1085,7 @@ components:
           warrantyDays,
           isActive,
           variants,
+          photos,
         ]
       properties:
         id:
@@ -1019,6 +1121,11 @@ components:
           type: array
           items:
             $ref: "#/components/schemas/ProductVariantSummary"
+        photos:
+          type: array
+          description: The product's photos, oldest first.
+          items:
+            $ref: "#/components/schemas/ProductPhoto"
     ProductPage:
       type: object
       required: [items, page, size, totalItems, totalPages]

@@ -54,7 +54,8 @@ public class ProductService {
             int warrantyDays,
             BigDecimal flatDeliveryFee,
             boolean isActive,
-            List<ProductVariantView> variants) {}
+            List<ProductVariantView> variants,
+            List<ProductPhotoService.PhotoView> photos) {}
 
     public record ProductPageView(
             List<ProductSummaryView> items, int page, int size, long totalItems, int totalPages) {}
@@ -67,16 +68,19 @@ public class ProductService {
     private final ProductRepository productRepository;
     private final ProductVariantRepository variantRepository;
     private final CategoryService categoryService;
+    private final ProductPhotoService photoService;
     private final TransactionTemplate requiresNewTransaction;
 
     ProductService(
             ProductRepository productRepository,
             ProductVariantRepository variantRepository,
             CategoryService categoryService,
+            ProductPhotoService photoService,
             PlatformTransactionManager transactionManager) {
         this.productRepository = productRepository;
         this.variantRepository = variantRepository;
         this.categoryService = categoryService;
+        this.photoService = photoService;
         this.requiresNewTransaction = new TransactionTemplate(transactionManager);
         this.requiresNewTransaction.setPropagationBehavior(
                 TransactionDefinition.PROPAGATION_REQUIRES_NEW);
@@ -302,7 +306,7 @@ public class ProductService {
                 totalStock);
     }
 
-    private static ProductDetailView toDetailView(
+    private ProductDetailView toDetailView(
             Product product, String categoryName, List<ProductVariant> variants) {
         List<ProductVariantView> variantViews =
                 variants.stream()
@@ -323,6 +327,7 @@ public class ProductService {
                 product.getWarrantyDays(),
                 product.getFlatDeliveryFee(),
                 product.isActive(),
-                variantViews);
+                variantViews,
+                photoService.listByProduct(product.getId()));
     }
 }

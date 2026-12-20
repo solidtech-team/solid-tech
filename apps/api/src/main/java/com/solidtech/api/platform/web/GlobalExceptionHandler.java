@@ -19,6 +19,7 @@ import org.springframework.web.context.request.ServletRequestAttributes;
 import org.springframework.web.context.request.ServletWebRequest;
 import org.springframework.web.context.request.WebRequest;
 import org.springframework.web.method.annotation.HandlerMethodValidationException;
+import org.springframework.web.multipart.MaxUploadSizeExceededException;
 import org.springframework.web.servlet.mvc.method.annotation.ResponseEntityExceptionHandler;
 
 /**
@@ -148,6 +149,10 @@ class GlobalExceptionHandler extends ResponseEntityExceptionHandler {
         if (ex instanceof MethodArgumentNotValidException
                 || ex instanceof HandlerMethodValidationException) {
             return VALIDATION_FAILED;
+        }
+        // Photos are the only uploads; this one passed the limit in application.yml.
+        if (ex instanceof MaxUploadSizeExceededException) {
+            return "PHOTO_TOO_LARGE";
         }
         HttpStatus status = HttpStatus.resolve(statusCode.value());
         return status != null ? status.name() : "HTTP_" + statusCode.value();

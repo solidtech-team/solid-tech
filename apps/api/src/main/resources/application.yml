@@ -23,6 +23,11 @@ spring:
       # Flyway creates the spring_session tables (V202612141445__spring_session.sql), never
       # Spring Session itself. Expired sessions are deleted every minute (the default cron).
       initialize-schema: never
+  servlet:
+    multipart:
+      # One photo in two sizes per request (ProductPhotoService checks the same 5 MB).
+      max-file-size: 5MB
+      max-request-size: 11MB
   flyway:
     # {vendor} becomes "oracle" or "postgresql": every schema change exists in both folders.
     locations: classpath:db/migration/{vendor}
@@ -37,6 +42,10 @@ management:
         include: health
 
 server:
+  tomcat:
+    # Read an upload that is over the limit to its end, so the browser gets our 413 answer
+    # instead of a dropped connection.
+    max-swallow-size: 50MB
   servlet:
     session:
       # Staff stay signed in until they sign out or the session sits idle this long (one shop
@@ -61,6 +70,10 @@ solidtech:
     # to sign in from a phone that opens the dev server over plain http by the laptop's network
     # address. Never set it in production; the API logs a warning while it is off.
     secure-cookie: ${SESSION_COOKIE_SECURE:true}
+  media:
+    # Uploaded photos: the folder they are kept in, and the address browsers load them from.
+    directory: ${MEDIA_DIR:data/media}
+    base-url: ${MEDIA_BASE_URL:/media}
 
 springdoc:
   swagger-ui:
