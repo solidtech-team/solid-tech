@@ -186,6 +186,21 @@ describe("problemNotice", () => {
       title: "That product name was just taken.",
       description: "Try saving again.",
     });
+    expect(problemNotice(problem("VARIANT_NOT_IN_PRODUCT", 400))).toEqual({
+      kind: "problem",
+      title: "That variant doesn't belong to this product.",
+      description: "Pick a variant from this product, or leave it for the whole product.",
+    });
+    expect(problemNotice(problem("PRODUCT_LINK_EXISTS", 409))).toEqual({
+      kind: "problem",
+      title: "This product already has this link.",
+      description: "Use the one in the list, or add a different link.",
+    });
+    expect(problemNotice(problem("PRODUCT_LINK_EXISTS_NOT_CURRENT", 409))).toEqual({
+      kind: "problem",
+      title: "This product already has this link.",
+      description: "It's not current, so use Make current again on it instead.",
+    });
     expect(problemNotice(problem("PRODUCT_PRICE_REQUIRED", 400))).toEqual({
       kind: "problem",
       title: "Enter a price for the product.",

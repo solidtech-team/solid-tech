@@ -26,6 +26,8 @@ tags:
       the XSRF-TOKEN cookie.
   - name: staff
     description: Staff accounts, roles, password resets and deactivation (admin only)
+  - name: receiving
+    description: China sourcing links, CNY top-ups, China orders, forwarder batches and receiving (admin only except box receiving)
 paths:
   /api/v1/public/ping:
     get:
@@ -438,6 +440,195 @@ paths:
                 $ref: "#/components/schemas/ProblemDetail"
         "409":
           description: Target category is archived (CATEGORY_ARCHIVED) or invalid option/variant combination (PRODUCT_PRICE_REQUIRED, PRODUCT_OPTION_DUPLICATE, PRODUCT_VARIANTS_MISMATCH, PRODUCT_TOO_MANY_VARIANTS).
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+  /api/v1/staff/products/{productId}/links:
+    get:
+      tags: [receiving]
+      operationId: listProductLinks
+      summary: List a product's China sourcing links (current first, then history)
+      parameters:
+        - name: productId
+          in: path
+          required: true
+          schema:
+            type: integer
+            format: int64
+      responses:
+        "200":
+          description: All links for the product, current links first. Admin only.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ProductLinkList"
+        "401":
+          description: Not signed in.
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+        "403":
+          description: Signed in, but not an admin.
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+        "404":
+          description: Product not found (NOT_FOUND).
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+    post:
+      tags: [receiving]
+      operationId: createProductLink
+      summary: Add a China sourcing link to a product (or one of its variants)
+      parameters:
+        - name: productId
+          in: path
+          required: true
+          schema:
+            type: integer
+            format: int64
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/CreateProductLinkRequest"
+      responses:
+        "201":
+          description: Link saved as current.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ProductLink"
+        "400":
+          description: Invalid fields (VALIDATION_FAILED, including URL longer than 1,000 characters) or variant belongs to another product (VARIANT_NOT_IN_PRODUCT).
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+        "401":
+          description: Not signed in.
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+        "403":
+          description: Signed in, but not an admin.
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+        "404":
+          description: Product not found (NOT_FOUND).
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+        "409":
+          description: Product already has this link (PRODUCT_LINK_EXISTS if current, PRODUCT_LINK_EXISTS_NOT_CURRENT if not current).
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+  /api/v1/staff/products/{productId}/links/{linkId}/mark-not-current:
+    post:
+      tags: [receiving]
+      operationId: markProductLinkNotCurrent
+      summary: Mark a product link as not current with a reason while keeping it in link history
+      parameters:
+        - name: productId
+          in: path
+          required: true
+          schema:
+            type: integer
+            format: int64
+        - name: linkId
+          in: path
+          required: true
+          schema:
+            type: integer
+            format: int64
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/MarkProductLinkNotCurrentRequest"
+      responses:
+        "200":
+          description: Link marked not current (idempotent if already not current, keeping the original date, person and reason).
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ProductLink"
+        "400":
+          description: Invalid or blank reason (VALIDATION_FAILED).
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+        "401":
+          description: Not signed in.
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+        "403":
+          description: Signed in, but not an admin.
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+        "404":
+          description: Product or link not found (NOT_FOUND).
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+  /api/v1/staff/products/{productId}/links/{linkId}/make-current:
+    post:
+      tags: [receiving]
+      operationId: makeProductLinkCurrent
+      summary: Make a replaced product link current again, clearing its replaced date, person and reason
+      parameters:
+        - name: productId
+          in: path
+          required: true
+          schema:
+            type: integer
+            format: int64
+        - name: linkId
+          in: path
+          required: true
+          schema:
+            type: integer
+            format: int64
+      responses:
+        "200":
+          description: Link is current again (idempotent if already current).
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ProductLink"
+        "401":
+          description: Not signed in.
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+        "403":
+          description: Signed in, but not an admin.
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+        "404":
+          description: Product or link not found (NOT_FOUND).
           content:
             application/problem+json:
               schema:
@@ -1562,6 +1753,91 @@ components:
           format: password
           minLength: 8
           maxLength: 72
+    ChinaPlatform:
+      type: string
+      enum: [pinduoduo, taobao, alibaba_1688]
+      description: China sourcing platform. alibaba_1688 is shown as 1688 in the UI.
+    ProductLink:
+      type: object
+      required: [id, productId, platform, url, isCurrent, createdBy, createdByName, createdAt]
+      properties:
+        id:
+          type: integer
+          format: int64
+        productId:
+          type: integer
+          format: int64
+        variantId:
+          type: [integer, "null"]
+          format: int64
+          description: Null when the link covers the whole product; set when it is for one variant only.
+        platform:
+          $ref: "#/components/schemas/ChinaPlatform"
+        url:
+          type: string
+          examples: ["https://item.taobao.com/item.htm?id=741234567890"]
+        isCurrent:
+          type: boolean
+        replacedAt:
+          type: [string, "null"]
+          format: date-time
+          description: When the link was marked not current (null while current).
+        replacedBy:
+          type: [integer, "null"]
+          format: int64
+          description: Staff id who marked the link not current (null while current).
+        replacedByName:
+          type: [string, "null"]
+          description: Display name of the staff member who marked the link not current (null while current).
+          examples: [Sothcheat]
+        replacedReason:
+          type: [string, "null"]
+          description: Why the store stopped using this link (null while current).
+          examples: [Out of stock]
+        createdBy:
+          type: integer
+          format: int64
+        createdByName:
+          type: string
+          examples: [Sothcheat]
+        createdAt:
+          type: string
+          format: date-time
+    ProductLinkList:
+      type: object
+      required: [items]
+      properties:
+        items:
+          type: array
+          items:
+            $ref: "#/components/schemas/ProductLink"
+    CreateProductLinkRequest:
+      type: object
+      required: [platform, url]
+      properties:
+        platform:
+          $ref: "#/components/schemas/ChinaPlatform"
+        url:
+          type: string
+          minLength: 1
+          maxLength: 1000
+          pattern: "^https?://\\S+$"
+          description: Full sourcing URL (up to 1,000 characters; query parameters like ?id= are kept intact).
+          examples: ["https://item.taobao.com/item.htm?id=741234567890"]
+        variantId:
+          type: [integer, "null"]
+          format: int64
+          description: Optional variant id belonging to this product; omit or send null for the whole product.
+    MarkProductLinkNotCurrentRequest:
+      type: object
+      required: [reason]
+      properties:
+        reason:
+          type: string
+          minLength: 1
+          maxLength: 200
+          description: Why the store stopped using this link (e.g. out of stock or price up).
+          examples: ["Out of stock"]
     ProblemDetail:
       type: object
       description: |
