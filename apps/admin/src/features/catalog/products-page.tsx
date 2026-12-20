@@ -37,7 +37,7 @@ import {
   SearchIcon,
   XIcon,
 } from "lucide-react";
-import { useEffect, useState, type FormEvent, type MouseEvent } from "react";
+import { useEffect, useRef, useState, type FormEvent, type MouseEvent } from "react";
 import { AddAction } from "@/components/add-action";
 import { ProductsHeader } from "@/features/catalog/products-header";
 import { VariantSearchResults } from "@/features/catalog/variant-search-results";
@@ -85,7 +85,10 @@ export function ProductsPage({
   const navigate = useNavigate({ from: "/products/" });
 
   const [searchDraft, setSearchDraft] = useState(q);
+  const lastSentQuery = useRef(q.trim());
   useEffect(() => {
+    if (q.trim() === lastSentQuery.current) return;
+    lastSentQuery.current = q.trim();
     setSearchDraft(q);
   }, [q]);
 
@@ -131,6 +134,9 @@ export function ProductsPage({
       : "Browse products, prices and live stock.";
 
   const updateSearch = (next: { q?: string; page?: number; sort?: ListStaffProductsSort }) => {
+    if (next.q !== undefined) {
+      lastSentQuery.current = next.q.trim();
+    }
     void navigate({
       search: (prev) => {
         const merged = { ...prev, ...next };
@@ -150,6 +156,7 @@ export function ProductsPage({
       return;
     }
     const timer = window.setTimeout(() => {
+      lastSentQuery.current = normalizedDraft;
       void navigate({
         search: (prev) => ({
           ...prev,

@@ -26,7 +26,6 @@ import org.springframework.stereotype.Repository;
 @Repository
 class VariantSearchQuery {
 
-    private static final int MAX_TOKENS = 10;
     private static final char LIKE_ESCAPE = '\\';
 
     record MatchedVariantRow(ProductVariant variant, String productName) {}
@@ -112,18 +111,15 @@ class VariantSearchQuery {
     }
 
     static List<String> tokenize(String rawQuery) {
-        if (rawQuery == null || rawQuery.isBlank()) {
+        if (rawQuery == null || rawQuery.isEmpty()) {
             return List.of();
         }
         Set<String> tokens = new LinkedHashSet<>();
-        for (String part : rawQuery.trim().split("\\s+")) {
+        for (String part : rawQuery.split("[\\s\\p{Z}\\p{Cntrl}]+")) {
             if (part.isEmpty()) {
                 continue;
             }
             tokens.add(part.toLowerCase(Locale.ROOT));
-            if (tokens.size() >= MAX_TOKENS) {
-                break;
-            }
         }
         return List.copyOf(tokens);
     }

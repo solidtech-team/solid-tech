@@ -280,6 +280,42 @@ class VariantSearchApiTest {
 
     @Test
     @WithMockUser(roles = "EMPLOYEE")
+    void searchSplitsNonBreakingSpacesHandlesNulCharsAndHonorsMoreThanTenTokens() {
+        long categoryId = categoryService.create("Mice", null).id();
+        productService.create(
+                "Smallwolf Mouse", categoryId, null, 180, null, new BigDecimal("29.00"));
+        productService.create(
+                "One Two Three Four Five Six Seven Eight Nine Ten",
+                categoryId,
+                null,
+                180,
+                null,
+                new BigDecimal("19.00"));
+
+        var nbsp =
+                mvc.get().uri("/api/v1/staff/variants/search").param("q", "smallwolf\u00a0mouse");
+        assertThat(nbsp).hasStatusOk().bodyJson().extractingPath("$.totalItems").isEqualTo(1);
+        assertThat(nbsp)
+                .bodyJson()
+                .extractingPath("$.items[0].productName")
+                .isEqualTo("Smallwolf Mouse");
+
+        var withNul = mvc.get().uri("/api/v1/staff/variants/search").param("q", "small\u0000wolf");
+        assertThat(withNul).hasStatusOk();
+
+        var elevenWords =
+                mvc.get()
+                        .uri("/api/v1/staff/variants/search")
+                        .param("q", "one two three four five six seven eight nine ten nomatch");
+        assertThat(elevenWords)
+                .hasStatusOk()
+                .bodyJson()
+                .extractingPath("$.totalItems")
+                .isEqualTo(0);
+    }
+
+    @Test
+    @WithMockUser(roles = "EMPLOYEE")
     void invalidPagingParametersReturnValidationFailed() {
         var answer = mvc.get().uri("/api/v1/staff/variants/search").param("size", "51");
 

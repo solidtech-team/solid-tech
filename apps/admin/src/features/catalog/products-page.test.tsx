@@ -323,50 +323,116 @@ describe("ProductsPage variant search", () => {
       totalPages: 1,
     };
 
-    vi.stubGlobal(
-      "fetch",
-      vi.fn((input: RequestInfo | URL) => {
-        const url =
-          typeof input === "string" ? input : input instanceof URL ? input.href : input.url;
-        if (url.endsWith("/api/v1/staff/session"))
-          return Promise.resolve(jsonResponse(adminSession));
+    const { container, unmount } = await renderProductsRoute({
+      role: "admin",
+      initialEntry: "/products",
+      fetchMock: (url) => {
         if (url.includes("/api/v1/staff/products")) {
-          return Promise.resolve(jsonResponse(pageWithVariants));
+          return jsonResponse(pageWithVariants);
         }
-        if (url.endsWith("/api/v1/staff/categories")) return Promise.resolve(jsonResponse([]));
-        return Promise.resolve(jsonResponse({ code: "NOT_FOUND" }, 404));
+        if (url.endsWith("/api/v1/staff/categories")) {
+          return jsonResponse([]);
+        }
+        return jsonResponse({ code: "NOT_FOUND" }, 404);
+      },
+    });
+
+    await act(() =>
+      vi.waitFor(() => {
+        expect(container.textContent).toContain("Ugreen USB-C Cable");
       }),
     );
-
-    const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } });
-    const router = createRouter({
-      routeTree,
-      history: createMemoryHistory({ initialEntries: ["/products"] }),
-      context: { queryClient },
-    });
-    await router.load();
-
-    const container = document.createElement("div");
-    document.body.appendChild(container);
-    const root = createRoot(container);
-
-    await act(async () => {
-      root.render(
-        <QueryClientProvider client={queryClient}>
-          <RouterProvider router={router} />
-        </QueryClientProvider>,
-      );
-    });
-
-    await waitFor(() => container.textContent?.includes("Ugreen USB-C Cable"));
     expect(container.textContent).toContain("4 variants");
     expect(container.textContent).toContain("From $3.00");
     expect(container.textContent).toContain("$19.00");
     expect(container.textContent).not.toContain("From $19.00");
     expect(container.textContent).not.toContain("1 variants");
 
-    await act(async () => {
-      root.unmount();
+    await unmount();
+  });
+
+  test("keeps a trailing space while debouncing and clears on Escape", async () => {
+    const { container, fetchSpy, unmount } = await renderProductsRoute({
+      role: "employee",
+      fetchMock: (url) => {
+        if (url.includes("/api/v1/staff/variants/search")) {
+          return jsonResponse({
+            items: [
+              {
+                variantId: 42,
+                productId: 7,
+                productName: "Smallwolf Mouse",
+                variantLabel: "Black",
+                price: "29.00",
+                availableStock: 4,
+              },
+            ],
+            page: 0,
+            size: 20,
+            totalItems: 1,
+            totalPages: 1,
+          });
+        }
+        return jsonResponse({
+          items: [],
+          page: 0,
+          size: 20,
+          totalItems: 0,
+          totalPages: 0,
+        });
+      },
     });
+
+    await act(() => vi.waitFor(() => expect(container.textContent).toContain("No products yet")));
+
+    const searchInput = container.querySelector(
+      'input[aria-label="Search products and variants"]',
+    ) as HTMLInputElement;
+
+    await act(async () => {
+      setInputValue(searchInput, "smallwolf ");
+    });
+
+    await act(() =>
+      vi.waitFor(() => {
+        const urls = fetchSpy.mock.calls.map((call) =>
+          call[0] instanceof Request ? call[0].url : String(call[0]),
+        );
+        expect(
+          urls.some(
+            (url) => url.includes("/api/v1/staff/variants/search") && url.includes("q=smallwolf"),
+          ),
+        ).toBe(true);
+      }),
+    );
+
+    expect(searchInput.value).toBe("smallwolf ");
+
+    await act(async () => {
+      setInputValue(searchInput, `${searchInput.value}black`);
+    });
+
+    await act(() =>
+      vi.waitFor(() => {
+        const urls = fetchSpy.mock.calls.map((call) =>
+          call[0] instanceof Request ? call[0].url : String(call[0]),
+        );
+        expect(
+          urls.some(
+            (url) =>
+              url.includes("/api/v1/staff/variants/search") && url.includes("q=smallwolf+black"),
+          ),
+        ).toBe(true);
+      }),
+    );
+
+    await act(async () => {
+      searchInput.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true }));
+    });
+
+    expect(searchInput.value).toBe("");
+    await act(() => vi.waitFor(() => expect(container.textContent).toContain("No products yet")));
+
+    await unmount();
   });
 });
