@@ -29,6 +29,7 @@ import {
 import { Link, useNavigate } from "@tanstack/react-router";
 import { ChevronLeftIcon, ChevronRightIcon, PackageIcon, PlusIcon } from "lucide-react";
 import type { MouseEvent } from "react";
+import { AddAction } from "@/components/add-action";
 import { ProductsHeader } from "@/features/catalog/products-header";
 import { useStaffSession } from "@/lib/staff-session";
 import { cn } from "@/lib/utils";
@@ -101,14 +102,7 @@ export function ProductsPage({
         subtitle={subtitle}
         productsCount={productsQuery.isSuccess ? totalItems : undefined}
         categoriesCount={activeCategoriesCount}
-        actions={
-          isAdmin ? (
-            <Link to="/products/new" className={buttonVariants({ variant: "primary" })}>
-              <PlusIcon strokeWidth={2} aria-hidden="true" data-icon="inline-start" />
-              New product
-            </Link>
-          ) : undefined
-        }
+        actions={isAdmin ? <AddAction label="New product" to="/products/new" /> : undefined}
       />
 
       {productsQuery.isError ? (
@@ -276,13 +270,23 @@ function ProductTableRow({
             ) : (
               <span className="block type-label text-ink">{product.name}</span>
             )}
-            <span className="block type-caption text-ink-muted">/p/{product.slug}</span>
+            <span className="block type-caption text-ink-muted tabular-nums">
+              /p/{product.slug}
+              {product.variantCount > 1 ? ` · ${product.variantCount} variants` : ""}
+            </span>
           </div>
         </div>
       </TableCell>
       <TableCell className="py-3 type-body-sm text-ink">{product.categoryName}</TableCell>
       <TableCell className="py-3 text-right type-price text-ink tabular-nums">
-        ${product.defaultPrice}
+        {product.variantCount > 1 ? (
+          <>
+            <span className="type-caption font-normal text-ink-muted">From </span>$
+            {product.defaultPrice}
+          </>
+        ) : (
+          `$${product.defaultPrice}`
+        )}
       </TableCell>
       <TableCell className="py-3">
         <div className="flex items-center gap-2">
@@ -322,14 +326,16 @@ function ProductStackedRow({ product, isAdmin }: { product: ProductSummary; isAd
         <PhotoTile src={product.thumbnailUrl} className="size-10 rounded-sm" />
         <div className="min-w-0 flex-1">
           <p className="type-label text-ink">{product.name}</p>
-          <p className="type-caption text-ink-muted">
+          <p className="type-caption text-ink-muted tabular-nums">
             {product.categoryName} · /p/{product.slug}
+            {product.variantCount > 1 ? ` · ${product.variantCount} variants` : ""}
           </p>
         </div>
         <Badge tone={badge.tone}>{badge.label}</Badge>
       </div>
       <p className="type-body-sm text-ink-muted tabular-nums">
-        Price <span className="font-semibold text-ink">${product.defaultPrice}</span> · On hand{" "}
+        {product.variantCount > 1 ? "From " : "Price "}
+        <span className="font-semibold text-ink">${product.defaultPrice}</span> · On hand{" "}
         {product.totalStockOnHand} · {formatWarranty(product.warrantyDays)}
         {product.flatDeliveryFee != null ? ` · Delivery $${product.flatDeliveryFee}` : ""}
       </p>

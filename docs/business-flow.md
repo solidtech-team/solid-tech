@@ -87,6 +87,7 @@ A product with no options still gets **one default variant**, so everything sold
 - No SKU or barcode: we're a small store, and labelling every item isn't worth the work. The POS and admin find an item by searching its product name and variant (for example "smallwolf black").
 - `avg_cost` on the variant is admin-only. The catalog API never sends cost to the storefront or to the employee.
 - Stock (`stock_on_hand`) is never typed in on a catalog screen. It only changes through stock movements (next sections).
+- A product has at most 10 options, 50 values per option and 100 variants in total. Admins name the options and values themselves.
 
 ## Bundles — owner: Sophorn
 

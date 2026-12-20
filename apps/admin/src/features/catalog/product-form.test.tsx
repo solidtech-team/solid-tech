@@ -8,6 +8,7 @@ import {
   buildActiveCategoryOptions,
   buildEditCategoryOptions,
 } from "@/features/catalog/product-form";
+import { buildVariantRows } from "@/features/catalog/product-options-editor";
 import { getAdminOnlySection } from "@/lib/staff-session";
 import { routeTree } from "@/routeTree.gen";
 
@@ -53,7 +54,8 @@ const sampleProduct: ProductDetail = {
   warrantyDays: 180,
   flatDeliveryFee: "2.00",
   isActive: true,
-  variants: [{ id: 10, price: "25.00", stockOnHand: 4, isActive: true }],
+  options: [],
+  variants: [{ id: 10, price: "25.00", stockOnHand: 4, isActive: true, optionValues: [] }],
   photos: [],
 };
 
@@ -166,6 +168,1333 @@ describe("EditProductPage direct load / refresh", () => {
     const select = container.querySelector<HTMLSelectElement>("#product-category");
     expect(select).not.toBeNull();
     expect(select?.value).toBe("2");
+
+    await act(async () => {
+      root.unmount();
+    });
+  });
+
+  test("shows the archived-category hint when editing a product in an archived category", async () => {
+    const archivedCategoryProduct: ProductDetail = {
+      ...sampleProduct,
+      categoryId: 4,
+      categoryName: "Legacy",
+    };
+
+    vi.stubGlobal(
+      "fetch",
+      vi.fn((input: RequestInfo | URL) => {
+        const url =
+          typeof input === "string" ? input : input instanceof URL ? input.href : input.url;
+        if (url.endsWith("/api/v1/staff/session")) {
+          return Promise.resolve(jsonResponse(adminSession));
+        }
+        if (url.endsWith("/api/v1/staff/products/1")) {
+          return Promise.resolve(jsonResponse(archivedCategoryProduct));
+        }
+        if (url.endsWith("/api/v1/staff/categories")) {
+          return Promise.resolve(jsonResponse(sampleCategories));
+        }
+        return Promise.resolve(jsonResponse({ code: "NOT_FOUND" }, 404));
+      }),
+    );
+
+    const queryClient = new QueryClient({
+      defaultOptions: { queries: { retry: false } },
+    });
+    const router = createRouter({
+      routeTree,
+      history: createMemoryHistory({ initialEntries: ["/products/1/edit"] }),
+      context: { queryClient },
+    });
+
+    const container = document.createElement("div");
+    document.body.appendChild(container);
+    const root = createRoot(container);
+
+    await act(async () => {
+      root.render(
+        <QueryClientProvider client={queryClient}>
+          <RouterProvider router={router} />
+        </QueryClientProvider>,
+      );
+    });
+    await flushUi();
+
+    const select = container.querySelector<HTMLSelectElement>("#product-category");
+    expect(select?.value).toBe("4");
+    expect(container.textContent).toContain(
+      "This category is archived. Pick an active one to move it.",
+    );
+
+    // Switching to an active category restores the regular hint.
+    await act(async () => {
+      if (select) {
+        select.value = "1";
+        select.dispatchEvent(new Event("change", { bubbles: true }));
+      }
+    });
+    await flushUi();
+
+    expect(container.textContent).toContain("Only active categories are shown.");
+    expect(container.textContent).not.toContain(
+      "This category is archived. Pick an active one to move it.",
+    );
+
+    await act(async () => {
+      root.unmount();
+    });
+  });
+});
+
+describe("buildVariantRows", () => {
+  test("1. adding the first option to a product with one price fills each new variant with that price", () => {
+    const rows = buildVariantRows(
+      [{ id: "opt-1", name: "Color", values: ["Black", "White"] }],
+      [],
+      { fallbackPrice: "9.00" },
+    );
+
+    expect(rows.map((row) => ({ label: row.label, price: row.price }))).toEqual([
+      { label: "Black", price: "9.00" },
+      { label: "White", price: "9.00" },
+    ]);
+  });
+
+  test("2. adding another option inherits the price of the row each new variant came from", () => {
+    const lengthRows = buildVariantRows(
+      [{ id: "opt-len", name: "Length", values: ["1m", "2m"] }],
+      [],
+      { fallbackPrice: "" },
+    );
+    const priced = lengthRows.map((row) => ({
+      ...row,
+      price: row.label === "1m" ? "4.00" : "6.00",
+    }));
+
+    const expanded = buildVariantRows(
+      [
+        { id: "opt-len", name: "Length", values: ["1m", "2m"] },
+        { id: "opt-color", name: "Color", values: ["Black", "White"] },
+      ],
+      priced,
+      { fallbackPrice: "9.00" },
+    );
+
+    expect(expanded.map((row) => ({ label: row.label, price: row.price }))).toEqual([
+      { label: "1m / Black", price: "4.00" },
+      { label: "1m / White", price: "4.00" },
+      { label: "2m / Black", price: "6.00" },
+      { label: "2m / White", price: "6.00" },
+    ]);
+  });
+
+  test("3. adding a value to an option on Edit product leaves new rows blank", () => {
+    const initial = buildVariantRows(
+      [
+        { id: "opt-color", name: "Color", values: ["Black", "White"], saved: true },
+        { id: "opt-len", name: "Length", values: ["1m", "2m"], saved: true },
+      ],
+      [],
+      { fallbackPrice: "" },
+    ).map((row) => ({
+      ...row,
+      price: row.label.endsWith("1m") ? "4.00" : "6.00",
+    }));
+
+    const expanded = buildVariantRows(
+      [
+        { id: "opt-color", name: "Color", values: ["Black", "White", "Red"], saved: true },
+        { id: "opt-len", name: "Length", values: ["1m", "2m"], saved: true },
+      ],
+      initial,
+      { fallbackPrice: "4.00" },
+    );
+
+    expect(expanded.find((row) => row.label === "Black / 1m")?.price).toBe("4.00");
+    expect(expanded.find((row) => row.label === "Black / 2m")?.price).toBe("6.00");
+    expect(expanded.find((row) => row.label === "Red / 1m")?.price).toBe("");
+    expect(expanded.find((row) => row.label === "Red / 2m")?.price).toBe("");
+  });
+
+  test("4. adding a value to an unsaved option copies matching sibling rows' price, otherwise blank", () => {
+    // New product: Price 5.00, Length 1m=5.00 and 2m=8.00, add Color=Black then White.
+    const lengthRows = buildVariantRows(
+      [{ id: "opt-len", name: "Length", values: ["1m", "2m"] }],
+      [],
+      { fallbackPrice: "5.00" },
+    ).map((row) => (row.label === "2m" ? { ...row, price: "8.00" } : row));
+
+    const withBlack = buildVariantRows(
+      [
+        { id: "opt-len", name: "Length", values: ["1m", "2m"] },
+        { id: "opt-color", name: "Color", values: ["Black"] },
+      ],
+      lengthRows,
+      { fallbackPrice: "5.00" },
+    );
+    expect(withBlack.map((row) => ({ label: row.label, price: row.price }))).toEqual([
+      { label: "1m / Black", price: "5.00" },
+      { label: "2m / Black", price: "8.00" },
+    ]);
+
+    const withWhite = buildVariantRows(
+      [
+        { id: "opt-len", name: "Length", values: ["1m", "2m"] },
+        { id: "opt-color", name: "Color", values: ["Black", "White"] },
+      ],
+      withBlack,
+      { fallbackPrice: "5.00" },
+    );
+    expect(withWhite.map((row) => ({ label: row.label, price: row.price }))).toEqual([
+      { label: "1m / Black", price: "5.00" },
+      { label: "1m / White", price: "5.00" },
+      { label: "2m / Black", price: "8.00" },
+      { label: "2m / White", price: "8.00" },
+    ]);
+
+    // Single unsaved option with differing prices (1m=5.00, 2m=8.00): adding 3m starts blank.
+    const withThreeM = buildVariantRows(
+      [{ id: "opt-len", name: "Length", values: ["1m", "2m", "3m"] }],
+      lengthRows,
+      { fallbackPrice: "5.00" },
+    );
+    expect(withThreeM.map((row) => ({ label: row.label, price: row.price }))).toEqual([
+      { label: "1m", price: "5.00" },
+      { label: "2m", price: "8.00" },
+      { label: "3m", price: "" },
+    ]);
+
+    // Single unsaved option with matching price (Black=9.00): adding White gets 9.00.
+    const singleBlack = buildVariantRows(
+      [{ id: "opt-color", name: "Color", values: ["Black"] }],
+      [],
+      { fallbackPrice: "9.00" },
+    );
+    const blackAndWhite = buildVariantRows(
+      [{ id: "opt-color", name: "Color", values: ["Black", "White"] }],
+      singleBlack,
+      { fallbackPrice: "" },
+    );
+    expect(blackAndWhite.map((row) => ({ label: row.label, price: row.price }))).toEqual([
+      { label: "Black", price: "9.00" },
+      { label: "White", price: "9.00" },
+    ]);
+  });
+
+  test("4b. adding a second value to a new unsaved option on Edit product copies matching sibling prices", () => {
+    const savedLengthRows = buildVariantRows(
+      [{ id: "opt-len", name: "Length", values: ["1m", "2m"], saved: true }],
+      [],
+      { fallbackPrice: "" },
+    ).map((row) => ({
+      ...row,
+      price: row.label === "1m" ? "4.00" : "6.00",
+    }));
+
+    const withBlack = buildVariantRows(
+      [
+        { id: "opt-len", name: "Length", values: ["1m", "2m"], saved: true },
+        { id: "new-color", name: "Color", values: ["Black"], saved: false },
+      ],
+      savedLengthRows,
+      { fallbackPrice: "4.00" },
+    );
+    expect(withBlack.map((row) => ({ label: row.label, price: row.price }))).toEqual([
+      { label: "1m / Black", price: "4.00" },
+      { label: "2m / Black", price: "6.00" },
+    ]);
+
+    const withWhite = buildVariantRows(
+      [
+        { id: "opt-len", name: "Length", values: ["1m", "2m"], saved: true },
+        { id: "new-color", name: "Color", values: ["Black", "White"], saved: false },
+      ],
+      withBlack,
+      { fallbackPrice: "4.00" },
+    );
+    expect(withWhite.map((row) => ({ label: row.label, price: row.price }))).toEqual([
+      { label: "1m / Black", price: "4.00" },
+      { label: "1m / White", price: "4.00" },
+      { label: "2m / Black", price: "6.00" },
+      { label: "2m / White", price: "6.00" },
+    ]);
+  });
+
+  test("5. removing an option keeps the price only when all collapsed rows share the same price", () => {
+    const matrix = buildVariantRows(
+      [
+        { id: "opt-color", name: "Color", values: ["Black", "White"] },
+        { id: "opt-len", name: "Length", values: ["1m", "2m"] },
+      ],
+      [],
+      { fallbackPrice: "" },
+    ).map((row) => {
+      if (row.label === "Black / 1m" || row.label === "Black / 2m") {
+        return { ...row, price: "5.00" };
+      }
+      if (row.label === "White / 1m") return { ...row, price: "4.00" };
+      return { ...row, price: "6.00" };
+    });
+
+    const collapsed = buildVariantRows(
+      [{ id: "opt-color", name: "Color", values: ["Black", "White"] }],
+      matrix,
+      { fallbackPrice: "4.00" },
+    );
+
+    expect(collapsed.map((row) => ({ label: row.label, price: row.price }))).toEqual([
+      { label: "Black", price: "5.00" },
+      { label: "White", price: "" },
+    ]);
+  });
+});
+
+describe("CreateProductPage with options and variants", () => {
+  test("adds Color x Length options, generates 4 variants with individual prices and no stock inputs, and submits them", async () => {
+    let submittedBody: Record<string, unknown> | null = null;
+
+    vi.stubGlobal(
+      "fetch",
+      vi.fn((input: RequestInfo | URL, init?: RequestInit) => {
+        const url =
+          typeof input === "string" ? input : input instanceof URL ? input.href : input.url;
+        if (url.endsWith("/api/v1/staff/session")) {
+          return Promise.resolve(jsonResponse(adminSession));
+        }
+        if (url.endsWith("/api/v1/staff/categories")) {
+          return Promise.resolve(jsonResponse(sampleCategories));
+        }
+        if (url.includes("/api/v1/staff/products") && init?.method === "POST") {
+          submittedBody = JSON.parse(typeof init.body === "string" ? init.body : "{}") as Record<
+            string,
+            unknown
+          >;
+          return Promise.resolve(
+            jsonResponse(
+              {
+                id: 99,
+                categoryId: 1,
+                categoryName: "Mice",
+                name: "Ugreen USB-C Cable",
+                slug: "ugreen-usb-c-cable",
+                description: null,
+                warrantyDays: 7,
+                flatDeliveryFee: null,
+                isActive: true,
+                options: [],
+                variants: [],
+              },
+              201,
+            ),
+          );
+        }
+        if (url.includes("/api/v1/staff/products")) {
+          return Promise.resolve(
+            jsonResponse({ items: [], page: 0, size: 20, totalItems: 0, totalPages: 0 }),
+          );
+        }
+        return Promise.resolve(jsonResponse({ code: "NOT_FOUND" }, 404));
+      }),
+    );
+
+    const queryClient = new QueryClient({
+      defaultOptions: { queries: { retry: false } },
+    });
+    const router = createRouter({
+      routeTree,
+      history: createMemoryHistory({ initialEntries: ["/products/new"] }),
+      context: { queryClient },
+    });
+
+    const container = document.createElement("div");
+    document.body.appendChild(container);
+    const root = createRoot(container);
+
+    await act(async () => {
+      root.render(
+        <QueryClientProvider client={queryClient}>
+          <RouterProvider router={router} />
+        </QueryClientProvider>,
+      );
+    });
+    await flushUi();
+
+    const setInputValue = (el: HTMLInputElement | HTMLSelectElement, val: string) => {
+      const proto =
+        el instanceof HTMLSelectElement ? HTMLSelectElement.prototype : HTMLInputElement.prototype;
+      const descriptor = Object.getOwnPropertyDescriptor(proto, "value");
+      descriptor?.set?.call(el, val);
+      el.dispatchEvent(new Event("input", { bubbles: true }));
+      el.dispatchEvent(new Event("change", { bubbles: true }));
+    };
+
+    const nameInput = container.querySelector<HTMLInputElement>("#product-name");
+    const catSelect = container.querySelector<HTMLSelectElement>("#product-category");
+    expect(nameInput).not.toBeNull();
+    expect(catSelect).not.toBeNull();
+
+    await act(async () => {
+      if (nameInput) setInputValue(nameInput, "Ugreen USB-C Cable");
+      if (catSelect) setInputValue(catSelect, "1");
+    });
+
+    const clickButton = (text: string) => {
+      const btn = [...container.querySelectorAll("button")].find(
+        (b) => b.textContent?.trim() === text,
+      );
+      expect(btn).toBeDefined();
+      btn?.click();
+    };
+
+    // Add option 1: Color (Black, White)
+    await act(async () => clickButton("Add option"));
+    await act(async () => {
+      const opt0 = container.querySelector<HTMLInputElement>("#product-option-name-0");
+      if (opt0) setInputValue(opt0, "Color");
+    });
+    for (const val of ["Black", "White"]) {
+      await act(async () => {
+        const valInput = container.querySelector<HTMLInputElement>("#product-option-value-0");
+        if (valInput) setInputValue(valInput, val);
+      });
+      await act(async () => {
+        const addButtons = [...container.querySelectorAll("button")].filter(
+          (b) => b.textContent?.trim() === "Add value",
+        );
+        addButtons[0]?.click();
+      });
+    }
+
+    // Add option 2: Length (1m, 2m)
+    await act(async () => clickButton("Add option"));
+    await act(async () => {
+      const opt1 = container.querySelector<HTMLInputElement>("#product-option-name-1");
+      if (opt1) setInputValue(opt1, "Length");
+    });
+    for (const val of ["1m", "2m"]) {
+      await act(async () => {
+        const valInput = container.querySelector<HTMLInputElement>("#product-option-value-1");
+        if (valInput) setInputValue(valInput, val);
+      });
+      await act(async () => {
+        const addButtons = [...container.querySelectorAll("button")].filter(
+          (b) => b.textContent?.trim() === "Add value",
+        );
+        addButtons[1]?.click();
+      });
+    }
+
+    await flushUi();
+
+    expect(container.textContent).toContain("4 variants");
+    expect(container.textContent).toContain("Black / 1m");
+    expect(container.textContent).toContain("Black / 2m");
+    expect(container.textContent).toContain("White / 1m");
+    expect(container.textContent).toContain("White / 2m");
+    // No stock input anywhere on the form (AC3).
+    expect(container.querySelector('input[name*="stock"]')).toBeNull();
+
+    // Set individual prices on all 4 variants.
+    const prices = ["3.00", "4.50", "3.50", "5.00"];
+    for (let i = 0; i < prices.length; i++) {
+      await act(async () => {
+        const input = container.querySelector<HTMLInputElement>(`#product-variant-price-${i}`);
+        expect(input).not.toBeNull();
+        if (input) setInputValue(input, prices[i]);
+      });
+    }
+
+    await act(async () => {
+      const form = container.querySelector("form");
+      form?.dispatchEvent(new Event("submit", { bubbles: true, cancelable: true }));
+    });
+    await flushUi();
+
+    expect(submittedBody).toEqual({
+      name: "Ugreen USB-C Cable",
+      categoryId: 1,
+      warrantyDays: 7,
+      flatDeliveryFee: null,
+      description: null,
+      options: [
+        { name: "Color", values: ["Black", "White"] },
+        { name: "Length", values: ["1m", "2m"] },
+      ],
+      variants: [
+        {
+          optionValues: [
+            { optionName: "Color", value: "Black" },
+            { optionName: "Length", value: "1m" },
+          ],
+          price: "3.00",
+        },
+        {
+          optionValues: [
+            { optionName: "Color", value: "Black" },
+            { optionName: "Length", value: "2m" },
+          ],
+          price: "4.50",
+        },
+        {
+          optionValues: [
+            { optionName: "Color", value: "White" },
+            { optionName: "Length", value: "1m" },
+          ],
+          price: "3.50",
+        },
+        {
+          optionValues: [
+            { optionName: "Color", value: "White" },
+            { optionName: "Length", value: "2m" },
+          ],
+          price: "5.00",
+        },
+      ],
+    });
+
+    await act(async () => {
+      root.unmount();
+    });
+  });
+
+  test("renaming an unsaved option on New product keeps typed variant prices", async () => {
+    vi.stubGlobal(
+      "fetch",
+      vi.fn((input: RequestInfo | URL) => {
+        const url =
+          typeof input === "string" ? input : input instanceof URL ? input.href : input.url;
+        if (url.endsWith("/api/v1/staff/session")) {
+          return Promise.resolve(jsonResponse(adminSession));
+        }
+        if (url.endsWith("/api/v1/staff/categories")) {
+          return Promise.resolve(jsonResponse(sampleCategories));
+        }
+        return Promise.resolve(jsonResponse({ code: "NOT_FOUND" }, 404));
+      }),
+    );
+
+    const queryClient = new QueryClient({
+      defaultOptions: { queries: { retry: false } },
+    });
+    const router = createRouter({
+      routeTree,
+      history: createMemoryHistory({ initialEntries: ["/products/new"] }),
+      context: { queryClient },
+    });
+
+    const container = document.createElement("div");
+    document.body.appendChild(container);
+    const root = createRoot(container);
+
+    await act(async () => {
+      root.render(
+        <QueryClientProvider client={queryClient}>
+          <RouterProvider router={router} />
+        </QueryClientProvider>,
+      );
+    });
+    await flushUi();
+
+    const setInput = (el: HTMLInputElement, val: string) => {
+      const descriptor = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value");
+      descriptor?.set?.call(el, val);
+      el.dispatchEvent(new Event("input", { bubbles: true }));
+      el.dispatchEvent(new Event("change", { bubbles: true }));
+    };
+
+    const clickBtn = (text: string) => {
+      const btn = [...container.querySelectorAll("button")].find(
+        (b) => b.textContent?.trim() === text,
+      );
+      expect(btn).toBeDefined();
+      btn?.click();
+    };
+
+    await act(async () => clickBtn("Add option"));
+    await act(async () => {
+      const opt0 = container.querySelector<HTMLInputElement>("#product-option-name-0");
+      if (opt0) setInput(opt0, "Color");
+    });
+    for (const val of ["Black", "White"]) {
+      await act(async () => {
+        const valInput = container.querySelector<HTMLInputElement>("#product-option-value-0");
+        if (valInput) setInput(valInput, val);
+      });
+      await act(async () => clickBtn("Add value"));
+    }
+    await flushUi();
+
+    await act(async () => {
+      const p0 = container.querySelector<HTMLInputElement>("#product-variant-price-0");
+      const p1 = container.querySelector<HTMLInputElement>("#product-variant-price-1");
+      if (p0) setInput(p0, "4.00");
+      if (p1) setInput(p1, "6.00");
+    });
+
+    // Rename unsaved option from Color -> Colour.
+    await act(async () => {
+      const opt0 = container.querySelector<HTMLInputElement>("#product-option-name-0");
+      if (opt0) setInput(opt0, "Colour");
+    });
+    await flushUi();
+
+    expect(container.querySelector<HTMLInputElement>("#product-variant-price-0")?.value).toBe(
+      "4.00",
+    );
+    expect(container.querySelector<HTMLInputElement>("#product-variant-price-1")?.value).toBe(
+      "6.00",
+    );
+
+    await act(async () => {
+      root.unmount();
+    });
+  });
+
+  test("clears an invalid hidden Price when adding the first option so Save still submits", async () => {
+    let submittedBody: Record<string, unknown> | null = null;
+
+    vi.stubGlobal(
+      "fetch",
+      vi.fn((input: RequestInfo | URL, init?: RequestInit) => {
+        const url =
+          typeof input === "string" ? input : input instanceof URL ? input.href : input.url;
+        if (url.endsWith("/api/v1/staff/session")) {
+          return Promise.resolve(jsonResponse(adminSession));
+        }
+        if (url.endsWith("/api/v1/staff/categories")) {
+          return Promise.resolve(jsonResponse(sampleCategories));
+        }
+        if (url.includes("/api/v1/staff/products") && init?.method === "POST") {
+          submittedBody = JSON.parse(typeof init.body === "string" ? init.body : "{}") as Record<
+            string,
+            unknown
+          >;
+          return Promise.resolve(jsonResponse(sampleProduct, 201));
+        }
+        if (url.includes("/api/v1/staff/products")) {
+          return Promise.resolve(
+            jsonResponse({ items: [], page: 0, size: 20, totalItems: 0, totalPages: 0 }),
+          );
+        }
+        return Promise.resolve(jsonResponse({ code: "NOT_FOUND" }, 404));
+      }),
+    );
+
+    const queryClient = new QueryClient({
+      defaultOptions: { queries: { retry: false } },
+    });
+    const router = createRouter({
+      routeTree,
+      history: createMemoryHistory({ initialEntries: ["/products/new"] }),
+      context: { queryClient },
+    });
+
+    const container = document.createElement("div");
+    document.body.appendChild(container);
+    const root = createRoot(container);
+
+    await act(async () => {
+      root.render(
+        <QueryClientProvider client={queryClient}>
+          <RouterProvider router={router} />
+        </QueryClientProvider>,
+      );
+    });
+    await flushUi();
+
+    const setEl = (el: HTMLInputElement | HTMLSelectElement, val: string) => {
+      const proto =
+        el instanceof HTMLSelectElement ? HTMLSelectElement.prototype : HTMLInputElement.prototype;
+      const descriptor = Object.getOwnPropertyDescriptor(proto, "value");
+      descriptor?.set?.call(el, val);
+      el.dispatchEvent(new Event("input", { bubbles: true }));
+      el.dispatchEvent(new Event("change", { bubbles: true }));
+    };
+
+    const clickBtn = (text: string) => {
+      const btn = [...container.querySelectorAll("button")].find(
+        (b) => b.textContent?.trim() === text,
+      );
+      expect(btn).toBeDefined();
+      btn?.click();
+    };
+
+    await act(async () => {
+      const nameInput = container.querySelector<HTMLInputElement>("#product-name");
+      const catSelect = container.querySelector<HTMLSelectElement>("#product-category");
+      const priceInput = container.querySelector<HTMLInputElement>("#product-price");
+      if (nameInput) setEl(nameInput, "Braided Cable");
+      if (catSelect) setEl(catSelect, "1");
+      if (priceInput) setEl(priceInput, "$25");
+    });
+
+    await act(async () => clickBtn("Add option"));
+    await act(async () => {
+      const opt0 = container.querySelector<HTMLInputElement>("#product-option-name-0");
+      if (opt0) setEl(opt0, "Color");
+    });
+    await act(async () => {
+      const valInput = container.querySelector<HTMLInputElement>("#product-option-value-0");
+      if (valInput) setEl(valInput, "Black");
+    });
+    await act(async () => clickBtn("Add value"));
+    await flushUi();
+
+    await act(async () => {
+      const p0 = container.querySelector<HTMLInputElement>("#product-variant-price-0");
+      if (p0) setEl(p0, "25.00");
+    });
+
+    await act(async () => {
+      const form = container.querySelector("form");
+      form?.dispatchEvent(new Event("submit", { bubbles: true, cancelable: true }));
+    });
+    await flushUi();
+
+    expect(submittedBody).not.toBeNull();
+    expect(submittedBody).toMatchObject({
+      name: "Braided Cable",
+      options: [{ name: "Color", values: ["Black"] }],
+      variants: [{ optionValues: [{ optionName: "Color", value: "Black" }], price: "25.00" }],
+    });
+
+    await act(async () => {
+      root.unmount();
+    });
+  });
+
+  test("blocks Save when a value input still has uncommitted text and shows guidance", async () => {
+    let submitted = false;
+
+    vi.stubGlobal(
+      "fetch",
+      vi.fn((input: RequestInfo | URL, init?: RequestInit) => {
+        const url =
+          typeof input === "string" ? input : input instanceof URL ? input.href : input.url;
+        if (url.endsWith("/api/v1/staff/session")) {
+          return Promise.resolve(jsonResponse(adminSession));
+        }
+        if (url.endsWith("/api/v1/staff/categories")) {
+          return Promise.resolve(jsonResponse(sampleCategories));
+        }
+        if (url.includes("/api/v1/staff/products") && init?.method === "POST") {
+          submitted = true;
+          return Promise.resolve(jsonResponse(sampleProduct, 201));
+        }
+        return Promise.resolve(jsonResponse({ code: "NOT_FOUND" }, 404));
+      }),
+    );
+
+    const queryClient = new QueryClient({
+      defaultOptions: { queries: { retry: false } },
+    });
+    const router = createRouter({
+      routeTree,
+      history: createMemoryHistory({ initialEntries: ["/products/new"] }),
+      context: { queryClient },
+    });
+
+    const container = document.createElement("div");
+    document.body.appendChild(container);
+    const root = createRoot(container);
+
+    await act(async () => {
+      root.render(
+        <QueryClientProvider client={queryClient}>
+          <RouterProvider router={router} />
+        </QueryClientProvider>,
+      );
+    });
+    await flushUi();
+
+    const setEl = (el: HTMLInputElement | HTMLSelectElement, val: string) => {
+      const proto =
+        el instanceof HTMLSelectElement ? HTMLSelectElement.prototype : HTMLInputElement.prototype;
+      const descriptor = Object.getOwnPropertyDescriptor(proto, "value");
+      descriptor?.set?.call(el, val);
+      el.dispatchEvent(new Event("input", { bubbles: true }));
+      el.dispatchEvent(new Event("change", { bubbles: true }));
+    };
+
+    const clickBtn = (text: string) => {
+      const btn = [...container.querySelectorAll("button")].find(
+        (b) => b.textContent?.trim() === text,
+      );
+      expect(btn).toBeDefined();
+      btn?.click();
+    };
+
+    await act(async () => {
+      const nameInput = container.querySelector<HTMLInputElement>("#product-name");
+      const catSelect = container.querySelector<HTMLSelectElement>("#product-category");
+      if (nameInput) setEl(nameInput, "Cable");
+      if (catSelect) setEl(catSelect, "1");
+    });
+
+    await act(async () => clickBtn("Add option"));
+    await act(async () => {
+      const opt0 = container.querySelector<HTMLInputElement>("#product-option-name-0");
+      if (opt0) setEl(opt0, "Color");
+    });
+    await act(async () => {
+      const valInput = container.querySelector<HTMLInputElement>("#product-option-value-0");
+      if (valInput) setEl(valInput, "Black");
+    });
+    await act(async () => clickBtn("Add value"));
+    await flushUi();
+
+    await act(async () => {
+      const p0 = container.querySelector<HTMLInputElement>("#product-variant-price-0");
+      if (p0) setEl(p0, "4.00");
+    });
+
+    // Type "White" without pressing Add value, then submit.
+    await act(async () => {
+      const valInput = container.querySelector<HTMLInputElement>("#product-option-value-0");
+      if (valInput) setEl(valInput, "White");
+    });
+    await act(async () => {
+      const form = container.querySelector("form");
+      form?.dispatchEvent(new Event("submit", { bubbles: true, cancelable: true }));
+    });
+    await flushUi();
+
+    expect(submitted).toBe(false);
+    expect(container.textContent).toContain('Press "Add value" to add "White", or clear the box.');
+    expect(container.querySelector('a[href="#product-option-value-0"]')).not.toBeNull();
+
+    await act(async () => {
+      root.unmount();
+    });
+  });
+
+  test("renders Price card above Options, uses one price input per variant, and gives remove-value chips a tap-target button", async () => {
+    vi.stubGlobal(
+      "fetch",
+      vi.fn((input: RequestInfo | URL) => {
+        const url =
+          typeof input === "string" ? input : input instanceof URL ? input.href : input.url;
+        if (url.endsWith("/api/v1/staff/session")) {
+          return Promise.resolve(jsonResponse(adminSession));
+        }
+        if (url.endsWith("/api/v1/staff/categories")) {
+          return Promise.resolve(jsonResponse(sampleCategories));
+        }
+        return Promise.resolve(jsonResponse({ code: "NOT_FOUND" }, 404));
+      }),
+    );
+
+    const queryClient = new QueryClient({
+      defaultOptions: { queries: { retry: false } },
+    });
+    const router = createRouter({
+      routeTree,
+      history: createMemoryHistory({ initialEntries: ["/products/new"] }),
+      context: { queryClient },
+    });
+
+    const container = document.createElement("div");
+    document.body.appendChild(container);
+    const root = createRoot(container);
+
+    await act(async () => {
+      root.render(
+        <QueryClientProvider client={queryClient}>
+          <RouterProvider router={router} />
+        </QueryClientProvider>,
+      );
+    });
+    await flushUi();
+
+    // 1. Price card appears above Options card on New product.
+    const priceInput = container.querySelector("#product-price");
+    const optionsCard = container.querySelector("#product-options-card");
+    expect(priceInput).not.toBeNull();
+    expect(optionsCard).not.toBeNull();
+    if (priceInput && optionsCard) {
+      expect(
+        priceInput.compareDocumentPosition(optionsCard) & Node.DOCUMENT_POSITION_FOLLOWING,
+      ).toBeTruthy();
+    }
+
+    const setInput = (el: HTMLInputElement, val: string) => {
+      const descriptor = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value");
+      descriptor?.set?.call(el, val);
+      el.dispatchEvent(new Event("input", { bubbles: true }));
+      el.dispatchEvent(new Event("change", { bubbles: true }));
+    };
+
+    const clickBtn = (text: string) => {
+      const btn = [...container.querySelectorAll("button")].find(
+        (b) => b.textContent?.trim() === text,
+      );
+      expect(btn).toBeDefined();
+      btn?.click();
+    };
+
+    await act(async () => clickBtn("Add option"));
+    await act(async () => {
+      const opt0 = container.querySelector<HTMLInputElement>("#product-option-name-0");
+      if (opt0) setInput(opt0, "Color");
+    });
+    await act(async () => {
+      const valInput = container.querySelector<HTMLInputElement>("#product-option-value-0");
+      if (valInput) setInput(valInput, "Black");
+    });
+    await act(async () => clickBtn("Add value"));
+    await flushUi();
+
+    // 2. Remove-value chip button uses tap-target token for 44px hit area.
+    const removeBtn = container.querySelector<HTMLButtonElement>(
+      'button[aria-label="Remove Black from Color"]',
+    );
+    expect(removeBtn).not.toBeNull();
+    expect(removeBtn?.className).toContain("tap-target");
+
+    // 3. Only one price input per variant (no separate mobile duplicate input), full-width on phones.
+    expect(container.querySelectorAll('input[id^="product-variant-price-"]')).toHaveLength(1);
+    const variantPriceInput = container.querySelector<HTMLInputElement>("#product-variant-price-0");
+    expect(variantPriceInput).not.toBeNull();
+    expect(container.querySelector("#product-variant-price-mobile-0")).toBeNull();
+    expect(variantPriceInput?.parentElement?.className).toContain("w-full");
+    expect(variantPriceInput?.parentElement?.className).toContain("md:w-32");
+    expect(variantPriceInput?.parentElement?.parentElement?.className).toContain("w-full");
+
+    await act(async () => {
+      root.unmount();
+    });
+  });
+});
+
+describe("EditProductPage with options and variants", () => {
+  const cableDetail: ProductDetail = {
+    id: 42,
+    categoryId: 1,
+    categoryName: "Mice",
+    name: "Anker USB-C Cable",
+    slug: "anker-usb-c-cable",
+    description: "Braided cable",
+    warrantyDays: 30,
+    flatDeliveryFee: null,
+    isActive: true,
+    options: [
+      {
+        id: 10,
+        name: "Color",
+        position: 0,
+        values: [
+          { id: 100, value: "Black", position: 0 },
+          { id: 101, value: "White", position: 1 },
+        ],
+      },
+      {
+        id: 11,
+        name: "Length",
+        position: 1,
+        values: [
+          { id: 110, value: "1m", position: 0 },
+          { id: 111, value: "2m", position: 1 },
+        ],
+      },
+    ],
+    photos: [],
+    variants: [
+      {
+        id: 201,
+        price: "4.00",
+        stockOnHand: 8,
+        isActive: true,
+        optionValues: [
+          { optionId: 10, optionName: "Color", optionValueId: 100, value: "Black" },
+          { optionId: 11, optionName: "Length", optionValueId: 110, value: "1m" },
+        ],
+      },
+      {
+        id: 202,
+        price: "6.00",
+        stockOnHand: 0,
+        isActive: true,
+        optionValues: [
+          { optionId: 10, optionName: "Color", optionValueId: 100, value: "Black" },
+          { optionId: 11, optionName: "Length", optionValueId: 111, value: "2m" },
+        ],
+      },
+      {
+        id: 203,
+        price: "4.25",
+        stockOnHand: 3,
+        isActive: true,
+        optionValues: [
+          { optionId: 10, optionName: "Color", optionValueId: 101, value: "White" },
+          { optionId: 11, optionName: "Length", optionValueId: 110, value: "1m" },
+        ],
+      },
+      {
+        id: 204,
+        price: "6.25",
+        stockOnHand: 0,
+        isActive: true,
+        optionValues: [
+          { optionId: 10, optionName: "Color", optionValueId: 101, value: "White" },
+          { optionId: 11, optionName: "Length", optionValueId: 111, value: "2m" },
+        ],
+      },
+    ],
+  };
+
+  test("loads existing variants with read-only stock, warns when removing a stocked value, and submits updated options/variants", async () => {
+    let submittedBody: Record<string, unknown> | null = null;
+
+    vi.stubGlobal(
+      "fetch",
+      vi.fn((input: RequestInfo | URL, init?: RequestInit) => {
+        const url =
+          typeof input === "string" ? input : input instanceof URL ? input.href : input.url;
+        if (url.endsWith("/api/v1/staff/session")) {
+          return Promise.resolve(jsonResponse(adminSession));
+        }
+        if (url.endsWith("/api/v1/staff/categories")) {
+          return Promise.resolve(jsonResponse(sampleCategories));
+        }
+        if (url.endsWith("/api/v1/staff/products/42") && init?.method === "PATCH") {
+          submittedBody = JSON.parse(typeof init.body === "string" ? init.body : "{}") as Record<
+            string,
+            unknown
+          >;
+          return Promise.resolve(jsonResponse(cableDetail));
+        }
+        if (url.endsWith("/api/v1/staff/products/42")) {
+          return Promise.resolve(jsonResponse(cableDetail));
+        }
+        if (url.includes("/api/v1/staff/products")) {
+          return Promise.resolve(
+            jsonResponse({ items: [], page: 0, size: 20, totalItems: 0, totalPages: 0 }),
+          );
+        }
+        return Promise.resolve(jsonResponse({ code: "NOT_FOUND" }, 404));
+      }),
+    );
+
+    const queryClient = new QueryClient({
+      defaultOptions: { queries: { retry: false } },
+    });
+    const router = createRouter({
+      routeTree,
+      history: createMemoryHistory({ initialEntries: ["/products/42/edit"] }),
+      context: { queryClient },
+    });
+
+    const container = document.createElement("div");
+    document.body.appendChild(container);
+    const root = createRoot(container);
+
+    await act(async () => {
+      root.render(
+        <QueryClientProvider client={queryClient}>
+          <RouterProvider router={router} />
+        </QueryClientProvider>,
+      );
+    });
+    await flushUi();
+
+    expect(container.textContent).toContain("4 variants");
+    expect(container.textContent).toContain("8 on hand");
+    expect(container.textContent).toContain("3 on hand");
+    expect(container.querySelector('input[name*="stock"]')).toBeNull();
+    // Saved options render their name as plain text, not an editable input.
+    expect(container.querySelector("#product-option-name-0")).toBeNull();
+    expect(container.querySelector("#product-option-name-1")).toBeNull();
+    expect(container.textContent).toContain("Color");
+    expect(container.textContent).toContain("Length");
+
+    const price0 = container.querySelector<HTMLInputElement>("#product-variant-price-0");
+    expect(price0?.value).toBe("4.00");
+
+    // Edit Black / 1m price from 4.00 to 4.75.
+    await act(async () => {
+      if (price0) {
+        const descriptor = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value");
+        descriptor?.set?.call(price0, "4.75");
+        price0.dispatchEvent(new Event("input", { bubbles: true }));
+        price0.dispatchEvent(new Event("change", { bubbles: true }));
+      }
+    });
+
+    // Remove White (White / 1m has 3 stock -> warning callout appears).
+    await act(async () => {
+      const removeWhite = container.querySelector<HTMLButtonElement>(
+        'button[aria-label="Remove White from Color"]',
+      );
+      expect(removeWhite).not.toBeNull();
+      removeWhite?.click();
+    });
+    await flushUi();
+
+    expect(container.textContent).toContain("2 variants");
+    expect(container.textContent).toContain("1 existing variant with stock will be archived");
+
+    await act(async () => {
+      const form = container.querySelector("form");
+      form?.dispatchEvent(new Event("submit", { bubbles: true, cancelable: true }));
+    });
+    await flushUi();
+
+    expect(submittedBody).toEqual({
+      name: "Anker USB-C Cable",
+      categoryId: 1,
+      warrantyDays: 30,
+      flatDeliveryFee: "",
+      description: "Braided cable",
+      options: [
+        { name: "Color", values: ["Black"] },
+        { name: "Length", values: ["1m", "2m"] },
+      ],
+      variants: [
+        {
+          optionValues: [
+            { optionName: "Color", value: "Black" },
+            { optionName: "Length", value: "1m" },
+          ],
+          price: "4.75",
+        },
+        {
+          optionValues: [
+            { optionName: "Color", value: "Black" },
+            { optionName: "Length", value: "2m" },
+          ],
+          price: "6.00",
+        },
+      ],
+    });
+
+    await act(async () => {
+      root.unmount();
+    });
+  });
+
+  test("removing all options shows the single Price card with archived-stock warning and submits options: []", async () => {
+    let submittedBody: Record<string, unknown> | null = null;
+
+    vi.stubGlobal(
+      "fetch",
+      vi.fn((input: RequestInfo | URL, init?: RequestInit) => {
+        const url =
+          typeof input === "string" ? input : input instanceof URL ? input.href : input.url;
+        if (url.endsWith("/api/v1/staff/session")) {
+          return Promise.resolve(jsonResponse(adminSession));
+        }
+        if (url.endsWith("/api/v1/staff/categories")) {
+          return Promise.resolve(jsonResponse(sampleCategories));
+        }
+        if (url.endsWith("/api/v1/staff/products/42") && init?.method === "PATCH") {
+          submittedBody = JSON.parse(typeof init.body === "string" ? init.body : "{}") as Record<
+            string,
+            unknown
+          >;
+          return Promise.resolve(jsonResponse({ ...cableDetail, options: [] }));
+        }
+        if (url.endsWith("/api/v1/staff/products/42")) {
+          return Promise.resolve(jsonResponse(cableDetail));
+        }
+        if (url.includes("/api/v1/staff/products")) {
+          return Promise.resolve(
+            jsonResponse({ items: [], page: 0, size: 20, totalItems: 0, totalPages: 0 }),
+          );
+        }
+        return Promise.resolve(jsonResponse({ code: "NOT_FOUND" }, 404));
+      }),
+    );
+
+    const queryClient = new QueryClient({
+      defaultOptions: { queries: { retry: false } },
+    });
+    const router = createRouter({
+      routeTree,
+      history: createMemoryHistory({ initialEntries: ["/products/42/edit"] }),
+      context: { queryClient },
+    });
+
+    const container = document.createElement("div");
+    document.body.appendChild(container);
+    const root = createRoot(container);
+
+    await act(async () => {
+      root.render(
+        <QueryClientProvider client={queryClient}>
+          <RouterProvider router={router} />
+        </QueryClientProvider>,
+      );
+    });
+    await flushUi();
+
+    // Remove both Color and Length options.
+    await act(async () => {
+      container
+        .querySelector<HTMLButtonElement>('button[aria-label="Remove option Color"]')
+        ?.click();
+    });
+    await act(async () => {
+      container
+        .querySelector<HTMLButtonElement>('button[aria-label="Remove option Length"]')
+        ?.click();
+    });
+    await flushUi();
+
+    expect(container.textContent).toContain("2 existing variants with stock will be archived");
+    const priceInput = container.querySelector<HTMLInputElement>("#product-price");
+    expect(priceInput).not.toBeNull();
+    expect(priceInput?.disabled).toBe(false);
+
+    await act(async () => {
+      if (priceInput) {
+        const descriptor = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value");
+        descriptor?.set?.call(priceInput, "5.50");
+        priceInput.dispatchEvent(new Event("input", { bubbles: true }));
+        priceInput.dispatchEvent(new Event("change", { bubbles: true }));
+      }
+    });
+
+    await act(async () => {
+      const form = container.querySelector("form");
+      form?.dispatchEvent(new Event("submit", { bubbles: true, cancelable: true }));
+    });
+    await flushUi();
+
+    expect(submittedBody).toEqual({
+      name: "Anker USB-C Cable",
+      categoryId: 1,
+      price: "5.50",
+      warrantyDays: 30,
+      flatDeliveryFee: "",
+      description: "Braided cable",
+      options: [],
+    });
+
+    await act(async () => {
+      root.unmount();
+    });
+  });
+
+  test("removing a saved option and adding it back by name restores saved prices, stock, and clears archive warning", async () => {
+    vi.stubGlobal(
+      "fetch",
+      vi.fn((input: RequestInfo | URL) => {
+        const url =
+          typeof input === "string" ? input : input instanceof URL ? input.href : input.url;
+        if (url.endsWith("/api/v1/staff/session")) {
+          return Promise.resolve(jsonResponse(adminSession));
+        }
+        if (url.endsWith("/api/v1/staff/categories")) {
+          return Promise.resolve(jsonResponse(sampleCategories));
+        }
+        if (url.endsWith("/api/v1/staff/products/42")) {
+          return Promise.resolve(jsonResponse(cableDetail));
+        }
+        return Promise.resolve(jsonResponse({ code: "NOT_FOUND" }, 404));
+      }),
+    );
+
+    const queryClient = new QueryClient({
+      defaultOptions: { queries: { retry: false } },
+    });
+    const router = createRouter({
+      routeTree,
+      history: createMemoryHistory({ initialEntries: ["/products/42/edit"] }),
+      context: { queryClient },
+    });
+
+    const container = document.createElement("div");
+    document.body.appendChild(container);
+    const root = createRoot(container);
+
+    await act(async () => {
+      root.render(
+        <QueryClientProvider client={queryClient}>
+          <RouterProvider router={router} />
+        </QueryClientProvider>,
+      );
+    });
+    await flushUi();
+
+    const setInput = (el: HTMLInputElement, val: string) => {
+      const descriptor = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value");
+      descriptor?.set?.call(el, val);
+      el.dispatchEvent(new Event("input", { bubbles: true }));
+      el.dispatchEvent(new Event("change", { bubbles: true }));
+    };
+
+    // 1. Remove saved option Length.
+    await act(async () => {
+      container
+        .querySelector<HTMLButtonElement>('button[aria-label="Remove option Length"]')
+        ?.click();
+    });
+    await flushUi();
+    expect(container.textContent).toContain("2 existing variants with stock will be archived");
+
+    // 2. Add a new option named " length " with 1m and 2m -> matches removed saved option Length.
+    await act(async () => {
+      const addBtn = [...container.querySelectorAll("button")].find(
+        (b) => b.textContent?.trim() === "Add option",
+      );
+      addBtn?.click();
+    });
+    await act(async () => {
+      const nameInput = container.querySelector<HTMLInputElement>("#product-option-name-1");
+      expect(nameInput).not.toBeNull();
+      if (nameInput) setInput(nameInput, " length ");
+    });
+    for (const val of ["1m", "2m"]) {
+      await act(async () => {
+        const valInput = container.querySelector<HTMLInputElement>("#product-option-value-1");
+        if (valInput) setInput(valInput, val);
+      });
+      await act(async () => {
+        const addValBtns = [...container.querySelectorAll("button")].filter(
+          (b) => b.textContent?.trim() === "Add value",
+        );
+        addValBtns[1]?.click();
+      });
+    }
+    await flushUi();
+
+    // All 4 saved prices and stock counts are restored, and the warning is gone.
+    expect(container.querySelector<HTMLInputElement>("#product-variant-price-0")?.value).toBe(
+      "4.00",
+    );
+    expect(container.querySelector<HTMLInputElement>("#product-variant-price-1")?.value).toBe(
+      "6.00",
+    );
+    expect(container.querySelector<HTMLInputElement>("#product-variant-price-2")?.value).toBe(
+      "4.25",
+    );
+    expect(container.querySelector<HTMLInputElement>("#product-variant-price-3")?.value).toBe(
+      "6.25",
+    );
+    expect(container.textContent).toContain("8 on hand");
+    expect(container.textContent).toContain("3 on hand");
+    expect(container.textContent).not.toContain("will be archived");
+
+    // 3. Renaming it away to "Size" reverts to its draft id and brings the archive warning back.
+    await act(async () => {
+      const nameInput = container.querySelector<HTMLInputElement>("#product-option-name-1");
+      if (nameInput) setInput(nameInput, "Size");
+    });
+    await flushUi();
+    expect(container.textContent).toContain("2 existing variants with stock will be archived");
+
+    // 4. Typing a saved option name still in the list ("Color") still fails duplicate validation.
+    await act(async () => {
+      const nameInput = container.querySelector<HTMLInputElement>("#product-option-name-1");
+      if (nameInput) setInput(nameInput, "Color");
+    });
+    await act(async () => {
+      const form = container.querySelector("form");
+      form?.dispatchEvent(new Event("submit", { bubbles: true, cancelable: true }));
+    });
+    await flushUi();
+    expect(container.textContent).toContain('Option "Color" is already listed.');
 
     await act(async () => {
       root.unmount();

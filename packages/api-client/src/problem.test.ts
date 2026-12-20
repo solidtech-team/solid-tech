@@ -201,6 +201,26 @@ describe("problemNotice", () => {
       title: "A product can have up to 10 photos.",
       description: "Remove one to add another.",
     });
+    expect(problemNotice(problem("PRODUCT_PRICE_REQUIRED", 400))).toEqual({
+      kind: "problem",
+      title: "Enter a price for the product.",
+      description: "Add a default price, or add options with a price for each variant.",
+    });
+    expect(problemNotice(problem("PRODUCT_OPTION_DUPLICATE", 400))).toEqual({
+      kind: "problem",
+      title: "Two options or values have the same name.",
+      description: "Remove or rename the duplicate, then try again.",
+    });
+    expect(problemNotice(problem("PRODUCT_VARIANTS_MISMATCH", 400))).toEqual({
+      kind: "problem",
+      title: "Each variant needs one value per option and a price.",
+      description: "Check the options and variant prices, then try again.",
+    });
+    expect(problemNotice(problem("PRODUCT_TOO_MANY_VARIANTS", 400))).toEqual({
+      kind: "problem",
+      title: "That creates too many variants.",
+      description: "Keep a product to 100 variants or fewer.",
+    });
   });
 
   it("never shows the server's detail", () => {
