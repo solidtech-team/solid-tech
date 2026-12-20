@@ -129,12 +129,21 @@ describe("the Photos card", () => {
     await renderForm([]);
     await pick("one.jpg", "two.jpg");
     expect(thumbnailPosition()).toBe(1);
-    expect(changes.thumbnail).toBeUndefined();
+    // Sent too, or another photo would take its place if this one's upload fails at first.
+    expect(changes.thumbnail).toBe(changes.added[0]);
 
     await choose(2, "Make thumbnail");
 
     expect(thumbnailPosition()).toBe(2);
     expect(changes.thumbnail).toBe(changes.added[1]);
+  });
+
+  test("a saved thumbnail that stays is not sent again", async () => {
+    await renderForm(savedPhotos(2), 2);
+    await pick("one.jpg");
+
+    expect(thumbnailPosition()).toBe(2);
+    expect(changes.thumbnail).toBeUndefined();
   });
 
   test("a removed photo can be brought back before saving", async () => {
@@ -180,6 +189,23 @@ describe("the Photos card", () => {
     await pick("one.jpg");
 
     expect(changes.added).toHaveLength(1);
+  });
+
+  test("a removed photo can't come back once a new one took its place, and says why", async () => {
+    await renderForm(savedPhotos(10), 1);
+    await choose(4, "Remove");
+    await pick("one.jpg");
+    const reason = "A product can have up to 10 photos. Remove one to bring this one back.";
+
+    await click(document.querySelector('[aria-label="Undo removing photo 4"]'));
+    expect(changes.removedIds).toEqual([4]);
+    expect(document.body.textContent).toContain("10 of 10");
+    expect(document.body.textContent).toContain(reason);
+
+    await choose(11, "Remove");
+    await click(document.querySelector('[aria-label="Undo removing photo 4"]'));
+    expect(changes.removedIds).toEqual([]);
+    expect(document.body.textContent).not.toContain(reason);
   });
 });
 

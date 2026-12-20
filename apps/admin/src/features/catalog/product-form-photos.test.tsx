@@ -40,6 +40,15 @@ const savedProduct: ProductDetail = {
   thumbnailPhotoId: 50,
 };
 
+const otherProduct: ProductDetail = {
+  ...savedProduct,
+  id: 8,
+  name: "Keyboard",
+  slug: "keyboard",
+  photos: [],
+  thumbnailPhotoId: null,
+};
+
 let product: ProductDetail;
 /** Every change sent to the API, in order. */
 let changes: string[];
@@ -74,6 +83,7 @@ function answer(method: string, path: string): Response {
     return Response.json({ id: 51, url: "/a", smallUrl: "/b" }, { status: 201 });
   }
   if (path === "/products/7") return Response.json(product);
+  if (path === "/products/8") return Response.json(otherProduct);
   if (method === "DELETE") return new Response(null, { status: 204 });
   return Response.json({ items: [], page: 0, size: 20, totalItems: 0, totalPages: 0 });
 }
@@ -146,7 +156,13 @@ describe("photos in the product form", () => {
 
     await save();
 
-    await settled(() => expect(changes).toEqual(["POST /products", "POST /products/7/photos"]));
+    await settled(() =>
+      expect(changes).toEqual([
+        "POST /products",
+        "POST /products/7/photos",
+        "PUT /products/7/thumbnail",
+      ]),
+    );
     expect(router.state.location.pathname).toBe("/products");
   });
 
@@ -173,6 +189,25 @@ describe("photos in the product form", () => {
     await save();
 
     await settled(() => expect(changes).toEqual(["PATCH /products/7", "POST /products/7/photos"]));
+  });
+
+  test("a photo picked for one product doesn't follow the admin to another", async () => {
+    const router = await openPage("/products/7/edit");
+    const open = async (id: string, name: string) => {
+      await act(() => router.navigate({ to: "/products/$id/edit", params: { id } }));
+      await settled(() =>
+        expect(document.querySelector<HTMLInputElement>("#product-name")?.value).toBe(name),
+      );
+    };
+    await open("8", "Keyboard");
+    await pickPhoto();
+    expect(document.querySelectorAll("[data-photo-button]")).toHaveLength(1);
+
+    // As "Open product" in a toast does; product 7 is cached, so its form shows at once.
+    await open("7", "Smallwolf Mouse");
+
+    expect(document.querySelectorAll("[data-photo-button]")).toHaveLength(1);
+    expect(document.querySelector('img[alt="Photo 2, not saved yet"]')).toBeNull();
   });
 
   test("saving waits for a photo that is still being cropped", async () => {

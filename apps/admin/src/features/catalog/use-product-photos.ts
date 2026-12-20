@@ -29,6 +29,8 @@ export interface FormPhoto {
   picked?: PickedPhoto;
   /** A saved photo the admin removed. It stays, with Undo, until the product is saved. */
   isRemoved?: boolean;
+  /** Its upload got no answer, so the API may have it already. */
+  mayBeSaved?: boolean;
 }
 
 /**
@@ -130,13 +132,22 @@ export function useProductPhotos(savedPhotos: ProductPhoto[], savedThumbnailId?:
     dropPreview(src);
   };
 
-  const undoRemove = ({ savedId }: FormPhoto) =>
+  const undoRemove = ({ savedId }: FormPhoto) => {
+    if (freeSpaces <= 0) {
+      setProblems(["A product can have up to 10 photos. Remove one to bring this one back."]);
+      return;
+    }
+    setProblems([]);
     setRemovedIds((ids) => ids.filter((id) => id !== savedId));
+  };
 
+  // A new photo is sent as the thumbnail even when the API would choose it: if its first upload
+  // fails, the API gives its place to the next photo.
+  const isThumbnailSaved = thumbnail === defaultThumbnail && thumbnail?.savedId !== undefined;
   const changes: PhotoChanges = {
     removedIds,
     added: newPhotos,
-    thumbnail: thumbnail === defaultThumbnail ? undefined : thumbnail,
+    thumbnail: isThumbnailSaved ? undefined : thumbnail,
   };
 
   return {

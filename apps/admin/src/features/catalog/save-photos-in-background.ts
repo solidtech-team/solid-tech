@@ -3,7 +3,7 @@ import {
   getListStaffProductsQueryKey,
   problemNotice,
 } from "@solid-tech/api-client";
-import { toast } from "@solid-tech/ui/components/sonner";
+import { toast, toastNotice } from "@solid-tech/ui/components/sonner";
 import type { QueryClient } from "@tanstack/react-query";
 import {
   hasPhotoChanges,
@@ -48,6 +48,7 @@ export async function savePhotosInBackground(
 }
 
 const plainToast = {
+  icon: undefined,
   description: undefined,
   action: undefined,
   cancel: undefined,
@@ -56,10 +57,14 @@ const plainToast = {
 };
 
 function showFailure(save: PhotoSave, { changes, error }: UnsavedPhotos, id: string | number) {
-  const notice = problemNotice(error);
-  toast.error(failureMessage(changes.added.length, save.changes.added.length), {
+  const { kind, title, description } = problemNotice(error);
+  const notice = {
+    kind,
+    title: failureMessage(changes.added.length, save.changes.added.length),
+    description: `${title} ${description}`,
+  };
+  toastNotice(notice, {
     id,
-    description: `${notice.title} ${notice.description}`,
     duration: Infinity,
     closeButton: true,
     cancel: { label: "Open product", onClick: save.openProduct },

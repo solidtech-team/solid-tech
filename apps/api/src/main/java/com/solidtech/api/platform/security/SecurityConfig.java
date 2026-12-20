@@ -5,6 +5,8 @@ import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
+import org.springframework.core.Ordered;
+import org.springframework.core.annotation.Order;
 import org.springframework.http.HttpMethod;
 import org.springframework.security.authentication.AuthenticationManager;
 import org.springframework.security.authentication.DisabledException;
@@ -46,6 +48,31 @@ class SecurityConfig {
 
     static final String SESSION_PATH = "/api/v1/staff/session";
 
+    /**
+     * Product photos, which the storefront shows to everyone. They only load, so they need no CSRF
+     * token; its cookie would also end up in shared caches, which keep a photo for a year.
+     */
+    @Bean
+    @Order(Ordered.HIGHEST_PRECEDENCE)
+    SecurityFilterChain mediaFilterChain(
+            HttpSecurity http, ProblemDetailSecurityHandler problemDetails) {
+        http.securityMatcher("/media/**")
+                .authorizeHttpRequests(auth ->
+                        auth.requestMatchers(HttpMethod.GET)
+                                .permitAll()
+                                .requestMatchers(HttpMethod.HEAD)
+                                .permitAll()
+                                .anyRequest()
+                                .denyAll())
+                .csrf(csrf -> csrf.disable())
+                .requestCache(cache -> cache.disable())
+                .logout(logout -> logout.disable())
+                .exceptionHandling(errors ->
+                        errors.authenticationEntryPoint(problemDetails)
+                                .accessDeniedHandler(problemDetails));
+        return http.build();
+    }
+
     @Bean
     SecurityFilterChain securityFilterChain(
             HttpSecurity http,
@@ -58,9 +85,6 @@ class SecurityConfig {
                                         "/swagger-ui/**",
                                         "/v3/api-docs/**",
                                         "/actuator/health")
-                                .permitAll()
-                                // Product photos: the storefront shows them to everyone.
-                                .requestMatchers(HttpMethod.GET, "/media/**")
                                 .permitAll()
                                 .requestMatchers(HttpMethod.POST, SESSION_PATH)
                                 .permitAll()

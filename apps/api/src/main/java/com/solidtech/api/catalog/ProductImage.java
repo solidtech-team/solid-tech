@@ -33,10 +33,6 @@ class ProductImage {
         return id;
     }
 
-    Long getProductId() {
-        return productId;
-    }
-
     String getStorageKey() {
         return storageKey;
     }

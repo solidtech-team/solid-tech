@@ -1,12 +1,16 @@
 import {
   addProductPhoto,
+  getStaffProduct,
   problemOf,
   removeProductPhoto,
   setProductThumbnail,
 } from "@solid-tech/api-client";
 import type { FormPhoto } from "@/features/catalog/use-product-photos";
 
-/** What the admin changed in the Photos card. `thumbnail` is set only when they picked another. */
+/**
+ * What the admin changed in the Photos card. `thumbnail` is set when they picked another, or when
+ * it is a new photo.
+ */
 export interface PhotoChanges {
   removedIds: number[];
   added: FormPhoto[];
@@ -47,13 +51,20 @@ export async function savePhotos(
   }
 
   // One by one: the API lists photos in the order they arrive.
+  const savedIds = new Set<number>();
   for (const photo of changes.added) {
     if (!photo.picked) continue;
+    const { files } = photo.picked;
     try {
-      const { id } = await addProductPhoto(productId, photo.picked.files);
+      const arrivedId = photo.mayBeSaved
+        ? await findSavedPhoto(productId, files.small, savedIds)
+        : undefined;
+      const id = arrivedId ?? (await addProductPhoto(productId, files)).id;
+      savedIds.add(id);
       if (photo.key === left.thumbnail?.key) left.thumbnail = { ...photo, savedId: id };
     } catch (error) {
-      left.added.push(photo);
+      // Without a problem from the API, the photo may be saved and only the answer got lost.
+      left.added.push(problemOf(error) ? photo : { ...photo, mayBeSaved: true });
       lastError = error;
     }
   }
@@ -69,4 +80,28 @@ export async function savePhotos(
   }
 
   return hasPhotoChanges(left) ? { changes: left, error: lastError } : undefined;
+}
+
+/**
+ * The product's photo that is this very file, if it has one. The API stores files as they are
+ * sent, so the same photo has the same bytes. `exceptIds` are photos already matched to another.
+ */
+async function findSavedPhoto(
+  productId: number,
+  small: Blob,
+  exceptIds: Set<number>,
+): Promise<number | undefined> {
+  const { photos } = await getStaffProduct(productId);
+  for (const { id, smallUrl } of photos) {
+    if (exceptIds.has(id)) continue;
+    const response = await fetch(smallUrl);
+    if (response.ok && (await isSameFile(await response.blob(), small))) return id;
+  }
+  return undefined;
+}
+
+async function isSameFile(one: Blob, other: Blob): Promise<boolean> {
+  if (one.size !== other.size) return false;
+  const otherBytes = new Uint8Array(await other.arrayBuffer());
+  return new Uint8Array(await one.arrayBuffer()).every((byte, index) => byte === otherBytes[index]);
 }

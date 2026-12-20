@@ -125,6 +125,31 @@ class ProductPhotoApiTest {
                 .body()
                 .isEqualTo(WEBP);
         assertThat(mvc.get().uri(smallUrlIn(uploaded))).hasStatusOk().body().isEqualTo(SMALL_WEBP);
+        assertThat(mvc.head().uri(urlIn(uploaded)))
+                .hasStatusOk()
+                .hasHeader(HttpHeaders.CACHE_CONTROL, "max-age=31536000, public, immutable");
+    }
+
+    @Test
+    void aStoredPhotoSetsNoCookieSoASharedCacheCanKeepIt() throws Exception {
+        MvcTestResult uploaded =
+                mvc.post()
+                        .uri("/api/v1/staff/products/{id}/photos", productId)
+                        .multipart()
+                        .file("large", WEBP)
+                        .file("small", SMALL_WEBP)
+                        .with(user("admin").roles("ADMIN"))
+                        .with(csrf())
+                        .exchange();
+
+        assertThat(mvc.get().uri(urlIn(uploaded)))
+                .hasStatusOk()
+                .doesNotContainHeader(HttpHeaders.SET_COOKIE);
+        assertProblem(
+                mvc.delete().uri(urlIn(uploaded)).exchange(),
+                HttpStatus.UNAUTHORIZED,
+                "UNAUTHENTICATED");
+        assertThat(mvc.get().uri("/api/v1/staff/session")).containsHeader(HttpHeaders.SET_COOKIE);
     }
 
     @Test

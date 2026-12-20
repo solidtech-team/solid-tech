@@ -318,6 +318,8 @@ export function EditProductPage({ productId }: { productId: number }) {
 
   return (
     <ProductFormLayout
+      // A form per product: "Open product" in a toast can go from one product straight to another.
+      key={productId}
       mode="edit"
       enableOptionsEditor
       product={productQuery.data}
