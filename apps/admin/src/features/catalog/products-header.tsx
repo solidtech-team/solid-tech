@@ -25,7 +25,8 @@ export function ProductsHeader({
           <h1 className="type-headline text-balance text-ink">Products</h1>
           <p className="type-body-sm text-pretty text-ink-muted">{subtitle}</p>
         </div>
-        {actions && <div className="flex flex-wrap gap-2">{actions}</div>}
+        {/* `contents` on phones, where the action floats: an empty box would still take a gap. */}
+        {actions && <div className="contents md:flex md:flex-wrap md:gap-2">{actions}</div>}
       </div>
 
       {isAdmin && (

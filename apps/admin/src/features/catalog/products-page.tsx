@@ -28,6 +28,7 @@ import {
 import { Link, useNavigate } from "@tanstack/react-router";
 import { ChevronLeftIcon, ChevronRightIcon, PackageIcon, PlusIcon } from "lucide-react";
 import type { MouseEvent } from "react";
+import { AddAction } from "@/components/add-action";
 import { ProductsHeader } from "@/features/catalog/products-header";
 import { useStaffSession } from "@/lib/staff-session";
 import { cn } from "@/lib/utils";
@@ -100,14 +101,7 @@ export function ProductsPage({
         subtitle={subtitle}
         productsCount={productsQuery.isSuccess ? totalItems : undefined}
         categoriesCount={activeCategoriesCount}
-        actions={
-          isAdmin ? (
-            <Link to="/products/new" className={buttonVariants({ variant: "primary" })}>
-              <PlusIcon strokeWidth={2} aria-hidden="true" data-icon="inline-start" />
-              New product
-            </Link>
-          ) : undefined
-        }
+        actions={isAdmin ? <AddAction label="New product" to="/products/new" /> : undefined}
       />
 
       {productsQuery.isError ? (

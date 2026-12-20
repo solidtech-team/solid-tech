@@ -36,6 +36,7 @@ import {
 import { useQueryClient } from "@tanstack/react-query";
 import { PlusIcon, UsersIcon } from "lucide-react";
 import { useMemo, useState } from "react";
+import { AddAction } from "@/components/add-action";
 import { SettingsHeader } from "@/components/settings-header";
 import { StaffSheet } from "@/features/staff/staff-sheet";
 import { getStaffInitials } from "@/lib/staff-session";
@@ -103,10 +104,7 @@ export function StaffPage() {
               <CardTitle>Staff</CardTitle>
               <CardDescription className="tabular-nums">{countSummary}</CardDescription>
               <CardAction>
-                <Button onClick={openAddSheet}>
-                  <PlusIcon strokeWidth={2} aria-hidden="true" data-icon="inline-start" />
-                  Add staff member
-                </Button>
+                <AddAction label="Add staff member" onClick={openAddSheet} />
               </CardAction>
             </CardHeader>
 
