@@ -3,7 +3,7 @@ import {
   problemNotice,
   useGetStaffProduct,
   useListProductLinks,
-  useMarkProductLinkNotCurrent,
+  useMakeProductLinkCurrent,
   type ProductLink,
   type ProductVariantSummary,
 } from "@solid-tech/api-client";
@@ -27,48 +27,40 @@ import {
 } from "@solid-tech/ui/components/card";
 import { toastNotice } from "@solid-tech/ui/components/sonner";
 import { useQueryClient } from "@tanstack/react-query";
-import { ExternalLinkIcon, Link2Icon, LockIcon, PlusIcon } from "lucide-react";
+import { ExternalLinkIcon, Link2Icon, PlusIcon } from "lucide-react";
 import { useMemo, useState } from "react";
+import { MarkLinkNotCurrentDialog } from "@/features/receiving/mark-link-not-current-dialog";
 import {
   formatChinaPlatform,
+  formatDisplayUrl,
+  formatLinkCaption,
   formatVariantChoice,
   isHttpUrl,
 } from "@/features/receiving/platform-labels";
-import { ProductLinkSheet } from "@/features/receiving/product-link-sheet";
+import { ProductLinkDialog } from "@/features/receiving/product-link-dialog";
 import { useStaffSession } from "@/lib/staff-session";
 import { cn } from "@/lib/utils";
-
-function formatLinkCounts(links: ProductLink[]): string {
-  const currentCount = links.filter((link) => link.isCurrent).length;
-  const oldCount = links.length - currentCount;
-  if (links.length === 0) {
-    return "Where we buy this product on Pinduoduo, Taobao or 1688.";
-  }
-  if (oldCount === 0) {
-    return `${currentCount} current`;
-  }
-  return `${currentCount} current, ${oldCount} not current`;
-}
 
 export function ProductLinksPanel({ productId }: { productId: number }) {
   const { role } = useStaffSession();
   const isAdmin = role === "admin";
   const queryClient = useQueryClient();
-  const [sheetOpen, setSheetOpen] = useState(false);
-  const [updatingLinkId, setUpdatingLinkId] = useState<number | null>(null);
+  const [addDialogOpen, setAddDialogOpen] = useState(false);
+  const [linkToMark, setLinkToMark] = useState<{ link: ProductLink; caption: string } | null>(null);
+  const [restoringLinkId, setRestoringLinkId] = useState<number | null>(null);
 
   const productQuery = useGetStaffProduct(productId, {
     query: { enabled: isAdmin && Number.isFinite(productId) && productId > 0 },
   });
 
   const linksQuery = useListProductLinks(productId, {
-    query: { enabled: isAdmin && productQuery.isSuccess },
+    query: { enabled: isAdmin && productQuery.data != null },
   });
 
-  const markNotCurrentMutation = useMarkProductLinkNotCurrent({
+  const makeCurrentMutation = useMakeProductLinkCurrent({
     mutation: {
       onMutate: ({ linkId }) => {
-        setUpdatingLinkId(linkId);
+        setRestoringLinkId(linkId);
       },
       onSuccess: () => {
         void queryClient.invalidateQueries({ queryKey: getListProductLinksQueryKey(productId) });
@@ -77,7 +69,7 @@ export function ProductLinksPanel({ productId }: { productId: number }) {
         toastNotice(problemNotice(error));
       },
       onSettled: () => {
-        setUpdatingLinkId(null);
+        setRestoringLinkId(null);
       },
     },
   });
@@ -90,26 +82,26 @@ export function ProductLinksPanel({ productId }: { productId: number }) {
     return map;
   }, [productQuery.data?.variants]);
 
-  if (!isAdmin || !productQuery.isSuccess) {
+  if (!isAdmin || productQuery.data == null) {
     return null;
   }
 
   const product = productQuery.data;
+  const hasLinksData = linksQuery.data != null;
   const links = linksQuery.data?.items ?? [];
 
   return (
     <section aria-labelledby="product-links-heading" className="max-w-3xl">
       <Card>
         <CardHeader>
-          <div className="flex flex-col gap-1">
-            <CardTitle id="product-links-heading" className="flex items-center gap-2">
-              <LockIcon className="size-4 text-ink-muted" strokeWidth={2} aria-hidden="true" />
-              Product links
-            </CardTitle>
-            <p className="type-caption text-ink-muted">{formatLinkCounts(links)}</p>
-          </div>
+          <CardTitle id="product-links-heading">Where we buy it</CardTitle>
           <CardAction>
-            <Button type="button" size="sm" onClick={() => setSheetOpen(true)}>
+            <Button
+              type="button"
+              variant="secondary"
+              size="sm"
+              onClick={() => setAddDialogOpen(true)}
+            >
               <PlusIcon className="size-4" strokeWidth={2} aria-hidden="true" />
               Add link
             </Button>
@@ -117,11 +109,11 @@ export function ProductLinksPanel({ productId }: { productId: number }) {
         </CardHeader>
 
         <CardContent className="p-0">
-          {linksQuery.isPending && (
+          {!hasLinksData && linksQuery.isPending && (
             <div className="px-5 py-6 type-body-sm text-ink-muted">Loading product links…</div>
           )}
 
-          {linksQuery.isError && (
+          {!hasLinksData && linksQuery.isError && (
             <div className="px-5 py-5">
               {(() => {
                 const notice = problemNotice(linksQuery.error);
@@ -146,7 +138,7 @@ export function ProductLinksPanel({ productId }: { productId: number }) {
             </div>
           )}
 
-          {linksQuery.isSuccess && links.length === 0 && (
+          {hasLinksData && links.length === 0 && (
             <div className="flex flex-col items-center gap-3 px-6 py-12 text-center">
               <div className="flex size-14 items-center justify-center rounded-full bg-shelf text-ink-muted">
                 <Link2Icon className="size-6" strokeWidth={2} aria-hidden="true" />
@@ -162,7 +154,7 @@ export function ProductLinksPanel({ productId }: { productId: number }) {
                 type="button"
                 variant="secondary"
                 size="sm"
-                onClick={() => setSheetOpen(true)}
+                onClick={() => setAddDialogOpen(true)}
               >
                 <PlusIcon className="size-4" strokeWidth={2} aria-hidden="true" />
                 Add link
@@ -170,9 +162,10 @@ export function ProductLinksPanel({ productId }: { productId: number }) {
             </div>
           )}
 
-          {linksQuery.isSuccess && links.length > 0 && (
+          {hasLinksData && links.length > 0 && (
             <ul className="divide-y divide-line">
               {links.map((link) => {
+                const platformLabel = formatChinaPlatform(link.platform);
                 const variant = link.variantId != null ? variantById.get(link.variantId) : null;
                 const variantLabel =
                   link.variantId == null
@@ -180,6 +173,8 @@ export function ProductLinksPanel({ productId }: { productId: number }) {
                     : variant != null
                       ? formatVariantChoice(variant, product.variants.length)
                       : `Variant #${link.variantId}`;
+                const displayUrl = formatDisplayUrl(link.url);
+                const caption = formatLinkCaption(link, variantLabel);
                 const clickable = isHttpUrl(link.url);
 
                 return (
@@ -190,58 +185,74 @@ export function ProductLinksPanel({ productId }: { productId: number }) {
                       !link.isCurrent && "bg-surface-sunken/50 text-ink-muted",
                     )}
                   >
-                    <div className="flex min-w-0 flex-1 flex-col gap-2">
+                    <div className="flex min-w-0 flex-1 flex-col gap-1">
                       <div className="flex flex-wrap items-center gap-2">
-                        <Badge tone="neutral" plain>
-                          {formatChinaPlatform(link.platform)}
-                        </Badge>
+                        <span
+                          className={cn(
+                            "type-label",
+                            link.isCurrent ? "text-ink" : "text-ink-muted",
+                          )}
+                        >
+                          {platformLabel}
+                        </span>
                         <Badge tone={link.isCurrent ? "success" : "neutral"}>
                           {link.isCurrent ? "Current" : "Not current"}
                         </Badge>
-                        {variantLabel && (
-                          <span className="type-caption text-ink-muted">{variantLabel}</span>
+                      </div>
+
+                      <div className="min-w-0">
+                        {clickable ? (
+                          <a
+                            href={link.url}
+                            target="_blank"
+                            rel="noopener noreferrer"
+                            className={cn(
+                              "type-body-sm break-all underline-offset-4 hover:underline",
+                              link.isCurrent ? "text-primary" : "text-ink-muted",
+                            )}
+                          >
+                            {displayUrl}
+                            <ExternalLinkIcon
+                              className="ml-1 inline size-4 align-text-bottom"
+                              strokeWidth={1.5}
+                              aria-hidden="true"
+                            />
+                          </a>
+                        ) : (
+                          <span className="type-body-sm break-all text-ink-muted">
+                            {displayUrl}
+                          </span>
                         )}
                       </div>
 
-                      {clickable ? (
-                        <a
-                          href={link.url}
-                          target="_blank"
-                          rel="noopener noreferrer"
-                          className={cn(
-                            "inline-flex min-w-0 items-center gap-1 type-body-sm break-all underline-offset-4 hover:underline",
-                            link.isCurrent ? "text-primary" : "text-ink-muted",
-                          )}
-                        >
-                          <span className="line-clamp-2">{link.url}</span>
-                          <ExternalLinkIcon
-                            className="size-4 shrink-0"
-                            strokeWidth={1.5}
-                            aria-hidden="true"
-                          />
-                        </a>
-                      ) : (
-                        <span className="type-body-sm break-all text-ink-muted">{link.url}</span>
-                      )}
-
-                      {link.note && (
-                        <p className="type-caption text-pretty text-ink-muted">{link.note}</p>
-                      )}
+                      <p className="type-caption text-pretty wrap-break-word text-ink-muted">
+                        {caption}
+                      </p>
                     </div>
 
-                    {link.isCurrent && (
+                    {link.isCurrent ? (
                       <Button
                         type="button"
-                        variant="secondary"
+                        variant="ghost"
                         size="sm"
                         className="shrink-0 self-start"
-                        disabled={markNotCurrentMutation.isPending}
-                        aria-busy={updatingLinkId === link.id}
-                        onClick={() =>
-                          markNotCurrentMutation.mutate({ productId, linkId: link.id })
-                        }
+                        aria-label={`Mark the ${platformLabel} link not current`}
+                        onClick={() => setLinkToMark({ link, caption })}
                       >
-                        {updatingLinkId === link.id ? "Updating…" : "Mark not current"}
+                        Mark not current
+                      </Button>
+                    ) : (
+                      <Button
+                        type="button"
+                        variant="ghost"
+                        size="sm"
+                        className="shrink-0 self-start"
+                        disabled={makeCurrentMutation.isPending}
+                        aria-busy={restoringLinkId === link.id}
+                        aria-label={`Make the ${platformLabel} link current again`}
+                        onClick={() => makeCurrentMutation.mutate({ productId, linkId: link.id })}
+                      >
+                        {restoringLinkId === link.id ? "Updating…" : "Make current again"}
                       </Button>
                     )}
                   </li>
@@ -251,19 +262,30 @@ export function ProductLinksPanel({ productId }: { productId: number }) {
           )}
         </CardContent>
 
-        <CardFooter>
-          <p className="type-caption text-ink-muted">
-            Admin only. Replaced links stay as history and are never deleted.
+        <CardFooter className="justify-start">
+          <p className="type-caption text-pretty text-ink-muted">
+            Pinduoduo, Taobao or 1688. When you switch stores, add the new link and mark the old one
+            not current. Only admins see links.
           </p>
         </CardFooter>
       </Card>
 
-      <ProductLinkSheet
-        open={sheetOpen}
-        onOpenChange={setSheetOpen}
+      <ProductLinkDialog
+        open={addDialogOpen}
+        onOpenChange={setAddDialogOpen}
         productId={productId}
-        productName={product.name}
         variants={product.variants}
+      />
+
+      <MarkLinkNotCurrentDialog
+        link={linkToMark?.link ?? null}
+        caption={linkToMark?.caption ?? ""}
+        productId={productId}
+        onOpenChange={(nextOpen) => {
+          if (!nextOpen) {
+            setLinkToMark(null);
+          }
+        }}
       />
     </section>
   );
