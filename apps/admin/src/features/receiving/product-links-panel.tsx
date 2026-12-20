@@ -46,6 +46,7 @@ export function ProductLinksPanel({ productId }: { productId: number }) {
   const isAdmin = role === "admin";
   const queryClient = useQueryClient();
   const [addDialogOpen, setAddDialogOpen] = useState(false);
+  const [markDialogOpen, setMarkDialogOpen] = useState(false);
   const [linkToMark, setLinkToMark] = useState<{ link: ProductLink; caption: string } | null>(null);
   const [restoringLinkId, setRestoringLinkId] = useState<number | null>(null);
 
@@ -237,7 +238,10 @@ export function ProductLinksPanel({ productId }: { productId: number }) {
                         size="sm"
                         className="shrink-0 self-start"
                         aria-label={`Mark the ${platformLabel} link not current`}
-                        onClick={() => setLinkToMark({ link, caption })}
+                        onClick={() => {
+                          setLinkToMark({ link, caption });
+                          setMarkDialogOpen(true);
+                        }}
                       >
                         Mark not current
                       </Button>
@@ -278,14 +282,11 @@ export function ProductLinksPanel({ productId }: { productId: number }) {
       />
 
       <MarkLinkNotCurrentDialog
+        open={markDialogOpen}
         link={linkToMark?.link ?? null}
         caption={linkToMark?.caption ?? ""}
         productId={productId}
-        onOpenChange={(nextOpen) => {
-          if (!nextOpen) {
-            setLinkToMark(null);
-          }
-        }}
+        onOpenChange={setMarkDialogOpen}
       />
     </section>
   );

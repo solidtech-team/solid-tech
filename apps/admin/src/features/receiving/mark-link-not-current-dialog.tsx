@@ -27,10 +27,15 @@ import {
 } from "@solid-tech/ui/components/field";
 import { Textarea } from "@solid-tech/ui/components/textarea";
 import { useQueryClient } from "@tanstack/react-query";
+import { ExternalLinkIcon } from "lucide-react";
 import { useEffect, useState } from "react";
 import { useForm } from "react-hook-form";
 import * as z from "zod";
-import { formatChinaPlatform, formatDisplayUrl } from "@/features/receiving/platform-labels";
+import {
+  formatChinaPlatform,
+  formatDisplayUrl,
+  isHttpUrl,
+} from "@/features/receiving/platform-labels";
 
 const markLinkNotCurrentFormSchema = MarkProductLinkNotCurrentRequest.extend({
   reason: z
@@ -50,11 +55,13 @@ const toSummary = (errors: FormFieldError[]): ErrorSummaryItem[] =>
   errors.map(({ name, message }) => ({ id: inputIds[name], message }));
 
 export function MarkLinkNotCurrentDialog({
+  open,
   link,
   caption,
   productId,
   onOpenChange,
 }: {
+  open: boolean;
   link: ProductLink | null;
   caption: string;
   productId: number;
@@ -70,15 +77,12 @@ export function MarkLinkNotCurrentDialog({
     defaultValues: { reason: "" },
   });
 
-  const open = link != null;
-  const linkId = link?.id ?? null;
-
   useEffect(() => {
-    if (linkId != null) {
+    if (open) {
       form.reset({ reason: "" });
       setSummary({});
     }
-  }, [linkId, form]);
+  }, [open, form]);
 
   const markNotCurrentMutation = useMarkProductLinkNotCurrent({
     mutation: {
@@ -120,7 +124,7 @@ export function MarkLinkNotCurrentDialog({
 
   return (
     <Dialog open={open} onOpenChange={handleOpenChange}>
-      <DialogContent className="sm:max-w-130">
+      <DialogContent>
         <DialogHeader>
           <DialogTitle>Mark this link not current</DialogTitle>
         </DialogHeader>
@@ -129,7 +133,27 @@ export function MarkLinkNotCurrentDialog({
           <form noValidate onSubmit={submitForm} className="flex flex-col gap-5">
             <div className="flex flex-col gap-1 rounded-md bg-surface-sunken px-4 py-3">
               <span className="type-label text-ink">{formatChinaPlatform(link.platform)}</span>
-              <p className="type-body-sm break-all text-ink">{formatDisplayUrl(link.url)}</p>
+              <div className="min-w-0">
+                {isHttpUrl(link.url) ? (
+                  <a
+                    href={link.url}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="type-body-sm break-all text-primary underline-offset-4 hover:underline"
+                  >
+                    {formatDisplayUrl(link.url)}
+                    <ExternalLinkIcon
+                      className="ml-1 inline size-4 align-text-bottom"
+                      strokeWidth={1.5}
+                      aria-hidden="true"
+                    />
+                  </a>
+                ) : (
+                  <span className="type-body-sm break-all text-ink-muted">
+                    {formatDisplayUrl(link.url)}
+                  </span>
+                )}
+              </div>
               <p className="type-caption text-pretty wrap-break-word text-ink-muted">{caption}</p>
             </div>
 

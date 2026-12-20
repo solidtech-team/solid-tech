@@ -2,7 +2,7 @@ import type { ProductDetail, ProductLink } from "@solid-tech/api-client";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { act } from "react";
 import { createRoot } from "react-dom/client";
-import { afterEach, describe, expect, test, vi } from "vite-plus/test";
+import { afterEach, beforeEach, describe, expect, test, vi } from "vite-plus/test";
 import { ProductLinksPanel } from "@/features/receiving/product-links-panel";
 import { StaffSessionContext } from "@/lib/staff-session";
 
@@ -108,7 +108,12 @@ function renderPanel(role: "admin" | "employee") {
   };
 }
 
+beforeEach(() => {
+  vi.useFakeTimers({ toFake: ["Date"], now: new Date("2026-12-15T05:00:00Z") });
+});
+
 afterEach(() => {
+  vi.useRealTimers();
   vi.unstubAllGlobals();
   document.body.innerHTML = "";
 });
@@ -486,9 +491,19 @@ describe("ProductLinksPanel", () => {
 
     const dialog = document.querySelector('[data-slot="dialog-content"]');
     expect(dialog).not.toBeNull();
+    expect(dialog?.className).not.toContain("sm:max-w-130");
     expect(dialog?.textContent).toContain("Mark this link not current");
     expect(dialog?.textContent).toContain("1688");
     expect(dialog?.textContent).toContain("detail.1688.com/offer/678901234567.html");
+
+    const dialogAnchor = dialog?.querySelector("a");
+    expect(dialogAnchor).not.toBeNull();
+    expect(dialogAnchor?.getAttribute("href")).toBe(
+      "https://detail.1688.com/offer/678901234567.html",
+    );
+    expect(dialogAnchor?.getAttribute("target")).toBe("_blank");
+    expect(dialogAnchor?.getAttribute("rel")).toBe("noopener noreferrer");
+    expect(dialogAnchor?.textContent).toBe("detail.1688.com/offer/678901234567.html");
     expect(dialog?.textContent).toContain(
       "Default variant ($25.00) only · added by Chanthy Admin on 28 Nov",
     );
@@ -708,6 +723,67 @@ describe("ProductLinksPanel", () => {
     const markDialog = document.querySelector('[data-slot="dialog-content"]');
     expect(markDialog).not.toBeNull();
     expect(markDialog?.textContent).toContain("Something went wrong");
+
+    await view.unmount();
+  });
+
+  test("cancelling Mark not current and reopening the same link clears the typed reason", async () => {
+    const fetchMock = vi.fn((input: RequestInfo | URL) => {
+      const url = typeof input === "string" ? input : input instanceof URL ? input.href : input.url;
+      if (url.endsWith("/api/v1/staff/products/1")) {
+        return Promise.resolve(jsonResponse(sampleProduct));
+      }
+      if (url.endsWith("/api/v1/staff/products/1/links")) {
+        return Promise.resolve(jsonResponse({ items: sampleLinks }));
+      }
+      return Promise.resolve(jsonResponse({ code: "NOT_FOUND" }, 404));
+    });
+    vi.stubGlobal("fetch", fetchMock);
+
+    const view = renderPanel("admin");
+    await view.mount();
+
+    const markButton = view.container.querySelector<HTMLButtonElement>(
+      'button[aria-label="Mark the 1688 link not current"]',
+    );
+    await act(async () => {
+      markButton?.click();
+    });
+    await flushUi();
+
+    const firstReason = document.querySelector<HTMLTextAreaElement>(
+      "#mark-link-not-current-reason",
+    );
+    expect(firstReason).not.toBeNull();
+    await act(async () => {
+      if (firstReason != null) {
+        Reflect.set(HTMLTextAreaElement.prototype, "value", "Draft reason to discard", firstReason);
+        firstReason.dispatchEvent(new Event("input", { bubbles: true }));
+        firstReason.dispatchEvent(new Event("change", { bubbles: true }));
+      }
+    });
+    expect(firstReason?.value).toBe("Draft reason to discard");
+
+    const cancelButton = [
+      ...document.querySelectorAll<HTMLButtonElement>('[data-slot="dialog-content"] button'),
+    ].find((button) => button.textContent?.trim() === "Cancel");
+    await act(async () => {
+      cancelButton?.click();
+    });
+    await flushUi();
+    expect(document.querySelector('[data-slot="dialog-content"]')).toBeNull();
+
+    // Reopen the exact same link -> Reason field must be empty
+    await act(async () => {
+      markButton?.click();
+    });
+    await flushUi();
+
+    const reopenedReason = document.querySelector<HTMLTextAreaElement>(
+      "#mark-link-not-current-reason",
+    );
+    expect(reopenedReason).not.toBeNull();
+    expect(reopenedReason?.value).toBe("");
 
     await view.unmount();
   });
