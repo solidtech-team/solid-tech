@@ -181,6 +181,9 @@ export function DesignSystemPage() {
           <Button size="icon-sm" variant="ghost" aria-label="Delivery">
             <TruckIcon />
           </Button>
+          <Button size="floating" aria-label="New product">
+            <PlusIcon />
+          </Button>
         </div>
       </Section>
 

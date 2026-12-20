@@ -66,6 +66,14 @@ export function LoginPage({ redirectTo }: { redirectTo: string }) {
         // Nothing loaded before this sign-in (maybe by someone else) carries over.
         queryClient.clear();
         queryClient.setQueryData(getGetStaffSessionQueryKey(), session);
+        if (session.mustChangePassword) {
+          await router.navigate({
+            to: "/change-password",
+            search: { redirect: redirectTo },
+            replace: true,
+          });
+          return;
+        }
         await router.navigate({ href: redirectTo, replace: true });
       },
       onError: (error) => {

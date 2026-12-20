@@ -29,6 +29,7 @@ import { useQueryClient } from "@tanstack/react-query";
 import { useNavigate } from "@tanstack/react-router";
 import { FolderIcon, PlusIcon } from "lucide-react";
 import { useMemo, useState } from "react";
+import { AddAction } from "@/components/add-action";
 import { CategorySheet } from "@/features/catalog/category-sheet";
 import { ProductsHeader } from "@/features/catalog/products-header";
 
@@ -188,12 +189,7 @@ export function CategoriesPage({ tab }: { tab: CategoryTab }) {
         subtitle={subtitle}
         productsCount={hasData ? totalActiveProducts : undefined}
         categoriesCount={hasData ? activeCount : undefined}
-        actions={
-          <Button onClick={() => openAddSheet(null)}>
-            <PlusIcon strokeWidth={2} aria-hidden="true" data-icon="inline-start" />
-            Add category
-          </Button>
-        }
+        actions={<AddAction label="Add category" onClick={() => openAddSheet(null)} />}
       />
 
       {categoriesQuery.isError ? (

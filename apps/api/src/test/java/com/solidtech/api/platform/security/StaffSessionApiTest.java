@@ -5,6 +5,7 @@ import static org.springframework.security.test.web.servlet.request.SecurityMock
 
 import com.solidtech.api.TestDatabase;
 import jakarta.servlet.http.Cookie;
+import java.net.URI;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -29,7 +30,9 @@ import org.springframework.test.web.servlet.assertj.MvcTestResult;
 class StaffSessionApiTest {
 
     private static final String SESSION = "/api/v1/staff/session";
+    private static final String SESSION_PASSWORD = "/api/v1/staff/session/password";
     private static final String CATEGORIES = "/api/v1/staff/categories";
+    private static final String ACCOUNTS = "/api/v1/staff/accounts";
     private static final String SESSION_COOKIE = "SESSION";
     // Test-only passwords for throwaway accounts in a throwaway database.
     private static final String ADMIN_PASSWORD = "Shelf-Blue-41";
@@ -242,6 +245,339 @@ class StaffSessionApiTest {
     @Test
     void signingOutWithoutASessionIsFine() {
         assertThat(mvc.delete().uri(SESSION).with(csrf())).hasStatus(HttpStatus.NO_CONTENT);
+    }
+
+    // SET-1 (#89) AC2 & AC3: after an admin resets a password, the staff member must choose a new
+    // password (different from the temporary one) before using any other staff endpoint.
+    @Test
+    void passwordResetForcesChoosingANewPasswordAtNextSignIn() {
+        Cookie adminCookie = sessionCookie(signIn("chanthy", ADMIN_PASSWORD));
+        Long sopheaId =
+                jdbc.sql("select id from staff where username = 'sophea'")
+                        .query(Long.class)
+                        .single();
+        String temporaryPassword = "Temp-Reset-77!";
+        String chosenPassword = "Chosen-Secret-99#";
+
+        assertThat(
+                        mvc.post()
+                                .uri(ACCOUNTS + "/{id}/reset-password", sopheaId)
+                                .cookie(adminCookie)
+                                .with(csrf())
+                                .contentType(MediaType.APPLICATION_JSON)
+                                .content(
+                                        """
+                                        {"temporaryPassword": "%s"}
+                                        """
+                                                .formatted(temporaryPassword)))
+                .hasStatusOk();
+
+        MvcTestResult firstSignIn = signIn("sophea", temporaryPassword);
+        assertThat(firstSignIn)
+                .hasStatusOk()
+                .bodyJson()
+                .isLenientlyEqualTo(
+                        """
+                        {"username": "sophea", "mustChangePassword": true}
+                        """);
+        Cookie restrictedSession = sessionCookie(firstSignIn);
+
+        // Other staff endpoints are blocked until the password is changed.
+        assertThat(mvc.get().uri(CATEGORIES).cookie(restrictedSession))
+                .hasStatus(HttpStatus.FORBIDDEN)
+                .hasContentTypeCompatibleWith(MediaType.APPLICATION_PROBLEM_JSON)
+                .bodyJson()
+                .extractingPath("$.code")
+                .isEqualTo("PASSWORD_CHANGE_REQUIRED");
+
+        // Reusing the temporary password is refused.
+        assertThat(
+                        mvc.post()
+                                .uri(SESSION_PASSWORD)
+                                .cookie(restrictedSession)
+                                .with(csrf())
+                                .contentType(MediaType.APPLICATION_JSON)
+                                .content(
+                                        """
+                                        {"newPassword": "%s"}
+                                        """
+                                                .formatted(temporaryPassword)))
+                .hasStatus(HttpStatus.BAD_REQUEST)
+                .hasContentTypeCompatibleWith(MediaType.APPLICATION_PROBLEM_JSON)
+                .bodyJson()
+                .extractingPath("$.code")
+                .isEqualTo("PASSWORD_SAME_AS_CURRENT");
+
+        // A weak password is refused.
+        assertThat(
+                        mvc.post()
+                                .uri(SESSION_PASSWORD)
+                                .cookie(restrictedSession)
+                                .with(csrf())
+                                .contentType(MediaType.APPLICATION_JSON)
+                                .content("{\"newPassword\": \"NoSymbol123\"}"))
+                .hasStatus(HttpStatus.BAD_REQUEST)
+                .hasContentTypeCompatibleWith(MediaType.APPLICATION_PROBLEM_JSON)
+                .bodyJson()
+                .extractingPath("$.code")
+                .isEqualTo("PASSWORD_TOO_WEAK");
+
+        // Choosing a valid new password clears mustChangePassword and unlocks the app.
+        assertThat(
+                        mvc.post()
+                                .uri(SESSION_PASSWORD)
+                                .cookie(restrictedSession)
+                                .with(csrf())
+                                .contentType(MediaType.APPLICATION_JSON)
+                                .content(
+                                        """
+                                        {"newPassword": "%s"}
+                                        """
+                                                .formatted(chosenPassword)))
+                .hasStatusOk()
+                .bodyJson()
+                .isLenientlyEqualTo(
+                        """
+                        {"username": "sophea", "mustChangePassword": false}
+                        """);
+
+        assertThat(mvc.get().uri(CATEGORIES).cookie(restrictedSession)).hasStatusOk();
+        assertThat(signIn("sophea", temporaryPassword)).hasStatus(HttpStatus.UNAUTHORIZED);
+        assertThat(signIn("sophea", chosenPassword))
+                .hasStatusOk()
+                .bodyJson()
+                .isLenientlyEqualTo(
+                        """
+                        {"username": "sophea", "mustChangePassword": false}
+                        """);
+    }
+
+    @Test
+    void staffWhoMustChangePasswordCanStillSignOut() {
+        jdbc.sql("update staff set must_change_password = true where username = 'sophea'").update();
+        Cookie restrictedSession = sessionCookie(signIn("sophea", EMPLOYEE_PASSWORD));
+
+        assertThat(mvc.delete().uri(SESSION).cookie(restrictedSession).with(csrf()))
+                .hasStatus(HttpStatus.NO_CONTENT);
+    }
+
+    @Test
+    void deactivatingAnAccountEndsItsOpenSession() {
+        Cookie adminCookie = sessionCookie(signIn("chanthy", ADMIN_PASSWORD));
+        Cookie sopheaCookie = sessionCookie(signIn("sophea", EMPLOYEE_PASSWORD));
+        Long sopheaId = staffId("sophea");
+
+        assertThat(
+                        mvc.post()
+                                .uri(ACCOUNTS + "/{id}/deactivate", sopheaId)
+                                .cookie(adminCookie)
+                                .with(csrf()))
+                .hasStatusOk();
+
+        assertThat(mvc.get().uri(SESSION).cookie(sopheaCookie))
+                .hasStatus(HttpStatus.UNAUTHORIZED)
+                .hasContentTypeCompatibleWith(MediaType.APPLICATION_PROBLEM_JSON)
+                .bodyJson()
+                .extractingPath("$.code")
+                .isEqualTo("UNAUTHENTICATED");
+    }
+
+    @Test
+    void demotingAnAdminEndsItsOpenSession() {
+        insertStaff("Davy Admin", "davy", ADMIN_PASSWORD, "admin", true);
+        Cookie chanthyCookie = sessionCookie(signIn("chanthy", ADMIN_PASSWORD));
+        Cookie davyCookie = sessionCookie(signIn("davy", ADMIN_PASSWORD));
+        Long davyId = staffId("davy");
+
+        assertThat(
+                        mvc.patch()
+                                .uri(ACCOUNTS + "/{id}", davyId)
+                                .cookie(chanthyCookie)
+                                .with(csrf())
+                                .contentType(MediaType.APPLICATION_JSON)
+                                .content(
+                                        "{\"fullName\": \"Davy Admin\", \"username\": \"davy\","
+                                                + " \"role\": \"employee\"}"))
+                .hasStatusOk();
+
+        assertThat(mvc.get().uri(SESSION).cookie(davyCookie))
+                .hasStatus(HttpStatus.UNAUTHORIZED)
+                .hasContentTypeCompatibleWith(MediaType.APPLICATION_PROBLEM_JSON)
+                .bodyJson()
+                .extractingPath("$.code")
+                .isEqualTo("UNAUTHENTICATED");
+    }
+
+    @Test
+    void resettingAPasswordEndsOpenSessions() {
+        Cookie adminCookie = sessionCookie(signIn("chanthy", ADMIN_PASSWORD));
+        Cookie sopheaCookie = sessionCookie(signIn("sophea", EMPLOYEE_PASSWORD));
+        Long sopheaId = staffId("sophea");
+
+        assertThat(
+                        mvc.post()
+                                .uri(ACCOUNTS + "/{id}/reset-password", sopheaId)
+                                .cookie(adminCookie)
+                                .with(csrf())
+                                .contentType(MediaType.APPLICATION_JSON)
+                                .content("{\"temporaryPassword\": \"Temp-Reset-77!\"}"))
+                .hasStatusOk();
+
+        assertThat(mvc.get().uri(SESSION).cookie(sopheaCookie))
+                .hasStatus(HttpStatus.UNAUTHORIZED)
+                .hasContentTypeCompatibleWith(MediaType.APPLICATION_PROBLEM_JSON)
+                .bodyJson()
+                .extractingPath("$.code")
+                .isEqualTo("UNAUTHENTICATED");
+    }
+
+    @Test
+    void changingOnlyFullNameKeepsTheOpenSessionAlive() {
+        Cookie adminCookie = sessionCookie(signIn("chanthy", ADMIN_PASSWORD));
+        Cookie sopheaCookie = sessionCookie(signIn("sophea", EMPLOYEE_PASSWORD));
+        Long sopheaId = staffId("sophea");
+
+        assertThat(
+                        mvc.patch()
+                                .uri(ACCOUNTS + "/{id}", sopheaId)
+                                .cookie(adminCookie)
+                                .with(csrf())
+                                .contentType(MediaType.APPLICATION_JSON)
+                                .content(
+                                        "{\"fullName\": \"Sophea Renamed\", \"username\":"
+                                                + " \"sophea\", \"role\": \"employee\"}"))
+                .hasStatusOk();
+
+        assertThat(mvc.get().uri(SESSION).cookie(sopheaCookie))
+                .hasStatusOk()
+                .bodyJson()
+                .isLenientlyEqualTo(
+                        """
+                        {"fullName": "Sophea Renamed", "username": "sophea", "role": "employee"}
+                        """);
+    }
+
+    @Test
+    void changingPasswordWhenNotRequiredIsRefused() {
+        Cookie sopheaCookie = sessionCookie(signIn("sophea", EMPLOYEE_PASSWORD));
+
+        assertThat(
+                        mvc.post()
+                                .uri(SESSION_PASSWORD)
+                                .cookie(sopheaCookie)
+                                .with(csrf())
+                                .contentType(MediaType.APPLICATION_JSON)
+                                .content("{\"newPassword\": \"New-Secret-88!\"}"))
+                .hasStatus(HttpStatus.CONFLICT)
+                .hasContentTypeCompatibleWith(MediaType.APPLICATION_PROBLEM_JSON)
+                .bodyJson()
+                .extractingPath("$.code")
+                .isEqualTo("PASSWORD_CHANGE_NOT_REQUIRED");
+
+        assertThat(signIn("sophea", EMPLOYEE_PASSWORD)).hasStatusOk();
+    }
+
+    @Test
+    void encodedStaffPathsAreStillBlockedWhilePasswordChangeIsRequired() {
+        jdbc.sql("update staff set must_change_password = true where username = 'chanthy'")
+                .update();
+        Cookie restrictedSession = sessionCookie(signIn("chanthy", ADMIN_PASSWORD));
+
+        assertThat(mvc.get().uri(URI.create("/api/v1/%73taff/accounts")).cookie(restrictedSession))
+                .hasStatus(HttpStatus.FORBIDDEN)
+                .hasContentTypeCompatibleWith(MediaType.APPLICATION_PROBLEM_JSON)
+                .bodyJson()
+                .extractingPath("$.code")
+                .isEqualTo("PASSWORD_CHANGE_REQUIRED");
+    }
+
+    @Test
+    void newAccountMustChoosePasswordAtFirstSignIn() {
+        Cookie adminCookie = sessionCookie(signIn("chanthy", ADMIN_PASSWORD));
+        String temporaryPassword = "Temp-First-44!";
+        String chosenPassword = "Chosen-Own-55#";
+
+        assertThat(
+                        mvc.post()
+                                .uri(ACCOUNTS)
+                                .cookie(adminCookie)
+                                .with(csrf())
+                                .contentType(MediaType.APPLICATION_JSON)
+                                .content(
+                                        """
+                                        {
+                                          "fullName": "Nita Sok",
+                                          "username": "nita",
+                                          "password": "%s",
+                                          "role": "employee"
+                                        }
+                                        """
+                                                .formatted(temporaryPassword)))
+                .hasStatus(HttpStatus.CREATED)
+                .bodyJson()
+                .extractingPath("$.mustChangePassword")
+                .isEqualTo(true);
+
+        MvcTestResult firstSignIn = signIn("nita", temporaryPassword);
+        assertThat(firstSignIn)
+                .hasStatusOk()
+                .bodyJson()
+                .extractingPath("$.mustChangePassword")
+                .isEqualTo(true);
+        Cookie session = sessionCookie(firstSignIn);
+
+        assertThat(mvc.get().uri(CATEGORIES).cookie(session))
+                .hasStatus(HttpStatus.FORBIDDEN)
+                .hasContentTypeCompatibleWith(MediaType.APPLICATION_PROBLEM_JSON)
+                .bodyJson()
+                .extractingPath("$.code")
+                .isEqualTo("PASSWORD_CHANGE_REQUIRED");
+
+        assertThat(
+                        mvc.post()
+                                .uri(SESSION_PASSWORD)
+                                .cookie(session)
+                                .with(csrf())
+                                .contentType(MediaType.APPLICATION_JSON)
+                                .content("{\"newPassword\": \"%s\"}".formatted(chosenPassword)))
+                .hasStatusOk()
+                .bodyJson()
+                .extractingPath("$.mustChangePassword")
+                .isEqualTo(false);
+
+        assertThat(mvc.get().uri(CATEGORIES).cookie(session)).hasStatusOk();
+    }
+
+    @Test
+    void changingUsernameEndsOpenSessions() {
+        Cookie adminCookie = sessionCookie(signIn("chanthy", ADMIN_PASSWORD));
+        Cookie sopheaCookie = sessionCookie(signIn("sophea", EMPLOYEE_PASSWORD));
+        Long sopheaId = staffId("sophea");
+
+        assertThat(
+                        mvc.patch()
+                                .uri(ACCOUNTS + "/{id}", sopheaId)
+                                .cookie(adminCookie)
+                                .with(csrf())
+                                .contentType(MediaType.APPLICATION_JSON)
+                                .content(
+                                        "{\"fullName\": \"Sophea Chan\", \"username\":"
+                                                + " \"sophea2\", \"role\": \"employee\"}"))
+                .hasStatusOk();
+
+        assertThat(mvc.get().uri(SESSION).cookie(sopheaCookie))
+                .hasStatus(HttpStatus.UNAUTHORIZED)
+                .hasContentTypeCompatibleWith(MediaType.APPLICATION_PROBLEM_JSON)
+                .bodyJson()
+                .extractingPath("$.code")
+                .isEqualTo("UNAUTHENTICATED");
+    }
+
+    private Long staffId(String username) {
+        return jdbc.sql("select id from staff where username = :username")
+                .param("username", username)
+                .query(Long.class)
+                .single();
     }
 
     private MvcTestResult signIn(String username, String password) {

@@ -9,10 +9,13 @@ import jakarta.persistence.GenerationType;
 import jakarta.persistence.Id;
 import jakarta.persistence.Table;
 import java.time.Instant;
+import org.hibernate.annotations.DynamicUpdate;
 
 /** A staff account. Deactivated, never deleted, so its sales history stays. */
 @Entity
 @Table(name = "staff")
+// Write only changed columns so a password update doesn't overwrite a concurrent deactivation.
+@DynamicUpdate
 class Staff {
 
     @Id
@@ -28,6 +31,9 @@ class Staff {
     /** Only ever a password hash (bcrypt, with its {@code {bcrypt}} prefix). */
     @Column(name = "password_hash", nullable = false, length = 255)
     private String passwordHash;
+
+    @Column(name = "must_change_password", nullable = false)
+    private boolean mustChangePassword = false;
 
     @Enumerated(EnumType.STRING)
     @Column(name = "role", nullable = false, length = 30)
@@ -46,6 +52,7 @@ class Staff {
         this.username = username;
         this.passwordHash = passwordHash;
         this.role = role;
+        this.mustChangePassword = false;
         this.isActive = true;
     }
 
@@ -57,19 +64,51 @@ class Staff {
         return fullName;
     }
 
+    void setFullName(String fullName) {
+        this.fullName = fullName;
+    }
+
     String getUsername() {
         return username;
+    }
+
+    void setUsername(String username) {
+        this.username = username;
     }
 
     String getPasswordHash() {
         return passwordHash;
     }
 
+    void setPasswordHash(String passwordHash) {
+        this.passwordHash = passwordHash;
+    }
+
+    boolean isMustChangePassword() {
+        return mustChangePassword;
+    }
+
+    void setMustChangePassword(boolean mustChangePassword) {
+        this.mustChangePassword = mustChangePassword;
+    }
+
     StaffRole getRole() {
         return role;
     }
 
+    void setRole(StaffRole role) {
+        this.role = role;
+    }
+
     boolean isActive() {
         return isActive;
+    }
+
+    void setActive(boolean active) {
+        isActive = active;
+    }
+
+    Instant getCreatedAt() {
+        return createdAt;
     }
 }

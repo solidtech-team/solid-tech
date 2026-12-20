@@ -24,6 +24,8 @@ tags:
       value in an X-XSRF-TOKEN header; without it, or with an old one, they answer 403 with the
       code CSRF_TOKEN_INVALID (and a fresh cookie, so trying again works). Signing in replaces
       the XSRF-TOKEN cookie.
+  - name: staff
+    description: Staff accounts, roles, password resets and deactivation (admin only)
 paths:
   /api/v1/public/ping:
     get:
@@ -511,6 +513,307 @@ paths:
       responses:
         "204":
           description: Signed out.
+  /api/v1/staff/session/password:
+    post:
+      tags: [session]
+      operationId: changeOwnPassword
+      summary: Choose a new password for the signed-in staff member
+      description: |
+        Replaces the signed-in staff member's password and clears mustChangePassword. The new
+        password must meet the demo password rule and cannot match the current or temporary
+        password.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/ChangeStaffPasswordRequest"
+      responses:
+        "200":
+          description: Password updated and session refreshed with mustChangePassword false.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/StaffSession"
+        "400":
+          description: Invalid fields (VALIDATION_FAILED), weak password (PASSWORD_TOO_WEAK), or same as temporary password (PASSWORD_SAME_AS_CURRENT).
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+        "401":
+          description: Not signed in (code UNAUTHENTICATED).
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+        "409":
+          description: Account is deactivated (STAFF_DEACTIVATED), or a password change is not required (PASSWORD_CHANGE_NOT_REQUIRED).
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+  /api/v1/staff/accounts:
+    get:
+      tags: [staff]
+      operationId: listStaffAccounts
+      summary: List all staff accounts (active and deactivated)
+      responses:
+        "200":
+          description: All staff accounts ordered with active accounts first.
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/StaffAccount"
+        "401":
+          description: Not signed in.
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+        "403":
+          description: Signed in, but not an admin.
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+    post:
+      tags: [staff]
+      operationId: createStaffAccount
+      summary: Create a staff account
+      description: |
+        Creates an active staff account with a bcrypt-hashed password. The password must meet
+        the demo password rule (at least 8 characters with uppercase, lowercase, digit and symbol,
+        up to 72 UTF-8 bytes).
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/CreateStaffAccountRequest"
+      responses:
+        "201":
+          description: Staff account created.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/StaffAccount"
+        "400":
+          description: Invalid fields (VALIDATION_FAILED) or weak password (PASSWORD_TOO_WEAK).
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+        "401":
+          description: Not signed in.
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+        "403":
+          description: Signed in, but not an admin.
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+        "409":
+          description: Username is already taken (STAFF_USERNAME_TAKEN).
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+  /api/v1/staff/accounts/{id}:
+    patch:
+      tags: [staff]
+      operationId: updateStaffAccount
+      summary: Update a staff member's full name and role
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: integer
+            format: int64
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/UpdateStaffAccountRequest"
+      responses:
+        "200":
+          description: Staff account updated.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/StaffAccount"
+        "400":
+          description: Invalid fields.
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+        "401":
+          description: Not signed in.
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+        "403":
+          description: Signed in, but not an admin.
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+        "404":
+          description: Staff account not found.
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+        "409":
+          description: Cannot demote the last active admin (LAST_ACTIVE_ADMIN), or username is already taken (STAFF_USERNAME_TAKEN).
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+  /api/v1/staff/accounts/{id}/reset-password:
+    post:
+      tags: [staff]
+      operationId: resetStaffPassword
+      summary: Set a temporary password and require a new password at next login
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: integer
+            format: int64
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/ResetStaffPasswordRequest"
+      responses:
+        "200":
+          description: Temporary password saved and mustChangePassword set to true.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/StaffAccount"
+        "400":
+          description: Invalid fields (VALIDATION_FAILED) or weak password (PASSWORD_TOO_WEAK).
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+        "401":
+          description: Not signed in.
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+        "403":
+          description: Signed in, but not an admin.
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+        "404":
+          description: Staff account not found.
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+        "409":
+          description: Account is deactivated (STAFF_DEACTIVATED).
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+  /api/v1/staff/accounts/{id}/deactivate:
+    post:
+      tags: [staff]
+      operationId: deactivateStaffAccount
+      summary: Deactivate a staff account without deleting its sales history
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: integer
+            format: int64
+      responses:
+        "200":
+          description: Staff account deactivated.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/StaffAccount"
+        "401":
+          description: Not signed in.
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+        "403":
+          description: Signed in, but not an admin.
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+        "404":
+          description: Staff account not found.
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+        "409":
+          description: Cannot deactivate the last active admin (LAST_ACTIVE_ADMIN).
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+  /api/v1/staff/accounts/{id}/reactivate:
+    post:
+      tags: [staff]
+      operationId: reactivateStaffAccount
+      summary: Reactivate a deactivated staff account
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: integer
+            format: int64
+      responses:
+        "200":
+          description: Staff account reactivated.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/StaffAccount"
+        "401":
+          description: Not signed in.
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+        "403":
+          description: Signed in, but not an admin.
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+        "404":
+          description: Staff account not found.
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
 components:
   schemas:
     Ping:
@@ -933,7 +1236,7 @@ components:
       description: admin can do everything; employee never sees cost or profit and can't manage the store's setup.
     StaffSession:
       type: object
-      required: [id, fullName, username, role]
+      required: [id, fullName, username, role, mustChangePassword]
       properties:
         id:
           type: integer
@@ -946,6 +1249,18 @@ components:
           examples: [sophea]
         role:
           $ref: "#/components/schemas/StaffRole"
+        mustChangePassword:
+          type: boolean
+          description: True after an admin creates the account or resets its password, until the staff member chooses a new one.
+    ChangeStaffPasswordRequest:
+      type: object
+      required: [newPassword]
+      properties:
+        newPassword:
+          type: string
+          format: password
+          minLength: 8
+          maxLength: 72
     CreateStaffSessionRequest:
       type: object
       required: [username, password]
@@ -959,6 +1274,77 @@ components:
           type: string
           format: password
           minLength: 1
+          maxLength: 72
+    StaffAccount:
+      type: object
+      required: [id, fullName, username, role, isActive, mustChangePassword, createdAt]
+      properties:
+        id:
+          type: integer
+          format: int64
+        fullName:
+          type: string
+          examples: [Sophea Chan]
+        username:
+          type: string
+          examples: [sophea]
+        role:
+          $ref: "#/components/schemas/StaffRole"
+        isActive:
+          type: boolean
+        mustChangePassword:
+          type: boolean
+          description: True after an admin creates the account or resets its password, until the staff member chooses a new one.
+        createdAt:
+          type: string
+          format: date-time
+    CreateStaffAccountRequest:
+      type: object
+      required: [fullName, username, password, role]
+      properties:
+        fullName:
+          type: string
+          minLength: 1
+          maxLength: 100
+          examples: [Sophea Chan]
+        username:
+          type: string
+          minLength: 1
+          maxLength: 50
+          pattern: "^[A-Za-z0-9]+$"
+          examples: [sophea]
+        password:
+          type: string
+          format: password
+          minLength: 8
+          maxLength: 72
+        role:
+          $ref: "#/components/schemas/StaffRole"
+    UpdateStaffAccountRequest:
+      type: object
+      required: [fullName, username, role]
+      properties:
+        fullName:
+          type: string
+          minLength: 1
+          maxLength: 100
+          examples: [Sophea Chan]
+        username:
+          type: string
+          minLength: 1
+          maxLength: 50
+          pattern: "^[A-Za-z0-9]+$"
+          examples: [sophea]
+        role:
+          $ref: "#/components/schemas/StaffRole"
+    ResetStaffPasswordRequest:
+      type: object
+      required: [temporaryPassword]
+      properties:
+        temporaryPassword:
+          type: string
+          format: password
+          minLength: 8
           maxLength: 72
     ProblemDetail:
       type: object
