@@ -71,6 +71,10 @@ class ProductVariant {
         this.price = price;
     }
 
+    BigDecimal getAvgCost() {
+        return avgCost;
+    }
+
     int getStockOnHand() {
         return stockOnHand;
     }

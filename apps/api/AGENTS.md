@@ -30,7 +30,9 @@ methods belong to `settings`, order delivery belongs to `orders`.
 ## Module rules
 
 - **Flat packages.** A module is one package. Only its service (e.g. `CatalogService`) and the
-  types that service returns are `public`. Entities, repositories, controllers, mappers and
+  types that service returns are `public`. A module may also have a public interface for something
+  it needs from a module that depends on it (`catalog/ReservedStock`, implemented in `inventory`),
+  so two modules never depend on each other. Entities, repositories, controllers, mappers and
   helpers are package-private (no modifier).
 - **Modules talk through services only.** `orders` calls `settings`' public service for a
   delivery method's fee; it never touches `settings`' repository, entity or table.

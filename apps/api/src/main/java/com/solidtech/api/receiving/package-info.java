@@ -1,6 +1,6 @@
 /**
- * Receiving: stock arrivals from suppliers, landed unit cost and the weighted average cost of each
- * variant.
+ * Receiving: China sourcing links, CNY top-ups, China orders, forwarder batches, box receiving,
+ * landed unit cost and weighted average cost.
  *
  * <p>Owner: Koemseng.
  *

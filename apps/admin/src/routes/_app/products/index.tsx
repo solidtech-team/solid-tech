@@ -11,6 +11,7 @@ const sortValues: [ListStaffProductsSort, ...ListStaffProductsSort[]] = [
 ];
 
 const productsSearchSchema = z.object({
+  q: z.string().max(100).optional().catch(undefined),
   page: z.coerce.number().int().min(0).optional().catch(undefined),
   size: z.coerce.number().int().min(1).max(100).optional().catch(undefined),
   sort: z.enum(sortValues).optional().catch(undefined),
@@ -22,6 +23,6 @@ export const Route = createFileRoute("/_app/products/")({
 });
 
 function ProductsIndexRoute() {
-  const { page = 0, size = 20, sort = "name,asc" } = Route.useSearch();
-  return <ProductsPage page={page} size={size} sort={sort} />;
+  const { q = "", page = 0, size = 20, sort = "name,asc" } = Route.useSearch();
+  return <ProductsPage q={q} page={page} size={size} sort={sort} />;
 }

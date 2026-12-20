@@ -132,6 +132,18 @@ export const problemMessages: Record<string, Message> = {
     title: "A product can have up to 10 photos.",
     description: "Remove one to add another.",
   },
+  VARIANT_NOT_IN_PRODUCT: {
+    title: "That variant doesn't belong to this product.",
+    description: "Pick a variant from this product, or leave it for the whole product.",
+  },
+  PRODUCT_LINK_EXISTS: {
+    title: "This product already has this link.",
+    description: "Use the one in the list, or add a different link.",
+  },
+  PRODUCT_LINK_EXISTS_NOT_CURRENT: {
+    title: "This product already has this link.",
+    description: "It's not current, so use Make current again on it instead.",
+  },
   PRODUCT_PRICE_REQUIRED: {
     title: "Enter a price for the product.",
     description: "Add a default price, or add options with a price for each variant.",

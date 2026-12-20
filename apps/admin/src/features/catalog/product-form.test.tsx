@@ -142,6 +142,7 @@ describe("EditProductPage direct load / refresh", () => {
       history: createMemoryHistory({ initialEntries: ["/products/1/edit"] }),
       context: { queryClient },
     });
+    await router.load();
 
     const container = document.createElement("div");
     document.body.appendChild(container);

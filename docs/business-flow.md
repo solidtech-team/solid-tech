@@ -83,7 +83,7 @@ A product with no options still gets **one default variant**, so everything sold
 
 **Rules:**
 
-- **Archive, never delete.** Archived products and variants (`is_active = false`) disappear from the storefront and POS but stay in orders and reports. The admin screen has Archive / Unarchive, no Delete.
+- **Archive, never delete.** Archived products and variants (`is_active = false`) disappear from the storefront and POS but stay in orders and reports. The admin screen has Archive / Unarchive, no Delete. Admins can still find archived products and variants by searching the Products page: they come after the active ones, dimmed and marked Archived. The employee's search, the POS and receiving find only active ones.
 - No SKU or barcode: we're a small store, and labelling every item isn't worth the work. The POS and admin find an item by searching its product name and variant (for example "smallwolf black").
 - `avg_cost` on the variant is admin-only. The catalog API never sends cost to the storefront or to the employee.
 - Stock (`stock_on_hand`) is never typed in on a catalog screen. It only changes through stock movements (next sections).
@@ -337,7 +337,7 @@ Only admins see top-ups, China orders, links, prices and fees. The employee sees
 
 ### 1. Product links (admin)
 
-A product has one or more links (`product_links`): the platform and the URL, and a variant when the link is for one variant only (rare). We don't keep store names, because they are in Chinese. When we switch stores (out of stock, price up), the admin adds the new link and marks the old one not current; old links stay as history.
+A product has one or more links (`product_links`): the platform and the URL, and a variant when the link is for one variant only (rare). Any website is accepted (the platforms use several domains). The same URL can't be added twice to one product, whatever the platform or variant. We don't keep store names, because they are in Chinese. When we switch stores (out of stock, price up), the admin adds the new link and marks the old one not current with a required reason; the date, the person who replaced it and the reason are kept as history, never deleted. **Make current again** switches a replaced link back to current and clears its replaced date, person and reason.
 
 ### 2. Top-ups and the average rate (admin)
 
