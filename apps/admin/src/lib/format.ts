@@ -1,0 +1,12 @@
+const withCommas = (digits: string) => digits.replace(/\B(?=(\d{3})+$)/g, ",");
+
+/** 1234 -> "1,234" (DESIGN.md "Money"). */
+export function formatCount(count: number): string {
+  return withCommas(String(count));
+}
+
+/** The API's decimal string as shown on screen: "1234.00" -> "$1,234.00". Never a number. */
+export function formatUsd(amount: string): string {
+  const [dollars, cents] = amount.split(".");
+  return `$${withCommas(dollars)}${cents ? `.${cents}` : ""}`;
+}

@@ -198,7 +198,7 @@ export function CategoriesPage({ tab }: { tab: CategoryTab }) {
           onRetry={() => void categoriesQuery.refetch()}
         />
       ) : (
-        <Card className="overflow-hidden">
+        <Card>
           <div className="px-5 pt-2">
             <Tabs value={tab} onValueChange={handleTabChange}>
               <TabsList>

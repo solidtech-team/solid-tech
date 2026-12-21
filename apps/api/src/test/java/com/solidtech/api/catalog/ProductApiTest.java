@@ -289,6 +289,7 @@ class ProductApiTest {
                               "warrantyDays": 365,
                               "flatDeliveryFee": "2.00",
                               "defaultPrice": "29.00",
+                              "pricesDiffer": false,
                               "variantCount": 1,
                               "totalStockOnHand": 0,
                               "isActive": true
@@ -997,6 +998,7 @@ class ProductApiTest {
                               "id": %d,
                               "variantCount": 4,
                               "defaultPrice": "3.00",
+                              "pricesDiffer": true,
                               "totalStockOnHand": 0
                             }
                           ]
@@ -1016,6 +1018,55 @@ class ProductApiTest {
                         .query(Integer.class)
                         .single();
         assertThat(linkCount).isEqualTo(8);
+    }
+
+    @Test
+    @WithMockUser(roles = "ADMIN")
+    void listSaysPricesDifferOnlyWhenActiveVariantsCostDifferentAmounts() {
+        long categoryId = categoryService.create("Mice", null).id();
+        assertThat(
+                        mvc.post()
+                                .uri("/api/v1/staff/products")
+                                .with(csrf())
+                                .contentType(MediaType.APPLICATION_JSON)
+                                .content(
+                                        """
+                                        {
+                                          "name": "Smallwolf Mouse",
+                                          "categoryId": %d,
+                                          "warrantyDays": 180,
+                                          "options": [
+                                            { "name": "Color", "values": ["Black", "White", "Pink"] }
+                                          ],
+                                          "variants": [
+                                            {
+                                              "optionValues": [{ "optionName": "Color", "value": "Black" }],
+                                              "price": "29.00"
+                                            },
+                                            {
+                                              "optionValues": [{ "optionName": "Color", "value": "White" }],
+                                              "price": "29"
+                                            },
+                                            {
+                                              "optionValues": [{ "optionName": "Color", "value": "Pink" }],
+                                              "price": "35.00"
+                                            }
+                                          ]
+                                        }
+                                        """
+                                                .formatted(categoryId)))
+                .hasStatus(HttpStatus.CREATED);
+        assertThat(mvc.get().uri("/api/v1/staff/products"))
+                .bodyJson()
+                .extractingPath("$.items[0].pricesDiffer")
+                .isEqualTo(true);
+
+        jdbc.sql("update product_variants set is_active = false where price = 35").update();
+
+        assertThat(mvc.get().uri("/api/v1/staff/products"))
+                .bodyJson()
+                .extractingPath("$.items[0].pricesDiffer")
+                .isEqualTo(false);
     }
 
     @Test

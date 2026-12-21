@@ -3,12 +3,13 @@ import { cn } from "cn";
 
 // DESIGN.md "Panel" (the admin card): surface-raised, shadow-border instead of a line
 // border, lg corners. Header 56px with a title, body 20px sides, footer with a line on top.
+// `overflow-clip`, not hidden: hidden makes the card a scroller, and a table header can't stick.
 function Card({ className, ...props }: React.ComponentProps<"div">) {
   return (
     <div
       data-slot="card"
       className={cn(
-        "flex flex-col overflow-hidden rounded-lg bg-surface-raised text-ink shadow-border",
+        "flex flex-col overflow-clip rounded-lg bg-surface-raised text-ink shadow-border",
         className,
       )}
       {...props}

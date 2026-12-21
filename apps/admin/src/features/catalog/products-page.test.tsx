@@ -1,4 +1,4 @@
-import type { ProductPage } from "@solid-tech/api-client";
+import type { ProductPage, ProductSummary } from "@solid-tech/api-client";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { createMemoryHistory, createRouter, RouterProvider } from "@tanstack/react-router";
 import { act } from "react";
@@ -29,7 +29,7 @@ async function renderProductsRoute({
   role?: "admin" | "employee";
   initialEntry?: string;
   staleTime?: number;
-  fetchMock: (url: string, init?: RequestInit) => Response;
+  fetchMock: (url: string, init?: RequestInit) => Response | Promise<Response>;
 }) {
   const spy = vi.fn((input: RequestInfo | URL, init?: RequestInit) => {
     const url = input instanceof Request ? input.url : String(input);
@@ -81,6 +81,87 @@ async function renderProductsRoute({
 afterEach(() => {
   vi.unstubAllGlobals();
   document.body.innerHTML = "";
+});
+
+const mouse: ProductSummary = {
+  id: 7,
+  categoryId: 1,
+  categoryName: "Mice",
+  name: "Smallwolf Mouse",
+  slug: "smallwolf-mouse",
+  warrantyDays: 180,
+  flatDeliveryFee: null,
+  isActive: true,
+  variantCount: 1,
+  defaultPrice: "1029.00",
+  pricesDiffer: false,
+  totalStockOnHand: 1234,
+};
+
+describe("ProductsPage list", () => {
+  test.each(["admin", "employee"] as const)(
+    "puts number columns last and opens products only for admins (%s)",
+    async (role) => {
+      const { container, unmount } = await renderProductsRoute({
+        role,
+        fetchMock: (url) =>
+          url.endsWith("/categories")
+            ? jsonResponse([])
+            : jsonResponse({ items: [mouse], page: 0, size: 20, totalItems: 1, totalPages: 1 }),
+      });
+      await act(() => vi.waitFor(() => expect(container.textContent).toContain("Smallwolf Mouse")));
+
+      expect([...container.querySelectorAll("thead th")].map((th) => th.textContent)).toEqual([
+        "Product",
+        "Category",
+        "Warranty",
+        "Delivery fee",
+        "On hand",
+        "Price",
+      ]);
+      expect(
+        [...container.querySelectorAll("tbody td")].slice(-2).map((td) => td.textContent),
+      ).toEqual(["1,234", "$1,029.00"]);
+      expect(container.querySelectorAll('a[href="/products/7/edit"]').length > 0).toBe(
+        role === "admin",
+      );
+      await unmount();
+    },
+  );
+
+  test("keeps the old rows, dimmed, while the next page loads", async () => {
+    let release = () => {};
+    const { container, unmount } = await renderProductsRoute({
+      role: "admin",
+      fetchMock: (url) => {
+        if (url.endsWith("/categories")) return jsonResponse([]);
+        const page = new URL(url, "http://localhost").searchParams.get("page") === "1" ? 1 : 0;
+        const answer = jsonResponse({
+          items: [{ ...mouse, id: 7 + page, name: page ? "Kemove K87" : "Smallwolf Mouse" }],
+          page,
+          size: 1,
+          totalItems: 2,
+          totalPages: 2,
+        });
+        if (page === 0) return answer;
+        return new Promise((resolve) => (release = () => resolve(answer)));
+      },
+    });
+    await act(() => vi.waitFor(() => expect(container.textContent).toContain("1–1 of 2 products")));
+
+    const next = [...container.querySelectorAll("button")].find((b) => b.textContent === "Next");
+    await act(async () => next?.click());
+    await act(() =>
+      vi.waitFor(() => expect(container.querySelector('[aria-busy="true"]')).not.toBeNull()),
+    );
+    expect(container.textContent).toContain("Smallwolf Mouse");
+
+    await act(async () => release());
+    await act(() => vi.waitFor(() => expect(container.textContent).toContain("2–2 of 2 products")));
+    expect(container.textContent).toContain("Kemove K87");
+    expect(container.querySelector('[aria-busy="true"]')).toBeNull();
+    await unmount();
+  });
 });
 
 describe("ProductsPage empty & pagination states", () => {
@@ -169,7 +250,7 @@ describe("ProductsPage variant search", () => {
       },
     });
 
-    await act(() => vi.waitFor(() => expect(container.textContent).toContain("Showing 1 of 1")));
+    await act(() => vi.waitFor(() => expect(container.textContent).toContain("1 product")));
 
     const searchInput = container.querySelector(
       'input[aria-label="Search products and variants"]',
@@ -211,16 +292,14 @@ describe("ProductsPage variant search", () => {
       clearButton.click();
     });
 
-    await act(() =>
-      vi.waitFor(() => expect(container.textContent).toContain("/p/smallwolf-mouse")),
-    );
+    await act(() => vi.waitFor(() => expect(container.textContent).toContain("On hand 9")));
 
     await unmount();
   });
 
   test.each([
-    { list: "products", initialEntry: "/products", count: "1 product in the catalog." },
-    { list: "search results", initialEntry: "/products?q=mouse", count: "1 matching variant" },
+    { list: "products", initialEntry: "/products", count: "1 product" },
+    { list: "search results", initialEntry: "/products?q=mouse", count: "1 variant" },
   ])("a failed refresh keeps the $list and says so", async ({ initialEntry, count }) => {
     let online = true;
     const { container, queryClient, unmount } = await renderProductsRoute({
@@ -229,7 +308,13 @@ describe("ProductsPage variant search", () => {
         if (!online) throw new TypeError("Failed to fetch");
         const item = url.includes("/variants/search")
           ? { variantId: 42, productId: 7, productName: "Smallwolf Mouse", price: "29.00" }
-          : { id: 7, name: "Smallwolf Mouse", isActive: true, defaultPrice: "29.00" };
+          : {
+              id: 7,
+              name: "Smallwolf Mouse",
+              isActive: true,
+              defaultPrice: "29.00",
+              totalStockOnHand: 9,
+            };
         return jsonResponse({ items: [item], page: 0, size: 20, totalItems: 1, totalPages: 1 });
       },
     });
@@ -322,7 +407,7 @@ describe("ProductsPage variant search", () => {
     await unmount();
   });
 
-  test("shows 'From $...' and variant count for multi-variant products while keeping single-variant prices plain", async () => {
+  test("shows From only when a product's variants cost different amounts", async () => {
     const pageWithVariants: ProductPage = {
       items: [
         {
@@ -336,7 +421,22 @@ describe("ProductsPage variant search", () => {
           isActive: true,
           variantCount: 4,
           defaultPrice: "3.00",
+          pricesDiffer: true,
           totalStockOnHand: 10,
+        },
+        {
+          id: 3,
+          categoryId: 11,
+          categoryName: "Keyboards",
+          name: "Aula F75",
+          slug: "aula-f75",
+          warrantyDays: 180,
+          flatDeliveryFee: null,
+          isActive: true,
+          variantCount: 2,
+          defaultPrice: "45.00",
+          pricesDiffer: false,
+          totalStockOnHand: 0,
         },
         {
           id: 2,
@@ -349,12 +449,13 @@ describe("ProductsPage variant search", () => {
           isActive: true,
           variantCount: 1,
           defaultPrice: "19.00",
+          pricesDiffer: false,
           totalStockOnHand: 4,
         },
       ],
       page: 0,
       size: 20,
-      totalItems: 2,
+      totalItems: 3,
       totalPages: 1,
     };
 
@@ -382,6 +483,14 @@ describe("ProductsPage variant search", () => {
     expect(container.textContent).toContain("$19.00");
     expect(container.textContent).not.toContain("From $19.00");
     expect(container.textContent).not.toContain("1 variants");
+    expect(container.textContent).toContain("$45.00");
+    expect(container.textContent).not.toContain("From $45.00");
+
+    // One badge a row, and only when the stock is low or out.
+    const badges = [...container.querySelectorAll("tbody tr")].map(
+      (row) => row.querySelector("[data-slot=badge]")?.textContent,
+    );
+    expect(badges).toEqual([undefined, "Out of stock", "Low stock"]);
 
     await unmount();
   });

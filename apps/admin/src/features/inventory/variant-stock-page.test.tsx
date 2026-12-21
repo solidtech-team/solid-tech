@@ -64,7 +64,7 @@ describe("VariantStockPage", () => {
     ]);
 
     // Paging the history doesn't lose the way back.
-    await waitForText(container, "Page 1 of 2");
+    await waitForText(container, "1–1 of 21 movements");
     await act(async () => button(container, "Next").click());
     expect(router.state.location.search).toEqual({ page: 1 });
 

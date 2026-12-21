@@ -203,6 +203,7 @@ class ProductController implements ProductsApi {
                         view.isActive(),
                         view.variantCount(),
                         formatMoney(view.defaultPrice()),
+                        view.pricesDiffer(),
                         view.totalStockOnHand())
                 .flatDeliveryFee(formatMoney(view.flatDeliveryFee()))
                 .thumbnailUrl(view.thumbnailUrl());

@@ -60,6 +60,7 @@ public class ProductService {
             boolean isActive,
             int variantCount,
             BigDecimal defaultPrice,
+            boolean pricesDiffer,
             int totalStockOnHand,
             String thumbnailUrl) {}
 
@@ -1110,6 +1111,10 @@ public class ProductService {
                         .map(ProductVariant::getPrice)
                         .min(BigDecimal::compareTo)
                         .orElse(ZERO_PRICE);
+        // compareTo, not equals: 29.0 and 29.00 are the same price.
+        boolean pricesDiffer =
+                counted.stream()
+                        .anyMatch(variant -> variant.getPrice().compareTo(defaultPrice) != 0);
         int totalStock = counted.stream().mapToInt(ProductVariant::getStockOnHand).sum();
         return new ProductSummaryView(
                 product.getId(),
@@ -1122,6 +1127,7 @@ public class ProductService {
                 product.isActive(),
                 activeVariants.size(),
                 defaultPrice,
+                pricesDiffer,
                 totalStock,
                 thumbnailUrl);
     }
