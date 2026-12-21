@@ -161,11 +161,14 @@ export function AppShell({ session, pendingOrdersCount = 0, onSignOut, children 
             isPos && "light bg-surface-sunken text-ink",
           )}
         >
-          {blockedSection ? (
-            <AdminOnlyGuard section={blockedSection} staffName={session.fullName} />
-          ) : (
-            children
-          )}
+          {/* One centred column for every page (DESIGN.md "Responsive"); the POS fills the screen. */}
+          <div className={cn("flex w-full flex-1 flex-col", !isPos && "mx-auto max-w-content-max")}>
+            {blockedSection ? (
+              <AdminOnlyGuard section={blockedSection} staffName={session.fullName} />
+            ) : (
+              children
+            )}
+          </div>
         </main>
 
         {/* Bottom tab bar on phones and tablets (max 5 items: 4 primary + More sheet) */}

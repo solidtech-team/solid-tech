@@ -78,7 +78,7 @@ import { ToastSample } from "./toast-sample";
 // (DESIGN.md). Tokens are read from docs/design/tokens.json, so this page never drifts.
 export function DesignSystemPage() {
   return (
-    <div className="flex max-w-content-max flex-col gap-12">
+    <div className="flex flex-col gap-12">
       <header className="flex flex-col gap-2">
         <h1 className="type-headline">Design system</h1>
         <p className="type-body-sm text-ink-muted">

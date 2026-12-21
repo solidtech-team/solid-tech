@@ -32,7 +32,7 @@ export function VariantStockPage({ variantId, page }: { variantId: number; page:
   const item = stockQuery.data;
 
   return (
-    <div className="flex max-w-content-max flex-col gap-6">
+    <div className="flex flex-col gap-6">
       <BackToStock />
       {!isValidId || problemOf(stockQuery.error)?.code === "NOT_FOUND" ? (
         <VariantNotFound />

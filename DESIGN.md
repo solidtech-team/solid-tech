@@ -513,7 +513,7 @@ Phones first everywhere: write the layout for a 360 to 390px phone, then add `md
 `lg` (1024px). Above `lg` only the width changes: content stops at `content-max` (1200px),
 centred, and the admin sidebar stays 220px. There are no `xl` or `2xl` layouts.
 
-- **Check widths.** Every screen at 375, 768, 1024, 1280 and 1440px. At 375px nothing scrolls
+- **Check widths.** Every screen at 375, 768, 1024, 1280, 1440 and 1920px. At 375px nothing scrolls
   sideways except chip rows and tab strips.
 - **Admin navigation.** The 220px sidebar from `lg` up. Below `lg`, a bottom tab bar with
   Overview, Sell, Orders, Stock and More, the same for both roles: 56px plus

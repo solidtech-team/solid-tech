@@ -64,7 +64,7 @@ export function StockPage({ q, show, page }: { q: string; show: StockFilter; pag
   const data = stockQuery.data;
 
   return (
-    <div className="flex max-w-content-max flex-col gap-6">
+    <div className="flex flex-col gap-6">
       <header className="flex flex-col gap-1">
         <h1 className="type-headline text-balance text-ink">Stock</h1>
         <p role="status" className="type-body-sm text-pretty text-ink-muted">
