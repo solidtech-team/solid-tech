@@ -109,7 +109,7 @@ describe("ProductsPage list", () => {
             ? jsonResponse([])
             : jsonResponse({ items: [mouse], page: 0, size: 20, totalItems: 1, totalPages: 1 }),
       });
-      await act(() => vi.waitFor(() => expect(container.querySelector("tbody td")).not.toBeNull()));
+      await act(() => vi.waitFor(() => expect(container.textContent).toContain("Smallwolf Mouse")));
 
       expect([...container.querySelectorAll("thead th")].map((th) => th.textContent)).toEqual([
         "Product",
