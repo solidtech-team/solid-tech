@@ -25,4 +25,14 @@ interface StockReservationRepository extends JpaRepository<StockReservation, Lon
             """)
     List<VariantReservedQuantity> sumActiveUnexpiredByVariantIdIn(
             @Param("variantIds") Collection<Long> variantIds);
+
+    @Query(
+            """
+            select r.variantId as variantId, sum(r.quantity) as reservedQuantity
+            from StockReservation r
+            where r.status = com.solidtech.api.inventory.ReservationStatus.active
+              and r.expiresAt > current_timestamp
+            group by r.variantId
+            """)
+    List<VariantReservedQuantity> sumActiveUnexpired();
 }

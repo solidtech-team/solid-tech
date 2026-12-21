@@ -1,6 +1,7 @@
 import {
   getGetStaffProductQueryKey,
   getListStaffProductsQueryKey,
+  getListStockQueryKey,
   problemNotice,
 } from "@solid-tech/api-client";
 import { toast, toastNotice } from "@solid-tech/ui/components/sonner";
@@ -44,6 +45,7 @@ export async function savePhotosInBackground(
   await Promise.all([
     queryClient.invalidateQueries({ queryKey: getGetStaffProductQueryKey(productId) }),
     queryClient.invalidateQueries({ queryKey: getListStaffProductsQueryKey() }),
+    queryClient.invalidateQueries({ queryKey: getListStockQueryKey() }),
   ]);
 }
 

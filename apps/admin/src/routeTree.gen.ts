@@ -22,10 +22,10 @@ import { Route as AppReportsRouteImport } from './routes/_app/reports'
 import { Route as AppReturnsRouteImport } from './routes/_app/returns'
 import { Route as AppSettingsRouteImport } from './routes/_app/settings'
 import { Route as AppStaffRouteImport } from './routes/_app/staff'
-import { Route as AppStockRouteImport } from './routes/_app/stock'
 import { Route as AppProductsIndexRouteImport } from './routes/_app/products/index'
 import { Route as AppProductsCategoriesRouteImport } from './routes/_app/products/categories'
 import { Route as AppProductsNewRouteImport } from './routes/_app/products/new'
+import { Route as AppStockIndexRouteImport } from './routes/_app/stock/index'
 import { Route as AppProductsIdEditRouteImport } from './routes/_app/products/$id.edit'
 
 const AppRoute = AppRouteImport.update({
@@ -92,11 +92,6 @@ const AppStaffRoute = AppStaffRouteImport.update({
   path: '/staff',
   getParentRoute: () => AppRoute,
 } as any)
-const AppStockRoute = AppStockRouteImport.update({
-  id: '/stock',
-  path: '/stock',
-  getParentRoute: () => AppRoute,
-} as any)
 const AppProductsIndexRoute = AppProductsIndexRouteImport.update({
   id: '/products/',
   path: '/products/',
@@ -110,6 +105,11 @@ const AppProductsCategoriesRoute = AppProductsCategoriesRouteImport.update({
 const AppProductsNewRoute = AppProductsNewRouteImport.update({
   id: '/products/new',
   path: '/products/new',
+  getParentRoute: () => AppRoute,
+} as any)
+const AppStockIndexRoute = AppStockIndexRouteImport.update({
+  id: '/stock/',
+  path: '/stock/',
   getParentRoute: () => AppRoute,
 } as any)
 const AppProductsIdEditRoute = AppProductsIdEditRouteImport.update({
@@ -131,10 +131,10 @@ export interface FileRoutesByFullPath {
   '/returns': typeof AppReturnsRoute
   '/settings': typeof AppSettingsRoute
   '/staff': typeof AppStaffRoute
-  '/stock': typeof AppStockRoute
   '/products/categories': typeof AppProductsCategoriesRoute
   '/products/new': typeof AppProductsNewRoute
   '/products/': typeof AppProductsIndexRoute
+  '/stock/': typeof AppStockIndexRoute
   '/products/$id/edit': typeof AppProductsIdEditRoute
 }
 export interface FileRoutesByTo {
@@ -149,11 +149,11 @@ export interface FileRoutesByTo {
   '/returns': typeof AppReturnsRoute
   '/settings': typeof AppSettingsRoute
   '/staff': typeof AppStaffRoute
-  '/stock': typeof AppStockRoute
   '/': typeof AppIndexRoute
   '/products/categories': typeof AppProductsCategoriesRoute
   '/products/new': typeof AppProductsNewRoute
   '/products': typeof AppProductsIndexRoute
+  '/stock': typeof AppStockIndexRoute
   '/products/$id/edit': typeof AppProductsIdEditRoute
 }
 export interface FileRoutesById {
@@ -170,11 +170,11 @@ export interface FileRoutesById {
   '/_app/returns': typeof AppReturnsRoute
   '/_app/settings': typeof AppSettingsRoute
   '/_app/staff': typeof AppStaffRoute
-  '/_app/stock': typeof AppStockRoute
   '/_app/': typeof AppIndexRoute
   '/_app/products/categories': typeof AppProductsCategoriesRoute
   '/_app/products/new': typeof AppProductsNewRoute
   '/_app/products/': typeof AppProductsIndexRoute
+  '/_app/stock/': typeof AppStockIndexRoute
   '/_app/products/$id/edit': typeof AppProductsIdEditRoute
 }
 export interface FileRouteTypes {
@@ -192,10 +192,10 @@ export interface FileRouteTypes {
     | '/returns'
     | '/settings'
     | '/staff'
-    | '/stock'
     | '/products/categories'
     | '/products/new'
     | '/products/'
+    | '/stock/'
     | '/products/$id/edit'
   fileRoutesByTo: FileRoutesByTo
   to:
@@ -210,11 +210,11 @@ export interface FileRouteTypes {
     | '/returns'
     | '/settings'
     | '/staff'
-    | '/stock'
     | '/'
     | '/products/categories'
     | '/products/new'
     | '/products'
+    | '/stock'
     | '/products/$id/edit'
   id:
     | '__root__'
@@ -230,11 +230,11 @@ export interface FileRouteTypes {
     | '/_app/returns'
     | '/_app/settings'
     | '/_app/staff'
-    | '/_app/stock'
     | '/_app/'
     | '/_app/products/categories'
     | '/_app/products/new'
     | '/_app/products/'
+    | '/_app/stock/'
     | '/_app/products/$id/edit'
   fileRoutesById: FileRoutesById
 }
@@ -337,13 +337,6 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AppStaffRouteImport
       parentRoute: typeof AppRoute
     }
-    '/_app/stock': {
-      id: '/_app/stock'
-      path: '/stock'
-      fullPath: '/stock'
-      preLoaderRoute: typeof AppStockRouteImport
-      parentRoute: typeof AppRoute
-    }
     '/_app/products/': {
       id: '/_app/products/'
       path: '/products'
@@ -363,6 +356,13 @@ declare module '@tanstack/react-router' {
       path: '/products/new'
       fullPath: '/products/new'
       preLoaderRoute: typeof AppProductsNewRouteImport
+      parentRoute: typeof AppRoute
+    }
+    '/_app/stock/': {
+      id: '/_app/stock/'
+      path: '/stock'
+      fullPath: '/stock/'
+      preLoaderRoute: typeof AppStockIndexRouteImport
       parentRoute: typeof AppRoute
     }
     '/_app/products/$id/edit': {
@@ -385,11 +385,11 @@ interface AppRouteChildren {
   AppReturnsRoute: typeof AppReturnsRoute
   AppSettingsRoute: typeof AppSettingsRoute
   AppStaffRoute: typeof AppStaffRoute
-  AppStockRoute: typeof AppStockRoute
   AppIndexRoute: typeof AppIndexRoute
   AppProductsCategoriesRoute: typeof AppProductsCategoriesRoute
   AppProductsNewRoute: typeof AppProductsNewRoute
   AppProductsIndexRoute: typeof AppProductsIndexRoute
+  AppStockIndexRoute: typeof AppStockIndexRoute
   AppProductsIdEditRoute: typeof AppProductsIdEditRoute
 }
 
@@ -403,11 +403,11 @@ const AppRouteChildren: AppRouteChildren = {
   AppReturnsRoute: AppReturnsRoute,
   AppSettingsRoute: AppSettingsRoute,
   AppStaffRoute: AppStaffRoute,
-  AppStockRoute: AppStockRoute,
   AppIndexRoute: AppIndexRoute,
   AppProductsCategoriesRoute: AppProductsCategoriesRoute,
   AppProductsNewRoute: AppProductsNewRoute,
   AppProductsIndexRoute: AppProductsIndexRoute,
+  AppStockIndexRoute: AppStockIndexRoute,
   AppProductsIdEditRoute: AppProductsIdEditRoute,
 }
 

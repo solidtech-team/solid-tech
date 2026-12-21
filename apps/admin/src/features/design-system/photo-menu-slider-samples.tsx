@@ -1,4 +1,5 @@
 import { Button } from "@solid-tech/ui/components/button";
+import { Chip, ChipGroup } from "@solid-tech/ui/components/chip";
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -8,6 +9,7 @@ import {
 import { PhotoTile } from "@solid-tech/ui/components/photo-tile";
 import { Slider } from "@solid-tech/ui/components/slider";
 import { EllipsisIcon, StarIcon, Trash2Icon } from "lucide-react";
+import { useState } from "react";
 
 // A drawn stand-in for a product photo: a white background shows that the edge still holds.
 const samplePhoto = `data:image/svg+xml,${encodeURIComponent(
@@ -23,6 +25,20 @@ export function PhotoTileSample() {
       <PhotoTile src={samplePhoto} alt="Sample mouse, small" className="size-10 rounded-sm" />
       <PhotoTile className="size-10 rounded-sm" />
     </div>
+  );
+}
+
+export function ChipSample() {
+  const [value, setValue] = useState("all");
+  return (
+    <ChipGroup aria-label="Show" value={value} onValueChange={setValue}>
+      <Chip value="all">All</Chip>
+      <Chip value="out">Out of stock</Chip>
+      <Chip value="reserved">Reserved</Chip>
+      <Chip value="disabled" disabled>
+        Not available
+      </Chip>
+    </ChipGroup>
   );
 }
 

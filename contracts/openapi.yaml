@@ -32,6 +32,8 @@ tags:
     description: Staff accounts, roles, password resets and deactivation (admin only)
   - name: receiving
     description: China sourcing links, CNY top-ups, China orders, forwarder batches and receiving (admin only except box receiving)
+  - name: stock
+    description: Stock on hand, reserved and available for each variant (never cost or price)
 paths:
   /api/v1/public/ping:
     get:
@@ -909,6 +911,65 @@ paths:
             application/problem+json:
               schema:
                 $ref: "#/components/schemas/ProblemDetail"
+  /api/v1/staff/stock:
+    get:
+      tags: [stock]
+      operationId: listStock
+      summary: List variants with their stock on hand, reserved and available
+      description: |
+        Matches variants the way /api/v1/staff/variants/search does, sorted by product name.
+        Employees get active variants only; admins also get archived ones, after the active ones.
+        Never includes cost or price.
+      parameters:
+        - name: q
+          in: query
+          required: false
+          description: Search text (e.g. "smallwolf black"). Omit or leave blank to browse.
+          schema:
+            type: string
+            maxLength: 100
+        - name: show
+          in: query
+          required: false
+          description: Which variants to list. Leave out for all.
+          schema:
+            $ref: "#/components/schemas/StockFilter"
+        - name: page
+          in: query
+          required: false
+          schema:
+            type: integer
+            format: int32
+            minimum: 0
+            default: 0
+        - name: size
+          in: query
+          required: false
+          schema:
+            type: integer
+            format: int32
+            minimum: 1
+            maximum: 50
+            default: 20
+      responses:
+        "200":
+          description: A page of variants with their stock.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/StockPage"
+        "400":
+          description: Invalid search, filter or paging parameters.
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+        "401":
+          description: Not signed in.
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
   /api/v1/staff/session:
     get:
       tags: [session]
@@ -1692,6 +1753,68 @@ components:
           type: array
           items:
             $ref: "#/components/schemas/VariantSearchItem"
+        page:
+          type: integer
+          format: int32
+        size:
+          type: integer
+          format: int32
+        totalItems:
+          type: integer
+          format: int64
+        totalPages:
+          type: integer
+          format: int32
+    StockFilter:
+      type: string
+      description: |
+        all: every variant. out: nothing available to sell (on hand is 0, or all of it is
+        reserved). reserved: at least one unit is held for a website order.
+      enum: [all, out, reserved]
+    StockItem:
+      type: object
+      required:
+        [variantId, productId, productName, onHand, reserved, available, isActive]
+      properties:
+        variantId:
+          type: integer
+          format: int64
+        productId:
+          type: integer
+          format: int64
+        productName:
+          type: string
+          examples: [Smallwolf Mouse]
+        variantLabel:
+          type: [string, "null"]
+          description: Option values joined with ", " in option position order, or null for a single default variant.
+          examples: ["Black, 1m"]
+        thumbnailUrl:
+          type: [string, "null"]
+          description: The small size of the product's thumbnail, or null when it has no photo.
+        onHand:
+          type: integer
+          format: int32
+          description: Units on the shelf, reserved ones included.
+        reserved:
+          type: integer
+          format: int32
+          description: Units held by active, unexpired reservations.
+        available:
+          type: integer
+          format: int32
+          description: On hand minus reserved, clamped at 0. This is what can be sold.
+        isActive:
+          type: boolean
+          description: True when both the product and the variant are active.
+    StockPage:
+      type: object
+      required: [items, page, size, totalItems, totalPages]
+      properties:
+        items:
+          type: array
+          items:
+            $ref: "#/components/schemas/StockItem"
         page:
           type: integer
           format: int32

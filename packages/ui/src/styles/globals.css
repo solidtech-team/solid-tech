@@ -179,8 +179,11 @@
     var(--spacing-topbar) + --spacing(6) + var(--floating-action-room, 0px) +
       env(safe-area-inset-bottom)
   );
-  &:has([data-slot="floating-action"]) {
-    --floating-action-room: calc(var(--spacing-topbar) + --spacing(4));
+  /* The floating action itself is hidden from md up. */
+  @variant max-md {
+    &:has([data-slot="floating-action"]) {
+      --floating-action-room: calc(var(--spacing-topbar) + --spacing(4));
+    }
   }
 }
 
