@@ -12,6 +12,7 @@ import java.util.HashMap;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import java.util.Set;
 import java.util.function.Function;
 import java.util.stream.Collectors;
@@ -57,7 +58,8 @@ public class ProductService {
             boolean isActive,
             int variantCount,
             BigDecimal defaultPrice,
-            int totalStockOnHand) {}
+            int totalStockOnHand,
+            String thumbnailUrl) {}
 
     public record ProductDetailView(
             Long id,
@@ -70,7 +72,9 @@ public class ProductService {
             BigDecimal flatDeliveryFee,
             boolean isActive,
             List<ProductOptionView> options,
-            List<ProductVariantView> variants) {}
+            List<ProductVariantView> variants,
+            List<ProductPhotoService.PhotoView> photos,
+            Long thumbnailPhotoId) {}
 
     public record ProductPageView(
             List<ProductSummaryView> items, int page, int size, long totalItems, int totalPages) {}
@@ -135,6 +139,7 @@ public class ProductService {
     private final VariantOptionValueRepository variantOptionValueRepository;
     private final VariantSearchQuery variantSearchQuery;
     private final CategoryService categoryService;
+    private final ProductPhotoService photoService;
     private final ReservedStock reservedStock;
     private final TransactionTemplate requiresNewTransaction;
 
@@ -146,6 +151,7 @@ public class ProductService {
             VariantOptionValueRepository variantOptionValueRepository,
             VariantSearchQuery variantSearchQuery,
             CategoryService categoryService,
+            ProductPhotoService photoService,
             ReservedStock reservedStock,
             PlatformTransactionManager transactionManager) {
         this.productRepository = productRepository;
@@ -155,6 +161,7 @@ public class ProductService {
         this.variantOptionValueRepository = variantOptionValueRepository;
         this.variantSearchQuery = variantSearchQuery;
         this.categoryService = categoryService;
+        this.photoService = photoService;
         this.reservedStock = reservedStock;
         this.requiresNewTransaction = new TransactionTemplate(transactionManager);
         this.requiresNewTransaction.setPropagationBehavior(
@@ -188,13 +195,21 @@ public class ProductService {
                     .add(variant);
         }
 
+        List<Long> thumbnailIds =
+                products.stream()
+                        .map(Product::getThumbnailImageId)
+                        .filter(Objects::nonNull)
+                        .toList();
+        Map<Long, String> thumbnailUrls = photoService.smallUrlsById(thumbnailIds);
+
         List<ProductSummaryView> items =
                 products.stream()
                         .map(product ->
                                 toSummaryView(
                                         product,
                                         categoryNames.getOrDefault(product.getCategoryId(), ""),
-                                        variantsByProduct.getOrDefault(product.getId(), List.of())))
+                                        variantsByProduct.getOrDefault(product.getId(), List.of()),
+                                        thumbnailUrls.get(product.getThumbnailImageId())))
                         .toList();
 
         return new ProductPageView(
@@ -984,7 +999,10 @@ public class ProductService {
     }
 
     private static ProductSummaryView toSummaryView(
-            Product product, String categoryName, List<ProductVariant> variants) {
+            Product product,
+            String categoryName,
+            List<ProductVariant> variants,
+            String thumbnailUrl) {
         List<ProductVariant> activeVariants =
                 variants.stream().filter(ProductVariant::isActive).toList();
         List<ProductVariant> counted = activeVariants.isEmpty() ? variants : activeVariants;
@@ -1005,7 +1023,8 @@ public class ProductService {
                 product.isActive(),
                 activeVariants.size(),
                 defaultPrice,
-                totalStock);
+                totalStock,
+                thumbnailUrl);
     }
 
     private static ProductVariantView toVariantView(
@@ -1018,7 +1037,7 @@ public class ProductService {
                 optionValues);
     }
 
-    private static ProductDetailView toDetailView(
+    private ProductDetailView toDetailView(
             Product product,
             String categoryName,
             List<ProductOptionView> options,
@@ -1034,6 +1053,8 @@ public class ProductService {
                 product.getFlatDeliveryFee(),
                 product.isActive(),
                 options,
-                variants);
+                variants,
+                photoService.listByProduct(product.getId()),
+                product.getThumbnailImageId());
     }
 }

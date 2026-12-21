@@ -186,6 +186,21 @@ describe("problemNotice", () => {
       title: "That product name was just taken.",
       description: "Try saving again.",
     });
+    expect(problemNotice(problem("PHOTO_TYPE_NOT_SUPPORTED"))).toEqual({
+      kind: "problem",
+      title: "This file can't be used.",
+      description: "Pick a JPEG, PNG or WebP.",
+    });
+    expect(problemNotice(problem("PHOTO_TOO_LARGE"))).toEqual({
+      kind: "problem",
+      title: "This photo is over 5 MB.",
+      description: "Pick a smaller one.",
+    });
+    expect(problemNotice(problem("PHOTO_LIMIT_REACHED"))).toEqual({
+      kind: "problem",
+      title: "A product can have up to 10 photos.",
+      description: "Remove one to add another.",
+    });
     expect(problemNotice(problem("VARIANT_NOT_IN_PRODUCT", 400))).toEqual({
       kind: "problem",
       title: "That variant doesn't belong to this product.",

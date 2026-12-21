@@ -5,6 +5,8 @@ import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
+import org.springframework.core.Ordered;
+import org.springframework.core.annotation.Order;
 import org.springframework.http.HttpMethod;
 import org.springframework.security.authentication.AuthenticationManager;
 import org.springframework.security.authentication.DisabledException;
@@ -29,8 +31,8 @@ import org.springframework.session.web.http.DefaultCookieSerializer;
  * Session JDBC; the idle timeout is server.servlet.session.timeout in application.yml.
  *
  * <ul>
- *   <li>Public endpoints, the API docs and the health check are open; every other request needs a
- *       session, or answers 401 UNAUTHENTICATED.
+ *   <li>Public endpoints, product photos, the API docs and the health check are open; every other
+ *       request needs a session, or answers 401 UNAUTHENTICATED.
  *   <li>Admin-only endpoints say so on the controller method with
  *       {@code @PreAuthorize("hasRole('ADMIN')")}; an employee gets 403 FORBIDDEN.
  *   <li>CSRF: the API sets an {@code XSRF-TOKEN} cookie and every POST, PATCH, PUT or DELETE
@@ -45,6 +47,31 @@ class SecurityConfig {
     private static final Logger log = LoggerFactory.getLogger(SecurityConfig.class);
 
     static final String SESSION_PATH = "/api/v1/staff/session";
+
+    /**
+     * Product photos, which the storefront shows to everyone. They only load, so they need no CSRF
+     * token; its cookie would also end up in shared caches, which keep a photo for a year.
+     */
+    @Bean
+    @Order(Ordered.HIGHEST_PRECEDENCE)
+    SecurityFilterChain mediaFilterChain(
+            HttpSecurity http, ProblemDetailSecurityHandler problemDetails) {
+        http.securityMatcher("/media/**")
+                .authorizeHttpRequests(auth ->
+                        auth.requestMatchers(HttpMethod.GET)
+                                .permitAll()
+                                .requestMatchers(HttpMethod.HEAD)
+                                .permitAll()
+                                .anyRequest()
+                                .denyAll())
+                .csrf(csrf -> csrf.disable())
+                .requestCache(cache -> cache.disable())
+                .logout(logout -> logout.disable())
+                .exceptionHandling(errors ->
+                        errors.authenticationEntryPoint(problemDetails)
+                                .accessDeniedHandler(problemDetails));
+        return http.build();
+    }
 
     @Bean
     SecurityFilterChain securityFilterChain(

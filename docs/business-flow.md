@@ -62,7 +62,13 @@ A product with no options still gets **one default variant**, so everything sold
 
 **Product groups** (`product_groups`) link products that are tiers of the same item. "Smallwolf Mouse" and "Smallwolf Mouse Pro" are two products in one group, so the storefront can say "Also available: Pro". Curved versions of a product are separate products too.
 
-**Photos:** each product has a photo pool (`product_images`). Upload a photo once, then link it to variants in order (`variant_images`). Colors usually get their own photos; lengths reuse their color's photos. The product's thumbnail is the photo shown in listings.
+**Photos:** each product has a photo pool (`product_images`). Upload a photo once, then link it to variants in order (`variant_images`). Colors usually get their own photos; lengths reuse their color's photos.
+
+- **What can be uploaded:** JPEG, PNG and WebP, up to 10 photos per product. Only admins add, remove and choose photos.
+- **Every photo is a square.** The admin app crops it (centred, adjustable until it is saved) and makes two sizes, 1600px and 640px, never larger than the original. It removes location data and fills see-through areas with white. Each of the two files can be up to 5 MB; the limit is checked after shrinking, so a large phone photo still works.
+- **Order:** oldest first.
+- **The thumbnail** is the photo shown in listings. A product's first photo becomes it by itself, and an admin can pick another. When the thumbnail is removed, the oldest photo left takes over; with no photos left, listings show the box outline.
+- **Nothing changes until the product is saved.** Removing a photo deletes it and its files for good on Save.
 
 **Categories:**
 

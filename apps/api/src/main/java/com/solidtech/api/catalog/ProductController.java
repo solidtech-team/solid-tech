@@ -204,7 +204,8 @@ class ProductController implements ProductsApi {
                         view.variantCount(),
                         formatMoney(view.defaultPrice()),
                         view.totalStockOnHand())
-                .flatDeliveryFee(formatMoney(view.flatDeliveryFee()));
+                .flatDeliveryFee(formatMoney(view.flatDeliveryFee()))
+                .thumbnailUrl(view.thumbnailUrl());
     }
 
     private static VariantSearchPage toVariantSearchPageModel(
@@ -291,8 +292,10 @@ class ProductController implements ProductsApi {
                                                                         sel.optionValueId(),
                                                                         sel.value()))
                                                         .toList()))
-                                .toList())
+                                .toList(),
+                        view.photos().stream().map(ProductPhotoController::toModel).toList())
                 .description(view.description())
-                .flatDeliveryFee(formatMoney(view.flatDeliveryFee()));
+                .flatDeliveryFee(formatMoney(view.flatDeliveryFee()))
+                .thumbnailPhotoId(view.thumbnailPhotoId());
     }
 }

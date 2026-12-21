@@ -120,6 +120,18 @@ export const problemMessages: Record<string, Message> = {
     title: "That product name was just taken.",
     description: "Try saving again.",
   },
+  PHOTO_TYPE_NOT_SUPPORTED: {
+    title: "This file can't be used.",
+    description: "Pick a JPEG, PNG or WebP.",
+  },
+  PHOTO_TOO_LARGE: {
+    title: "This photo is over 5 MB.",
+    description: "Pick a smaller one.",
+  },
+  PHOTO_LIMIT_REACHED: {
+    title: "A product can have up to 10 photos.",
+    description: "Remove one to add another.",
+  },
   VARIANT_NOT_IN_PRODUCT: {
     title: "That variant doesn't belong to this product.",
     description: "Pick a variant from this product, or leave it for the whole product.",

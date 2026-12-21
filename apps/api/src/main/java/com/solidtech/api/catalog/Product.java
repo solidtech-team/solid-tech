@@ -8,13 +8,20 @@ import jakarta.persistence.Id;
 import jakarta.persistence.Table;
 import java.math.BigDecimal;
 import java.time.Instant;
+import org.hibernate.annotations.DynamicUpdate;
 import org.hibernate.annotations.JdbcTypeCode;
 import org.hibernate.annotations.SourceType;
 import org.hibernate.annotations.UpdateTimestamp;
 import org.hibernate.type.SqlTypes;
 
-/** A sellable catalog product. Archived, never deleted, so past orders keep their history. */
+/**
+ * A sellable catalog product. Archived, never deleted, so past orders keep their history.
+ *
+ * <p>{@code @DynamicUpdate} writes only the columns that changed: an admin can save the details
+ * while photos are still uploading, and one must not put back the other's old values.
+ */
 @Entity
+@DynamicUpdate
 @Table(name = "products")
 class Product {
 
@@ -40,6 +47,9 @@ class Product {
 
     @Column(name = "flat_delivery_fee", precision = 10, scale = 2)
     private BigDecimal flatDeliveryFee;
+
+    @Column(name = "thumbnail_image_id")
+    private Long thumbnailImageId;
 
     @Column(name = "is_active", nullable = false)
     private boolean isActive = true;
@@ -115,6 +125,14 @@ class Product {
 
     void setFlatDeliveryFee(BigDecimal flatDeliveryFee) {
         this.flatDeliveryFee = flatDeliveryFee;
+    }
+
+    Long getThumbnailImageId() {
+        return thumbnailImageId;
+    }
+
+    void setThumbnailImageId(Long thumbnailImageId) {
+        this.thumbnailImageId = thumbnailImageId;
     }
 
     boolean isActive() {

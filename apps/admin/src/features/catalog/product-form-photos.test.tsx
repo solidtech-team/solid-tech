@@ -1,0 +1,279 @@
+import type { Category, ProductDetail } from "@solid-tech/api-client";
+import { getGetStaffProductQueryKey } from "@solid-tech/api-client";
+import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import { createMemoryHistory, createRouter, RouterProvider } from "@tanstack/react-router";
+import { act } from "react";
+import { createRoot } from "react-dom/client";
+import { afterEach, beforeEach, describe, expect, test, vi } from "vite-plus/test";
+import { savePhotosInBackground } from "@/features/catalog/save-photos-in-background";
+import { routeTree } from "@/routeTree.gen";
+
+(globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
+
+// The test DOM can't open images. Cropping waits for `finishCropping` when a test sets it.
+let finishCropping: Promise<void> | undefined;
+vi.mock("@/features/catalog/photo-image", async (importOriginal) => ({
+  ...(await importOriginal<object>()),
+  readPhoto: () => Promise.resolve({ width: 1600, height: 1200, close: () => {} }),
+  makePhotoFiles: async () => {
+    await finishCropping;
+    return { large: new Blob(["large"]), small: new Blob(["small"]) };
+  },
+}));
+
+const categories: Category[] = [
+  { id: 1, parentId: null, name: "Mice", slug: "mice", isActive: true, activeProductCount: 1 },
+];
+
+const savedProduct: ProductDetail = {
+  id: 7,
+  categoryId: 1,
+  categoryName: "Mice",
+  name: "Smallwolf Mouse",
+  slug: "smallwolf-mouse",
+  description: null,
+  warrantyDays: 7,
+  flatDeliveryFee: null,
+  isActive: true,
+  options: [],
+  variants: [{ id: 10, price: "25.00", stockOnHand: 0, isActive: true, optionValues: [] }],
+  photos: [{ id: 50, url: "/media/50.webp", smallUrl: "/media/50-640.webp" }],
+  thumbnailPhotoId: 50,
+};
+
+const otherProduct: ProductDetail = {
+  ...savedProduct,
+  id: 8,
+  name: "Keyboard",
+  slug: "keyboard",
+  photos: [],
+  thumbnailPhotoId: null,
+};
+
+let product: ProductDetail;
+/** Every change sent to the API, in order. */
+let changes: string[];
+let createAnswer: () => Response;
+let offline: boolean;
+let queryClient: QueryClient;
+let unmount = () => {};
+
+beforeEach(() => {
+  finishCropping = undefined;
+  product = savedProduct;
+  changes = [];
+  createAnswer = () => Response.json(savedProduct, { status: 201 });
+  offline = false;
+  vi.stubGlobal(
+    "URL",
+    Object.assign(URL, { createObjectURL: () => "blob:x", revokeObjectURL() {} }),
+  );
+  vi.stubGlobal("fetch", (url: string, init?: RequestInit) => {
+    const path = url.replace(/^.*\/api\/v1\/staff/, "");
+    const method = init?.method ?? "GET";
+    if (method !== "GET") changes.push(`${method} ${path}`);
+    if (offline && method !== "GET") return Promise.reject(new TypeError("Failed to fetch"));
+    return Promise.resolve(answer(method, path));
+  });
+});
+
+function answer(method: string, path: string): Response {
+  if (path === "/session") {
+    return Response.json({ id: 1, fullName: "Chanthy Admin", username: "chanthy", role: "admin" });
+  }
+  if (path === "/categories") return Response.json(categories);
+  if (path === "/products" && method === "POST") return createAnswer();
+  if (path.endsWith("/photos")) {
+    return Response.json({ id: 51, url: "/a", smallUrl: "/b" }, { status: 201 });
+  }
+  if (path === "/products/7") return Response.json(product);
+  if (path === "/products/8") return Response.json(otherProduct);
+  if (method === "DELETE") return new Response(null, { status: 204 });
+  return Response.json({ items: [], page: 0, size: 20, totalItems: 0, totalPages: 0 });
+}
+
+afterEach(() => {
+  unmount();
+  vi.unstubAllGlobals();
+  document.body.innerHTML = "";
+});
+
+async function openPage(path: string) {
+  queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+  const router = createRouter({
+    routeTree,
+    history: createMemoryHistory({ initialEntries: [path] }),
+    context: { queryClient },
+  });
+  const container = document.createElement("div");
+  document.body.append(container);
+  const root = createRoot(container);
+  unmount = () => act(() => root.unmount());
+  await act(async () =>
+    root.render(
+      <QueryClientProvider client={queryClient}>
+        <RouterProvider router={router} />
+      </QueryClientProvider>,
+    ),
+  );
+  await settled(() =>
+    expect(document.querySelector("#product-category option + option")).toBeTruthy(),
+  );
+  return router;
+}
+
+const settled = (check: () => void) => act(() => vi.waitFor(check, { timeout: 3000 }));
+const button = (label: string) =>
+  [...document.querySelectorAll<HTMLButtonElement>("button")].find(
+    (element) => element.textContent?.trim() === label,
+  );
+const saveButton = () => document.querySelector<HTMLButtonElement>("button[type=submit]")!;
+const save = () => act(async () => saveButton().click());
+
+async function fill(id: string, value: string) {
+  const input = document.querySelector<HTMLInputElement | HTMLSelectElement>(`#${id}`)!;
+  await act(async () => {
+    const prototype = Object.getPrototypeOf(input) as object;
+    Object.getOwnPropertyDescriptor(prototype, "value")!.set!.call(input, value);
+    input.dispatchEvent(new Event("input", { bubbles: true }));
+    input.dispatchEvent(new Event("change", { bubbles: true }));
+  });
+}
+
+async function pickPhoto() {
+  const input = document.querySelector<HTMLInputElement>("input[type=file]")!;
+  const files = [new File(["x"], "mouse.jpg", { type: "image/jpeg" })];
+  Object.defineProperty(input, "files", { configurable: true, value: files });
+  await act(async () => {
+    input.dispatchEvent(new Event("change", { bubbles: true }));
+  });
+}
+
+async function fillNewProduct() {
+  await fill("product-name", "Smallwolf Mouse");
+  await fill("product-category", "1");
+  await fill("product-price", "25.00");
+}
+
+describe("photos in the product form", () => {
+  test("a new product is created first, then its photos upload from the Products page", async () => {
+    const router = await openPage("/products/new");
+    await fillNewProduct();
+    await pickPhoto();
+    expect(changes).toEqual([]);
+
+    await save();
+
+    await settled(() =>
+      expect(changes).toEqual([
+        "POST /products",
+        "POST /products/7/photos",
+        "PUT /products/7/thumbnail",
+      ]),
+    );
+    expect(router.state.location.pathname).toBe("/products");
+  });
+
+  test("nothing uploads when the product can't be created, and its photos stay", async () => {
+    createAnswer = () => Response.json({ code: "PRODUCT_SLUG_CONFLICT" }, { status: 409 });
+    const router = await openPage("/products/new");
+    await fillNewProduct();
+    await pickPhoto();
+
+    await save();
+
+    await settled(() =>
+      expect(document.body.textContent).toContain("That product name was just taken."),
+    );
+    expect(changes).toEqual(["POST /products"]);
+    expect(router.state.location.pathname).toBe("/products/new");
+    expect(document.querySelector('[aria-label="Options for photo 1"]')).not.toBeNull();
+  });
+
+  test("editing a product saves it, then its photo changes", async () => {
+    await openPage("/products/7/edit");
+    await pickPhoto();
+
+    await save();
+
+    await settled(() => expect(changes).toEqual(["PATCH /products/7", "POST /products/7/photos"]));
+  });
+
+  test("a photo picked for one product doesn't follow the admin to another", async () => {
+    const router = await openPage("/products/7/edit");
+    const open = async (id: string, name: string) => {
+      await act(() => router.navigate({ to: "/products/$id/edit", params: { id } }));
+      await settled(() =>
+        expect(document.querySelector<HTMLInputElement>("#product-name")?.value).toBe(name),
+      );
+    };
+    await open("8", "Keyboard");
+    await pickPhoto();
+    expect(document.querySelectorAll("[data-photo-button]")).toHaveLength(1);
+
+    // As "Open product" in a toast does; product 7 is cached, so its form shows at once.
+    await open("7", "Smallwolf Mouse");
+
+    expect(document.querySelectorAll("[data-photo-button]")).toHaveLength(1);
+    expect(document.querySelector('img[alt="Photo 2, not saved yet"]')).toBeNull();
+  });
+
+  test("a link being added to one product closes when a toast opens another", async () => {
+    const router = await openPage("/products/8/edit");
+    await settled(() => expect(button("Add link")).toBeTruthy());
+    offline = true;
+    await act(() =>
+      savePhotosInBackground({
+        productId: 7,
+        changes: { removedIds: [50], added: [] },
+        queryClient,
+        openProduct: () => void router.navigate({ to: "/products/$id/edit", params: { id: "7" } }),
+      }),
+    );
+    offline = false;
+    await act(async () => button("Add link")!.click());
+    await settled(() => expect(document.querySelector("#product-link-url")).not.toBeNull());
+    await fill("product-link-url", "https://item.taobao.com/item.htm?id=8");
+
+    await act(async () => button("Open product")!.click());
+
+    await settled(() =>
+      expect(document.querySelector<HTMLInputElement>("#product-name")?.value).toBe(
+        "Smallwolf Mouse",
+      ),
+    );
+    expect(document.querySelector("#product-link-url")).toBeNull();
+  });
+
+  test("saving waits for a photo that is still being cropped", async () => {
+    let finish = () => {};
+    finishCropping = new Promise((resolve) => (finish = resolve));
+    await openPage("/products/7/edit");
+    await pickPhoto();
+    expect(saveButton().disabled).toBe(true);
+
+    await act(async () => finish());
+
+    await settled(() => expect(saveButton().disabled).toBe(false));
+  });
+
+  test("an earlier upload that finishes shows its photo and keeps what was typed", async () => {
+    await openPage("/products/7/edit");
+    await fill("product-name", "Smallwolf Mouse Pro");
+
+    product = {
+      ...savedProduct,
+      photos: [...savedProduct.photos, { id: 51, url: "/a", smallUrl: "/b" }],
+    };
+    await act(() =>
+      queryClient.invalidateQueries({ queryKey: getGetStaffProductQueryKey(savedProduct.id) }),
+    );
+
+    await settled(() =>
+      expect(document.querySelector('[aria-label="Options for photo 2"]')).not.toBeNull(),
+    );
+    expect(document.querySelector<HTMLInputElement>("#product-name")!.value).toBe(
+      "Smallwolf Mouse Pro",
+    );
+  });
+});

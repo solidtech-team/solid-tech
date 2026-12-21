@@ -492,6 +492,8 @@ describe("ProductsPage variant search", () => {
                 optionValues: [],
               },
             ],
+            photos: [],
+            thumbnailPhotoId: null,
           });
         }
         if (url.endsWith("/api/v1/staff/products/7") && method === "PATCH") {
@@ -516,7 +518,12 @@ describe("ProductsPage variant search", () => {
                 optionValues: [],
               },
             ],
+            photos: [],
+            thumbnailPhotoId: null,
           });
+        }
+        if (url.endsWith("/api/v1/staff/products/7/links")) {
+          return jsonResponse({ items: [] });
         }
         if (url.endsWith("/api/v1/staff/categories")) {
           return jsonResponse([

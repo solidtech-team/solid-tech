@@ -19,6 +19,7 @@ import {
 } from "@solid-tech/ui/components/callout";
 import { Card, CardFooter } from "@solid-tech/ui/components/card";
 import { Input } from "@solid-tech/ui/components/input";
+import { PhotoTile } from "@solid-tech/ui/components/photo-tile";
 import { Select } from "@solid-tech/ui/components/select";
 import {
   Table,
@@ -414,22 +415,25 @@ function ProductTableRow({
       )}
     >
       <TableCell className="py-3">
-        <div className="min-w-0">
-          {isAdmin ? (
-            <Link
-              to="/products/$id/edit"
-              params={{ id: String(product.id) }}
-              className="block type-label text-ink no-underline hover:text-primary"
-            >
-              {product.name}
-            </Link>
-          ) : (
-            <span className="block type-label text-ink">{product.name}</span>
-          )}
-          <span className="block type-caption text-ink-muted tabular-nums">
-            /p/{product.slug}
-            {product.variantCount > 1 ? ` · ${product.variantCount} variants` : ""}
-          </span>
+        <div className="flex items-center gap-3">
+          <PhotoTile src={product.thumbnailUrl} className="size-10 rounded-sm" />
+          <div className="min-w-0">
+            {isAdmin ? (
+              <Link
+                to="/products/$id/edit"
+                params={{ id: String(product.id) }}
+                className="block type-label text-ink no-underline hover:text-primary"
+              >
+                {product.name}
+              </Link>
+            ) : (
+              <span className="block type-label text-ink">{product.name}</span>
+            )}
+            <span className="block type-caption text-ink-muted tabular-nums">
+              /p/{product.slug}
+              {product.variantCount > 1 ? ` · ${product.variantCount} variants` : ""}
+            </span>
+          </div>
         </div>
       </TableCell>
       <TableCell className="py-3 type-body-sm text-ink">{product.categoryName}</TableCell>
@@ -477,8 +481,9 @@ function ProductStackedRow({ product, isAdmin }: { product: ProductSummary; isAd
   const badge = stockBadge(product.totalStockOnHand);
   const content = (
     <>
-      <div className="flex items-start justify-between gap-3">
-        <div className="min-w-0">
+      <div className="flex items-start gap-3">
+        <PhotoTile src={product.thumbnailUrl} className="size-10 rounded-sm" />
+        <div className="min-w-0 flex-1">
           <p className="type-label text-ink">{product.name}</p>
           <p className="type-caption text-ink-muted tabular-nums">
             {product.categoryName} · /p/{product.slug}

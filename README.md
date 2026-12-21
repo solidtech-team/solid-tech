@@ -135,6 +135,12 @@ Then open:
 
 Port 8080 taken by another app? Add `-Dspring-boot.run.arguments=--server.port=8081`.
 
+### Product photos
+
+The API keeps uploaded photos in `apps/api/data/media/` (not in git) and serves them from
+`/media`. `MEDIA_DIR` in `.env` moves the folder. Before the store goes live, photos move to
+Cloudflare R2: [#146](https://github.com/solidtech-team/solid-tech/issues/146).
+
 ### The first admin
 
 There is no sign-up: an admin creates every staff account. So that someone can sign in at all,
@@ -205,7 +211,7 @@ CAT-1's create category; until it lands, `ValidationProblemTest` in `apps/api` s
 ## Run the frontends
 
 Both apps are Vite+ projects in the pnpm workspace. Start the API first; each dev server
-forwards `/api` to it.
+forwards `/api` and `/media` (product photos) to it.
 
 ```bash
 pnpm dev:admin        # admin + POS (Vite + React SPA)        http://localhost:5173
