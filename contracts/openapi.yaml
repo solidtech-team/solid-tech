@@ -1002,6 +1002,62 @@ paths:
             application/problem+json:
               schema:
                 $ref: "#/components/schemas/ProblemDetail"
+  /api/v1/staff/stock/{variantId}/movements:
+    parameters:
+      - name: variantId
+        in: path
+        required: true
+        schema:
+          type: integer
+          format: int64
+    get:
+      tags: [stock]
+      operationId: listStockMovements
+      summary: List everything that changed a variant's stock, newest first
+      description: An archived variant is there for admins only. Never includes cost.
+      parameters:
+        - name: page
+          in: query
+          required: false
+          schema:
+            type: integer
+            format: int32
+            minimum: 0
+            default: 0
+        - name: size
+          in: query
+          required: false
+          schema:
+            type: integer
+            format: int32
+            minimum: 1
+            maximum: 50
+            default: 20
+      responses:
+        "200":
+          description: A page of stock movements.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/StockMovementPage"
+        "400":
+          description: Invalid paging parameters.
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+        "401":
+          description: Not signed in.
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+        "404":
+          description: No such variant, or it is archived and the caller is an employee (code NOT_FOUND).
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
   /api/v1/staff/stock/{variantId}/count-corrections:
     parameters:
       - name: variantId
@@ -1893,6 +1949,11 @@ components:
         isActive:
           type: boolean
           description: True when both the product and the variant are active.
+        lastChange:
+          description: The newest movement, or null when the stock never changed.
+          oneOf:
+            - $ref: "#/components/schemas/StockMovement"
+            - type: "null"
     StockPage:
       type: object
       required: [items, page, size, totalItems, totalPages]
@@ -1973,6 +2034,26 @@ components:
         createdAt:
           type: string
           format: date-time
+    StockMovementPage:
+      type: object
+      required: [items, page, size, totalItems, totalPages]
+      properties:
+        items:
+          type: array
+          items:
+            $ref: "#/components/schemas/StockMovement"
+        page:
+          type: integer
+          format: int32
+        size:
+          type: integer
+          format: int32
+        totalItems:
+          type: integer
+          format: int64
+        totalPages:
+          type: integer
+          format: int32
     AdminVariantSearchItem:
       type: object
       required:

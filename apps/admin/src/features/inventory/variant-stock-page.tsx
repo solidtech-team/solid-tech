@@ -10,16 +10,17 @@ import {
 import { Card, CardContent } from "@solid-tech/ui/components/card";
 import { PhotoTile } from "@solid-tech/ui/components/photo-tile";
 import { useQueryClient } from "@tanstack/react-query";
-import { Link, useLocation } from "@tanstack/react-router";
+import { Link, useLocation, useNavigate } from "@tanstack/react-router";
 import { ArrowLeftIcon } from "lucide-react";
 import { useState, type ReactNode } from "react";
 import { LoadError } from "@/components/load-error";
 import { CountDialog } from "@/features/inventory/count-dialog";
+import { MovementsPanel } from "@/features/inventory/movements-panel";
 import { SaleState } from "@/features/inventory/stock-page";
 import { cn } from "@/lib/utils";
 
 /** One variant's stock on hand, reserved and available (business-flow, Stock ledger). */
-export function VariantStockPage({ variantId }: { variantId: number }) {
+export function VariantStockPage({ variantId, page }: { variantId: number; page: number }) {
   const isValidId = Number.isInteger(variantId) && variantId > 0;
   const stockQuery = useGetVariantStock(variantId, {
     query: {
@@ -48,7 +49,7 @@ export function VariantStockPage({ variantId }: { variantId: number }) {
             </Card>
           )}
           {item ? (
-            <VariantStock item={item} />
+            <VariantStock item={item} page={page} />
           ) : (
             !stockQuery.isError && (
               <Card>
@@ -64,7 +65,8 @@ export function VariantStockPage({ variantId }: { variantId: number }) {
   );
 }
 
-function VariantStock({ item }: { item: StockItem }) {
+function VariantStock({ item, page }: { item: StockItem; page: number }) {
+  const navigate = useNavigate({ from: "/stock/$variantId" });
   const queryClient = useQueryClient();
   const [isCounting, setIsCounting] = useState(false);
   const [savedMessage, setSavedMessage] = useState("");
@@ -97,6 +99,8 @@ function VariantStock({ item }: { item: StockItem }) {
         onSaved={(movement) => {
           setIsCounting(false);
           setSavedMessage(`Count saved. Stock on hand is now ${movement.stockAfter}.`);
+          // The new movement is on the first page.
+          void navigate({ search: {}, state: true, replace: true });
           // Products, searches and the stock pages all show stock, so none of them is fresh now.
           void queryClient.invalidateQueries();
         }}
@@ -116,6 +120,8 @@ function VariantStock({ item }: { item: StockItem }) {
           </StockTile>
         )}
       </dl>
+
+      <MovementsPanel variantId={item.variantId} page={page} />
     </>
   );
 }

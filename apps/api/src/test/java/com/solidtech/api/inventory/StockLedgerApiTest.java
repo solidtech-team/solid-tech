@@ -53,6 +53,7 @@ class StockLedgerApiTest {
     private long employeeId;
     private Cookie adminSession;
     private Cookie employeeSession;
+    private long categoryId;
     private long mouseId;
 
     @BeforeEach
@@ -61,19 +62,8 @@ class StockLedgerApiTest {
         employeeId = insertStaff("Sophea Chan", "sophea", "employee");
         adminSession = signIn("chanthy");
         employeeSession = signIn("sophea");
-        long categoryId = categoryService.create("Mice", null).id();
-        mouseId =
-                productService
-                        .create(
-                                "Smallwolf Mouse",
-                                categoryId,
-                                null,
-                                180,
-                                null,
-                                new BigDecimal("29.00"))
-                        .variants()
-                        .getFirst()
-                        .id();
+        categoryId = categoryService.create("Mice", null).id();
+        mouseId = createVariant("Smallwolf Mouse");
     }
 
     @AfterEach
@@ -216,15 +206,93 @@ class StockLedgerApiTest {
 
     @Test
     void onlyAnAdminCorrectsAnArchivedVariant() {
-        jdbc.sql("update product_variants set is_active = false where id = :id")
-                .param("id", mouseId)
-                .update();
+        archiveMouse();
 
         assertProblem(
                 correctCount(employeeSession, 2, 0, "Counted 2"),
                 HttpStatus.NOT_FOUND,
                 "NOT_FOUND");
         assertThat(correctCount(adminSession, 2, 0, "Counted 2")).hasStatus(HttpStatus.CREATED);
+    }
+
+    @Test
+    void theHistoryListsMovementsNewestFirstInPages() {
+        correctCount(employeeSession, 14, 0, "First count");
+        correctCount(adminSession, 12, 14, "2 missing");
+        correctCount(employeeSession, 13, 12, "Found 1");
+
+        assertThat(movements(employeeSession, 0, 2))
+                .hasStatusOk()
+                .bodyJson()
+                .isLenientlyEqualTo(
+                        """
+                        {
+                          "items": [
+                            {"quantityChange": 1, "stockAfter": 13, "createdByName": "Sophea Chan"},
+                            {"quantityChange": -2, "stockAfter": 12, "createdByName": "Chanthy Admin"}
+                          ],
+                          "totalItems": 3,
+                          "totalPages": 2
+                        }
+                        """);
+        assertThat(movements(employeeSession, 1, 2))
+                .bodyJson()
+                .extractingPath("$.items[*].note")
+                .asArray()
+                .containsExactly("First count");
+    }
+
+    @Test
+    void theHistoryOfAnArchivedVariantIsForAdmins() {
+        archiveMouse();
+
+        assertProblem(movements(employeeSession, 0, 20), HttpStatus.NOT_FOUND, "NOT_FOUND");
+        assertThat(movements(adminSession, 0, 20)).hasStatusOk();
+        assertProblem(movements(null, 0, 20), HttpStatus.UNAUTHORIZED, "UNAUTHENTICATED");
+    }
+
+    @Test
+    void theStockListShowsEachVariantsLastChange() {
+        long padId = createVariant("Desk Pad");
+        correctCount(employeeSession, 14, 0, "First count");
+        correctCount(adminSession, 12, 14, "2 missing");
+
+        assertThat(mvc.get().uri("/api/v1/staff/stock").cookie(employeeSession))
+                .hasStatusOk()
+                .bodyJson()
+                .isLenientlyEqualTo(
+                        """
+                        {
+                          "items": [
+                            {"variantId": %d, "lastChange": null},
+                            {
+                              "variantId": %d,
+                              "lastChange": {
+                                "quantityChange": -2,
+                                "reason": "count_correction",
+                                "createdByName": "Chanthy Admin"
+                              }
+                            }
+                          ]
+                        }
+                        """
+                                .formatted(padId, mouseId));
+    }
+
+    @Test
+    void aMovementTheSystemMadeHasNoName() {
+        jdbc.sql(
+                        """
+                        insert into stock_movements (variant_id, quantity_change, stock_after, reason)
+                        values (:variantId, 10, 10, 'received')
+                        """)
+                .param("variantId", mouseId)
+                .update();
+
+        assertThat(movements(employeeSession, 0, 20))
+                .bodyJson()
+                .extractingPath("$.items[0].createdByName")
+                .isNull();
     }
 
     @Test
@@ -257,6 +325,29 @@ class StockLedgerApiTest {
                                 .param("note", note)
                                 .update())
                 .isInstanceOf(DataIntegrityViolationException.class);
+    }
+
+    private long createVariant(String productName) {
+        return productService
+                .create(productName, categoryId, null, 180, null, new BigDecimal("29.00"))
+                .variants()
+                .getFirst()
+                .id();
+    }
+
+    private void archiveMouse() {
+        jdbc.sql("update product_variants set is_active = false where id = :id")
+                .param("id", mouseId)
+                .update();
+    }
+
+    private MvcTestResult movements(Cookie session, int page, int size) {
+        MockMvcTester.MockMvcRequestBuilder request =
+                mvc.get()
+                        .uri("/api/v1/staff/stock/{id}/movements", mouseId)
+                        .param("page", String.valueOf(page))
+                        .param("size", String.valueOf(size));
+        return (session == null ? request : request.cookie(session)).exchange();
     }
 
     private MvcTestResult correctCount(

@@ -3,6 +3,7 @@ import { act } from "react";
 import { afterEach, describe, expect, test, vi } from "vite-plus/test";
 import {
   button,
+  movementPage,
   openApp,
   problem,
   waitForText,
@@ -33,9 +34,10 @@ const correction: StockMovement = {
 
 /** Opens the mouse's stock page and its count dialog; `save` answers the POST. */
 async function openCountDialog(save: (request: ApiRequest) => unknown, item = () => mouse) {
-  const { container } = await openApp("/stock/42", (request) =>
-    request.method === "POST" ? save(request) : item(),
-  );
+  const { container } = await openApp("/stock/42", (request) => {
+    if (request.method === "POST") return save(request);
+    return request.path.endsWith("/movements") ? movementPage([]) : item();
+  });
   await waitForText(container, "Units in the shop");
   await act(async () => button(container, "Correct count").click());
   await waitForText(document.body, "In the system");

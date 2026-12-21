@@ -37,10 +37,33 @@ describe("StockPage", () => {
     await waitForText(container, "Smallwolf Mouse");
 
     const cells = [...container.querySelectorAll("tbody td")].map((cell) => cell.textContent);
-    expect(cells).toEqual(["Smallwolf MouseBlack", "14", "1 reserved", "13"]);
+    expect(cells).toEqual(["Smallwolf MouseBlack", "14", "1 reserved", "13", "None yet"]);
     const stackedRow = container.querySelector("main li")?.textContent;
     expect(stackedRow).toContain("On hand 14 · Available 13");
     expect(stackedRow).toContain("1 reserved");
+  });
+
+  test("shows the last change of a variant whose stock changed", async () => {
+    const { container } = await openStock("/stock", () =>
+      stockPage([
+        {
+          ...mouse,
+          lastChange: {
+            id: 9,
+            quantityChange: 20,
+            stockAfter: 14,
+            reason: "received",
+            createdAt: "2025-12-01T06:05:00Z",
+          },
+        },
+      ]),
+    );
+
+    await waitForText(container, "Smallwolf Mouse");
+
+    expect(container.querySelector("tbody td:last-child")?.textContent).toBe(
+      "Received+201 Dec 2025 13:05",
+    );
   });
 
   test("a fully reserved variant is out of stock and still shows what is reserved", async () => {
@@ -71,7 +94,7 @@ describe("StockPage", () => {
     expect(sections).toHaveLength(2);
     expect(sections[1]?.querySelector("th")?.textContent).toBe("Archived, not for sale");
     const cells = [...sections[1]!.querySelectorAll("td")].map((cell) => cell.textContent);
-    expect(cells).toEqual(["Smallwolf MouseBlack", "3", "0", "Archived"]);
+    expect(cells).toEqual(["Smallwolf MouseBlack", "3", "0", "Archived", "None yet"]);
     const archivedRow = container.querySelector("main section li")?.textContent;
     expect(archivedRow).toContain("On hand 3");
     expect(archivedRow).not.toContain("Available");

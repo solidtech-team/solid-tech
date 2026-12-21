@@ -1,4 +1,9 @@
-import { useListStock, type StockFilter, type StockItem } from "@solid-tech/api-client";
+import {
+  useListStock,
+  type StockFilter,
+  type StockItem,
+  type StockMovement,
+} from "@solid-tech/api-client";
 import { Badge } from "@solid-tech/ui/components/badge";
 import { Button, buttonVariants } from "@solid-tech/ui/components/button";
 import { Card } from "@solid-tech/ui/components/card";
@@ -19,6 +24,8 @@ import type { MouseEvent, ReactNode } from "react";
 import { LoadError } from "@/components/load-error";
 import { Pager } from "@/components/pager";
 import { SearchBox } from "@/components/search-box";
+import { Change, ReasonBadge } from "@/features/inventory/movements-panel";
+import { formatShopDateTime } from "@/lib/phnom-penh-time";
 import { useStaffSession } from "@/lib/staff-session";
 import { cn } from "@/lib/utils";
 
@@ -191,10 +198,11 @@ function StockRows({ items }: { items: StockItem[] }) {
         <Table>
           <TableHeader>
             <TableRow>
-              <TableHead className="w-1/2">Variant</TableHead>
+              <TableHead className="w-2/5">Variant</TableHead>
               <TableHead className="text-right">On hand</TableHead>
               <TableHead className="text-right">Reserved</TableHead>
               <TableHead className="text-right">Available</TableHead>
+              <TableHead className="pl-6">Last change</TableHead>
             </TableRow>
           </TableHeader>
           {active.length > 0 && (
@@ -207,7 +215,7 @@ function StockRows({ items }: { items: StockItem[] }) {
           {archived.length > 0 && (
             <TableBody className="border-t border-line bg-surface-sunken">
               <TableRow className="hover:bg-transparent">
-                <TableHead colSpan={4} scope="rowgroup">
+                <TableHead colSpan={5} scope="rowgroup">
                   {ARCHIVED_HEADING}
                 </TableHead>
               </TableRow>
@@ -265,6 +273,13 @@ function StockTableRow({ item }: { item: StockItem }) {
           <span className="font-semibold">{item.available}</span>
         )}
       </TableCell>
+      <TableCell className="py-3 pl-6">
+        {item.lastChange ? (
+          <LastChange movement={item.lastChange} />
+        ) : (
+          <span className="text-ink-muted">None yet</span>
+        )}
+      </TableCell>
     </TableRow>
   );
 }
@@ -311,6 +326,20 @@ function ReservedBadge({ quantity }: { quantity: number }) {
     <Badge tone="brand" className="tabular-nums">
       {quantity} reserved
     </Badge>
+  );
+}
+
+function LastChange({ movement }: { movement: StockMovement }) {
+  return (
+    <div className="flex flex-col gap-1">
+      <div className="flex items-center gap-2">
+        <ReasonBadge movement={movement} />
+        <Change movement={movement} />
+      </div>
+      <time dateTime={movement.createdAt} className="type-caption text-ink-muted tabular-nums">
+        {formatShopDateTime(movement.createdAt)}
+      </time>
+    </div>
   );
 }
 

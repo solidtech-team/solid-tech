@@ -6,6 +6,7 @@ import com.solidtech.api.generated.model.CorrectStockCountRequest;
 import com.solidtech.api.generated.model.StockFilter;
 import com.solidtech.api.generated.model.StockItem;
 import com.solidtech.api.generated.model.StockMovement;
+import com.solidtech.api.generated.model.StockMovementPage;
 import com.solidtech.api.generated.model.StockMovementReason;
 import com.solidtech.api.generated.model.StockPage;
 import com.solidtech.api.platform.security.CurrentStaff;
@@ -31,7 +32,7 @@ class StockController implements StockApi {
     @Override
     public ResponseEntity<StockPage> listStock(
             String q, StockFilter show, Integer page, Integer size) {
-        ProductService.VariantStockPageView result =
+        StockService.StockItemPageView result =
                 service.list(q, toFilter(show), currentStaff.isAdmin(), PageRequest.of(page, size));
         return ResponseEntity.ok(toPageModel(result));
     }
@@ -39,6 +40,21 @@ class StockController implements StockApi {
     @Override
     public ResponseEntity<StockItem> getVariantStock(Long variantId) {
         return ResponseEntity.ok(toItemModel(service.get(variantId, currentStaff.isAdmin())));
+    }
+
+    @Override
+    public ResponseEntity<StockMovementPage> listStockMovements(
+            Long variantId, Integer page, Integer size) {
+        StockService.StockMovementPageView result =
+                service.listMovements(
+                        variantId, currentStaff.isAdmin(), PageRequest.of(page, size));
+        return ResponseEntity.ok(
+                new StockMovementPage(
+                        result.items().stream().map(StockController::toMovementModel).toList(),
+                        result.page(),
+                        result.size(),
+                        result.totalItems(),
+                        result.totalPages()));
     }
 
     @Override
@@ -61,7 +77,7 @@ class StockController implements StockApi {
                 : ProductService.StockFilter.valueOf(show.getValue());
     }
 
-    private static StockPage toPageModel(ProductService.VariantStockPageView view) {
+    private static StockPage toPageModel(StockService.StockItemPageView view) {
         return new StockPage(
                 view.items().stream().map(StockController::toItemModel).toList(),
                 view.page(),
@@ -70,17 +86,19 @@ class StockController implements StockApi {
                 view.totalPages());
     }
 
-    private static StockItem toItemModel(ProductService.VariantStockView view) {
+    private static StockItem toItemModel(StockService.StockItemView view) {
+        ProductService.VariantStockView stock = view.stock();
         return new StockItem(
-                        view.variantId(),
-                        view.productId(),
-                        view.productName(),
-                        view.onHand(),
-                        view.reserved(),
-                        view.available(),
-                        view.isActive())
-                .variantLabel(view.variantLabel())
-                .thumbnailUrl(view.thumbnailUrl());
+                        stock.variantId(),
+                        stock.productId(),
+                        stock.productName(),
+                        stock.onHand(),
+                        stock.reserved(),
+                        stock.available(),
+                        stock.isActive())
+                .variantLabel(stock.variantLabel())
+                .thumbnailUrl(stock.thumbnailUrl())
+                .lastChange(view.lastChange() == null ? null : toMovementModel(view.lastChange()));
     }
 
     private static StockMovement toMovementModel(StockService.StockMovementView view) {

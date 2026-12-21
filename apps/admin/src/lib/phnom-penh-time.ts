@@ -28,3 +28,17 @@ export function formatShopDate(iso: string, now: Date = new Date()): string {
     ? `${target.day} ${target.month}`
     : `${target.day} ${target.month} ${target.year}`;
 }
+
+const shopTime = new Intl.DateTimeFormat("en-GB", {
+  timeZone: PHNOM_PENH_TIME_ZONE,
+  hour: "2-digit",
+  minute: "2-digit",
+});
+
+/** "Today 13:05" or "1 Dec 16:30", on the shop's clock. */
+export function formatShopDateTime(iso: string, now: Date = new Date()): string {
+  const day = formatShopDate(iso, now);
+  if (!day) return "";
+  const isToday = day === formatShopDate(now.toISOString(), now);
+  return `${isToday ? "Today" : day} ${shopTime.format(new Date(iso))}`;
+}

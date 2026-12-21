@@ -1,3 +1,4 @@
+import type { StockMovement, StockMovementPage } from "@solid-tech/api-client";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { createMemoryHistory, createRouter, RouterProvider } from "@tanstack/react-router";
 import { act } from "react";
@@ -20,6 +21,13 @@ export function problem(status: number, code: string): Response {
     status,
     headers: { "Content-Type": "application/problem+json" },
   });
+}
+
+export function movementPage(
+  items: StockMovement[],
+  more: Partial<StockMovementPage> = {},
+): StockMovementPage {
+  return { items, page: 0, size: 20, totalItems: items.length, totalPages: 1, ...more };
 }
 
 /** Opens the whole app at `url`, signed in as an employee; `answer` stands in for the API. */
