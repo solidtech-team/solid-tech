@@ -347,7 +347,7 @@ function CategoryRow({
         {childSummary && <span className="block type-caption text-ink-muted">{childSummary}</span>}
       </TableCell>
       <TableCell className="py-2 text-right">
-        <div className="inline-flex flex-wrap items-center justify-end gap-x-2 gap-y-1">
+        <div className="inline-flex items-center justify-end gap-2">
           {category.isActive && !isSubCategory && (
             <Button
               type="button"
@@ -373,7 +373,9 @@ function CategoryRow({
           ) : (
             <>
               {unarchiveBlockedByParent && (
-                <span className="type-caption text-ink-muted">Unarchive {parentName} first.</span>
+                <span className="min-w-28 type-caption wrap-anywhere whitespace-normal text-ink-muted">
+                  Unarchive {parentName} first.
+                </span>
               )}
               <Button
                 type="button"
