@@ -118,7 +118,7 @@ Each movement records: the variant, the change (+ in, − out), the stock after 
 | `return_restock` | A change-of-mind return that is complete and undamaged | + | return |
 | `warranty_replacement` | A new unit is given for a defective one | − | return |
 | `damaged` | A unit is found broken in the store | − | note required |
-| `gift` | A giveaway outside any order | − | note |
+| `gift` | A giveaway outside any order | − | note required |
 | `count_correction` | A physical count differs from the system | + or − | note required |
 
 **Rules:**
@@ -126,7 +126,11 @@ Each movement records: the variant, the change (+ in, − out), the stock after 
 - The movement row and the new `stock_on_hand` are saved in the same database transaction. They can never disagree.
 - Stock can never go below zero (see Reservations and overselling).
 - Movements are never edited or deleted. A mistake is fixed with a new movement.
-- The employee may record a count correction with a reason. Admins are notified of every manual change (`damaged`, `gift`, `count_correction`).
+- The employee may record a count correction with a reason, on active variants. Only an admin records `damaged` and `gift`, or changes the stock of an archived variant. Admins are notified of every manual change (`damaged`, `gift`, `count_correction`).
+- **A manual change is checked against the number the person saw.** If the stock on hand changed while they were counting or typing, nothing is saved: they see the new number and check again.
+- **A count correction or a damaged unit may cut into reserved units**, down to 0 on hand, because it records what is really on the shelf; the screen warns first. A gift is a choice, so it can only use available units.
+- **What to count:** everything on the shelf, reserved units included. Items set aside for a paid order aren't counted: their stock already left at `confirmed`.
+- **A damaged unit is a full loss.** It can't be sold, and the store in China doesn't replace it.
 
 **Example:** 10 black mice on hand. A walk-in buys 2: `sale` −2, stock 8. Sunday's count finds 7: `count_correction` −1, note "1 missing after Sunday count", stock 7.
 
@@ -153,7 +157,8 @@ A website order holds its items for 30 minutes, so nobody else can buy the same 
 - **Online reservations win over walk-ins.** If the last unit is reserved, the POS can't sell it.
 - The employee can **ask to release** a reservation for a walk-in customer, the same way as a discount: they tap **Ask to release**, the bot posts the order code and item to the admin group, an admin replies in the chat, and the employee releases it, picking the admin who decided and a reason. The reservation becomes `released`.
 - A release works only on a `pending` or `acknowledged` order with no payment recorded. The bot's message shows the order's status and how long its hold has left, so the admin can judge.
-- The released item is taken off the website order, and its total and delivery fee are recalculated; if the item is part of a bundle, the whole bundle comes off. An order left with nothing becomes `cancelled` (reason: released for a walk-in). The release dialog reminds staff to tell the customer in Telegram, with a line to copy that gives the new total. When the customer pays, Confirm always works, because the order holds only what is reserved for it. If they still want an item that came off, staff enter it as a new Telegram order.
+- The released item is taken off the website order, and its total and delivery fee are recalculated; if the item is part of a bundle, the whole bundle comes off. An order left with nothing becomes `cancelled` (reason: released for a walk-in). The release dialog reminds staff to tell the customer in Telegram, with a line to copy that gives the new total. When the customer pays, Confirm works, because the order holds only what is reserved for it (the one exception is the next rule). If they still want an item that came off, staff enter it as a new Telegram order.
+- **If a reserved unit breaks or is missing**, the reservations stay as they are and the first customer to pay gets what is left. Confirming an order the shelf can't fill is refused (not enough stock); staff message that customer, then cancel the order or change the item. Example: two orders each hold 1 mouse, 2 are on hand and 1 breaks. The first to pay gets the mouse; the second can't be confirmed.
 - An expired order can be **reactivated** if the stock is still available. That creates a new reservation. Reactivation is all-or-nothing: if any item is no longer available, it's refused, and staff enter a new Telegram order for what's left once the customer pays.
 - **No overselling, enforced by the database.** Taking stock is one atomic step that only succeeds if enough is available (or the variant row is locked while checking). If two checkouts race for the last unit, one succeeds and the other gets "out of stock".
 
@@ -630,6 +635,8 @@ Not decided, and not built: the admin does these by hand. If the store later wan
 | --- | --- |
 | Splitting a parcel's fee between different products in one box (for example 5 mice + 5 mousepads): by each line's CNY value, by quantity, or another way? | The admin types each line's share. |
 | Missing units: when the store sends replacements (maybe in a later batch) or refunds part of an order, how is it recorded, and does the money for units that never came go into the cost? | The admin enters a replacement as a new China order at ¥0 with a note. Received units cost their own price. |
+| Damaged and gifted units: the store loses what they cost, but profit is only sales − cost. Should reports show that loss, and at which cost? | Not shown in any report. The movement and its note are kept. |
+| Opening stock: the units already in the shop when the store starts using the system have no batch, so nothing gives them a cost. | The admin enters the quantity as a count correction with the note "Opening stock"; its cost is $0, so profit on it is too high. To settle in INV-8 (#151), before the real store runs on the system. |
 
 ## Not in v1
 
