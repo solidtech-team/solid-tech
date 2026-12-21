@@ -252,7 +252,7 @@ function StockTableRow({ item }: { item: StockItem }) {
   return (
     <TableRow
       onClick={handleRowClick}
-      className={cn("cursor-pointer", !item.isActive && "text-ink-muted")}
+      className={cn("cursor-pointer hover:bg-shelf", !item.isActive && "text-ink-muted")}
     >
       <TableCell className="py-3 whitespace-normal">
         <Link {...variantLink} className="block no-underline">

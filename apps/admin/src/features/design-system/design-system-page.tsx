@@ -72,6 +72,7 @@ import {
   PhotoTileSample,
   SliderSample,
 } from "./photo-menu-slider-samples";
+import { NumberTableSample, PriceSample, SkeletonSample } from "./price-table-samples";
 import { ToastSample } from "./toast-sample";
 
 // Every token and shared component in every state, to compare against the Design System
@@ -305,6 +306,18 @@ export function DesignSystemPage() {
         <ToastSample />
       </Section>
 
+      <Section title="Price">
+        <PriceSample />
+      </Section>
+
+      <Section title="Table with number columns">
+        <NumberTableSample />
+      </Section>
+
+      <Section title="Skeleton">
+        <SkeletonSample />
+      </Section>
+
       <Section title="Panel and table">
         <Card>
           <CardHeader>
@@ -316,7 +329,7 @@ export function DesignSystemPage() {
               <TableRow>
                 <TableHead>Variant</TableHead>
                 <TableHead>Status</TableHead>
-                <TableHead className="text-right">Available</TableHead>
+                <TableHead numeric>Available</TableHead>
               </TableRow>
             </TableHeader>
             <TableBody>
@@ -325,14 +338,14 @@ export function DesignSystemPage() {
                 <TableCell>
                   <Badge tone="warning">3 left</Badge>
                 </TableCell>
-                <TableCell className="text-right tabular-nums">3</TableCell>
+                <TableCell numeric>3</TableCell>
               </TableRow>
               <TableRow>
                 <TableCell>Kemove K87 / White</TableCell>
                 <TableCell>
                   <Badge tone="danger">Out of stock</Badge>
                 </TableCell>
-                <TableCell className="text-right tabular-nums">0</TableCell>
+                <TableCell numeric>0</TableCell>
               </TableRow>
             </TableBody>
           </Table>

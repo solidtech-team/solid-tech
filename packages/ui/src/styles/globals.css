@@ -165,6 +165,16 @@
   transition-timing-function: var(--ease-out);
 }
 
+/* Nothing for the first 200ms, then all at once, with no fade (DESIGN.md "Loading"). */
+@utility appear-late {
+  animation: appear-late 0s 200ms backwards;
+}
+@keyframes appear-late {
+  from {
+    visibility: hidden;
+  }
+}
+
 /* Safe-area bottom padding for bars pinned to the bottom edge (DESIGN.md "Layout"). */
 @utility pb-safe {
   padding-bottom: env(safe-area-inset-bottom);

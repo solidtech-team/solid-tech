@@ -3,6 +3,9 @@
 import * as React from "react";
 import { cn } from "cn";
 
+// DESIGN.md "Data table" and "Keeping things apart": text columns first, `numeric` ones last. The
+// 16px side padding puts 32px between columns. Only the name column wraps: give its cells
+// `whitespace-normal wrap-anywhere`. A row that opens something adds its own `hover:bg-shelf`.
 function Table({ className, ...props }: React.ComponentProps<"table">) {
   return (
     <div data-slot="table-container" className="relative w-full overflow-x-auto">
@@ -19,7 +22,7 @@ function TableHeader({ className, ...props }: React.ComponentProps<"thead">) {
   return (
     <thead
       data-slot="table-header"
-      className={cn("bg-surface-sunken [&_tr]:border-b [&_tr]:hover:bg-transparent", className)}
+      className={cn("bg-surface-sunken [&_tr]:h-10 [&_tr]:border-b", className)}
       {...props}
     />
   );
@@ -53,7 +56,7 @@ function TableRow({ className, ...props }: React.ComponentProps<"tr">) {
     <tr
       data-slot="table-row"
       className={cn(
-        "h-12 border-b border-line transition-colors hover:bg-shelf has-aria-expanded:bg-shelf data-[state=selected]:bg-primary-soft",
+        "h-14 border-b border-line has-aria-expanded:bg-shelf data-[state=selected]:bg-primary-soft",
         className,
       )}
       {...props}
@@ -61,12 +64,23 @@ function TableRow({ className, ...props }: React.ComponentProps<"tr">) {
   );
 }
 
-function TableHead({ className, ...props }: React.ComponentProps<"th">) {
+// A header and its cells share this, so they can't be aligned differently. The 48px keeps a text
+// column readable if one ever follows a number column; put number columns last instead.
+const numericClass = "text-right tabular-nums";
+const afterNumericClass = "[[data-numeric]+&]:pl-12";
+
+function TableHead({
+  className,
+  numeric = false,
+  ...props
+}: React.ComponentProps<"th"> & { numeric?: boolean }) {
   return (
     <th
       data-slot="table-head"
+      data-numeric={numeric || undefined}
       className={cn(
-        "h-10 px-3 text-left align-middle type-label whitespace-nowrap text-ink-muted first:pl-5 last:pr-5 [&:has([role=checkbox])]:pr-0",
+        "h-10 px-4 text-left align-middle type-label whitespace-nowrap text-ink-muted first:pl-5 last:pr-5 [&:has([role=checkbox])]:pr-0",
+        numeric ? numericClass : afterNumericClass,
         className,
       )}
       {...props}
@@ -74,12 +88,18 @@ function TableHead({ className, ...props }: React.ComponentProps<"th">) {
   );
 }
 
-function TableCell({ className, ...props }: React.ComponentProps<"td">) {
+function TableCell({
+  className,
+  numeric = false,
+  ...props
+}: React.ComponentProps<"td"> & { numeric?: boolean }) {
   return (
     <td
       data-slot="table-cell"
+      data-numeric={numeric || undefined}
       className={cn(
-        "px-3 py-2 align-middle whitespace-nowrap first:pl-5 last:pr-5 [&:has([role=checkbox])]:pr-0",
+        "px-4 py-2 align-middle whitespace-nowrap first:pl-5 last:pr-5 [&:has([role=checkbox])]:pr-0",
+        numeric ? numericClass : afterNumericClass,
         className,
       )}
       {...props}
