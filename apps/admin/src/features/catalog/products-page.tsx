@@ -22,7 +22,7 @@ import {
 import { keepPreviousData } from "@tanstack/react-query";
 import { Link, useNavigate } from "@tanstack/react-router";
 import { PackageIcon, PlusIcon } from "lucide-react";
-import { useRef, type MouseEvent } from "react";
+import { useRef } from "react";
 import { AddAction } from "@/components/add-action";
 import { ListSkeleton } from "@/components/list-skeleton";
 import { LoadError } from "@/components/load-error";
@@ -33,6 +33,7 @@ import { ProductsHeader } from "@/features/catalog/products-header";
 import { StockBadge } from "@/features/catalog/stock-badge";
 import { VariantSearchResults } from "@/features/catalog/variant-search-results";
 import { formatCount, formatUsd } from "@/lib/format";
+import { openOnRowClick } from "@/lib/row-click";
 import { useStaffSession } from "@/lib/staff-session";
 import { cn } from "@/lib/utils";
 
@@ -275,16 +276,9 @@ function ProductTableRow({
   isAdmin: boolean;
   onOpenProduct: (id: number) => void;
 }) {
-  const handleRowClick = (event: MouseEvent<HTMLTableRowElement>) => {
-    if (!isAdmin) return;
-    if ((event.target as HTMLElement).closest("a, button")) return;
-    if (window.getSelection()?.toString()) return;
-    onOpenProduct(product.id);
-  };
-
   return (
     <TableRow
-      onClick={handleRowClick}
+      onClick={isAdmin ? openOnRowClick(() => onOpenProduct(product.id)) : undefined}
       className={cn(
         !product.isActive && "text-ink-muted",
         isAdmin && "cursor-pointer hover:bg-shelf",

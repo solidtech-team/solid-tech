@@ -20,7 +20,7 @@ import {
 import { keepPreviousData } from "@tanstack/react-query";
 import { Link, linkOptions, useNavigate, useSearch } from "@tanstack/react-router";
 import { PackageIcon, SearchIcon } from "lucide-react";
-import { useRef, type MouseEvent, type ReactNode } from "react";
+import { useRef, type ReactNode } from "react";
 import { ListSkeleton } from "@/components/list-skeleton";
 import { LoadError } from "@/components/load-error";
 import { Pager } from "@/components/pager";
@@ -29,6 +29,7 @@ import { SearchBox } from "@/components/search-box";
 import { Change, ReasonBadge } from "@/features/inventory/movements-panel";
 import { formatCount } from "@/lib/format";
 import { formatShopDateTime } from "@/lib/phnom-penh-time";
+import { openOnRowClick } from "@/lib/row-click";
 import { useStaffSession } from "@/lib/staff-session";
 import { cn } from "@/lib/utils";
 
@@ -286,15 +287,9 @@ function StockTableRow({ item }: { item: StockItem }) {
   const navigate = useNavigate();
   const variantLink = useVariantLink(item);
 
-  const handleRowClick = (event: MouseEvent<HTMLTableRowElement>) => {
-    if ((event.target as HTMLElement).closest("a, button")) return;
-    if (window.getSelection()?.toString()) return;
-    void navigate(variantLink);
-  };
-
   return (
     <TableRow
-      onClick={handleRowClick}
+      onClick={openOnRowClick(() => void navigate(variantLink))}
       className={cn("cursor-pointer hover:bg-shelf", !item.isActive && "text-ink-muted")}
     >
       <TableCell className="min-w-60 whitespace-normal wrap-anywhere">
