@@ -970,6 +970,38 @@ paths:
             application/problem+json:
               schema:
                 $ref: "#/components/schemas/ProblemDetail"
+  /api/v1/staff/stock/{variantId}:
+    parameters:
+      - name: variantId
+        in: path
+        required: true
+        schema:
+          type: integer
+          format: int64
+    get:
+      tags: [stock]
+      operationId: getVariantStock
+      summary: Get one variant's stock on hand, reserved and available
+      description: An archived variant is there for admins only. Never includes cost or price.
+      responses:
+        "200":
+          description: The variant with its stock.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/StockItem"
+        "401":
+          description: Not signed in.
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+        "404":
+          description: No such variant, or it is archived and the caller is an employee (code NOT_FOUND).
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
   /api/v1/staff/session:
     get:
       tags: [session]

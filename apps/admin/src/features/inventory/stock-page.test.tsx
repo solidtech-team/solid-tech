@@ -1,12 +1,7 @@
 import type { StockItem, StockPage } from "@solid-tech/api-client";
-import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { createMemoryHistory, createRouter, RouterProvider } from "@tanstack/react-router";
 import { act } from "react";
-import { createRoot } from "react-dom/client";
 import { afterEach, describe, expect, test, vi } from "vite-plus/test";
-import { routeTree } from "@/routeTree.gen";
-
-(globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
+import { button, openApp, waitForText } from "@/features/inventory/test-app";
 
 const mouse: StockItem = {
   variantId: 42,
@@ -20,54 +15,15 @@ const mouse: StockItem = {
   isActive: true,
 };
 
-function jsonResponse(body: unknown) {
-  return new Response(JSON.stringify(body), { headers: { "Content-Type": "application/json" } });
-}
-
 function stockPage(items: StockItem[], more: Partial<StockPage> = {}): StockPage {
   return { items, page: 0, size: 20, totalItems: items.length, totalPages: 1, ...more };
 }
 
 /** Opens the app at `url`; `answer` gets each stock request's search parameters. */
-async function openStock(
+const openStock = (
   url: string,
   answer: (params: URLSearchParams) => StockPage | Promise<StockPage>,
-) {
-  vi.stubGlobal("fetch", async (input: RequestInfo | URL) => {
-    const requested = new URL(input instanceof Request ? input.url : String(input), "http://x");
-    return jsonResponse(
-      requested.pathname === "/api/v1/staff/session"
-        ? { id: 1, fullName: "Sok", username: "sok", role: "employee", mustChangePassword: false }
-        : await answer(requested.searchParams),
-    );
-  });
-  const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } });
-  const router = createRouter({
-    routeTree,
-    history: createMemoryHistory({ initialEntries: [url] }),
-    context: { queryClient },
-  });
-  await router.load();
-  const container = document.createElement("div");
-  document.body.appendChild(container);
-  await act(async () => {
-    createRoot(container).render(
-      <QueryClientProvider client={queryClient}>
-        <RouterProvider router={router} />
-      </QueryClientProvider>,
-    );
-  });
-  return { container, router, queryClient };
-}
-
-function button(container: HTMLElement, name: string): HTMLButtonElement {
-  const found = [...container.querySelectorAll("button")].find((el) => el.textContent === name);
-  if (!found) throw new Error(`No button "${name}"`);
-  return found;
-}
-
-const waitForText = (container: HTMLElement, text: string) =>
-  act(() => vi.waitFor(() => expect(container.textContent).toContain(text)));
+) => openApp(url, ({ params }) => answer(params));
 
 afterEach(() => {
   vi.unstubAllGlobals();
@@ -172,7 +128,7 @@ describe("StockPage", () => {
 
     online = false;
     await act(() => queryClient.refetchQueries());
-    await waitForText(container, "This list may be out of date.");
+    await waitForText(container, "What you see may be out of date.");
     expect(container.textContent).toContain("Smallwolf Mouse");
     expect(container.textContent).toContain("1 variant.");
 

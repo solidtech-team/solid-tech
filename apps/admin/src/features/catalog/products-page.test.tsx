@@ -239,7 +239,7 @@ describe("ProductsPage variant search", () => {
     await act(() => queryClient.refetchQueries());
 
     await act(() =>
-      vi.waitFor(() => expect(container.textContent).toContain("This list may be out of date.")),
+      vi.waitFor(() => expect(container.textContent).toContain("What you see may be out of date.")),
     );
     expect(container.textContent).toContain("Smallwolf Mouse");
     expect(container.textContent).toContain(count);

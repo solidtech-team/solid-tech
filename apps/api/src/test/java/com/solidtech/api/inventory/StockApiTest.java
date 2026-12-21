@@ -223,6 +223,52 @@ class StockApiTest {
 
     @Test
     @WithMockUser(roles = "EMPLOYEE")
+    void oneVariantShowsItsThreeNumbers() {
+        createVariant("Monitor arm", 9);
+        long mouseId = createVariant("Smallwolf Mouse", 5);
+        reserve(mouseId, 2, "active", Instant.now().plusSeconds(600));
+
+        assertThat(mvc.get().uri("/api/v1/staff/stock/{id}", mouseId))
+                .hasStatusOk()
+                .bodyJson()
+                .isLenientlyEqualTo(
+                        """
+                        {
+                          "variantId": %d,
+                          "productName": "Smallwolf Mouse",
+                          "variantLabel": null,
+                          "onHand": 5,
+                          "reserved": 2,
+                          "available": 3,
+                          "isActive": true
+                        }
+                        """
+                                .formatted(mouseId));
+    }
+
+    @Test
+    @WithMockUser(roles = "EMPLOYEE")
+    void anEmployeeCannotOpenAnArchivedVariantOrOneThatDoesNotExist() {
+        long archivedId = createArchivedVariant("Archived arm", 2);
+
+        assertNotFound(archivedId);
+        assertNotFound(archivedId + 1000);
+    }
+
+    @Test
+    @WithMockUser(roles = "ADMIN")
+    void anAdminCanOpenAnArchivedVariant() {
+        long archivedId = createArchivedVariant("Archived arm", 2);
+
+        assertThat(mvc.get().uri("/api/v1/staff/stock/{id}", archivedId))
+                .hasStatusOk()
+                .bodyJson()
+                .extractingPath("$.isActive")
+                .isEqualTo(false);
+    }
+
+    @Test
+    @WithMockUser(roles = "EMPLOYEE")
     void anUnknownFilterIsABadRequest() {
         assertThat(mvc.get().uri("/api/v1/staff/stock").param("show", "low"))
                 .hasStatus(HttpStatus.BAD_REQUEST)
@@ -258,11 +304,20 @@ class StockApiTest {
         return variantId;
     }
 
-    private void createArchivedVariant(String productName, int onHand) {
+    private void assertNotFound(long variantId) {
+        assertThat(mvc.get().uri("/api/v1/staff/stock/{id}", variantId))
+                .hasStatus(HttpStatus.NOT_FOUND)
+                .bodyJson()
+                .extractingPath("$.code")
+                .isEqualTo("NOT_FOUND");
+    }
+
+    private long createArchivedVariant(String productName, int onHand) {
         long variantId = createVariant(productName, onHand);
         jdbc.sql("update product_variants set is_active = false where id = :id")
                 .param("id", variantId)
                 .update();
+        return variantId;
     }
 
     private void setStock(long variantId, int onHand) {

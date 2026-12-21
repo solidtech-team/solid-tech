@@ -30,6 +30,11 @@ class StockController implements StockApi {
         return ResponseEntity.ok(toPageModel(result));
     }
 
+    @Override
+    public ResponseEntity<StockItem> getVariantStock(Long variantId) {
+        return ResponseEntity.ok(toItemModel(service.get(variantId, currentStaff.isAdmin())));
+    }
+
     private static ProductService.StockFilter toFilter(StockFilter show) {
         return show == null
                 ? ProductService.StockFilter.all
