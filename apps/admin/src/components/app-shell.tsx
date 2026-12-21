@@ -55,7 +55,7 @@ export function AppShell({ session, pendingOrdersCount = 0, onSignOut, children 
         {/* Laptop sidebar (DESIGN.md "Screen patterns > Admin shell") */}
         <nav
           aria-label={shellSubtitle}
-          className="hidden w-55 shrink-0 flex-col gap-4 border-r border-line bg-surface px-3 py-4 md:sticky md:top-0 md:flex md:h-screen md:overflow-y-auto"
+          className="hidden w-55 shrink-0 flex-col gap-4 border-r border-line bg-surface px-3 py-4 lg:sticky lg:top-0 lg:flex lg:h-screen lg:overflow-y-auto"
         >
           <div className="flex items-center gap-2 px-1">
             <Link
@@ -157,7 +157,7 @@ export function AppShell({ session, pendingOrdersCount = 0, onSignOut, children 
         <main
           id="main-content"
           className={cn(
-            "flex min-w-0 flex-1 flex-col p-4 pb-tabbar md:p-8",
+            "flex min-w-0 flex-1 flex-col p-4 pb-tabbar md:px-8 md:pt-8 lg:pb-8",
             isPos && "light bg-surface-sunken text-ink",
           )}
         >
@@ -168,10 +168,10 @@ export function AppShell({ session, pendingOrdersCount = 0, onSignOut, children 
           )}
         </main>
 
-        {/* Phone bottom tab bar (max 5 items: 4 primary + More sheet) */}
+        {/* Bottom tab bar on phones and tablets (max 5 items: 4 primary + More sheet) */}
         <nav
           aria-label={shellSubtitle}
-          className="fixed inset-x-0 bottom-0 z-30 border-t border-line bg-surface pb-safe md:hidden"
+          className="fixed inset-x-0 bottom-0 z-30 border-t border-line bg-surface pb-safe lg:hidden"
         >
           <ul className="grid grid-cols-5">
             {phoneTabs.map((item) => {
@@ -227,7 +227,7 @@ export function AppShell({ session, pendingOrdersCount = 0, onSignOut, children 
         </nav>
 
         <Sheet open={moreOpen} onOpenChange={setMoreOpen}>
-          <SheetContent side="bottom" className="md:hidden">
+          <SheetContent side="bottom" className="lg:hidden">
             <SheetHeader>
               <div className="flex items-center gap-3">
                 <BrandMark />
