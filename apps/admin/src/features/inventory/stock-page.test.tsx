@@ -184,6 +184,37 @@ describe("StockPage", () => {
     expect(container.textContent).toContain("Smallwolf Mouse");
   });
 
+  test("Try again keeps the focus while it retries and can't be pressed twice", async () => {
+    let requests = 0;
+    let failRetry = () => {};
+    const { container, queryClient } = await openStock("/stock", () => {
+      requests++;
+      if (requests === 1) return stockPage([mouse]);
+      if (requests === 2) return Promise.reject(new TypeError("Failed to fetch"));
+      return new Promise((_, reject) => {
+        failRetry = () => reject(new TypeError("Failed to fetch"));
+      });
+    });
+    await waitForText(container, "Smallwolf Mouse");
+    await act(() => queryClient.refetchQueries());
+    await waitForText(container, "Try again");
+
+    const retry = button(container, "Try again");
+    retry.focus();
+    await act(async () => retry.click());
+    await waitForText(container, "Trying again…");
+    expect(document.activeElement).toBe(retry);
+    expect(retry.disabled).toBe(false);
+    expect(retry.getAttribute("aria-disabled")).toBe("true");
+
+    await act(async () => retry.click());
+    expect(requests).toBe(3);
+
+    await act(async () => failRetry());
+    await waitForText(container, "Try again");
+    expect(document.activeElement).toBe(button(container, "Try again"));
+  });
+
   test("a first load that fails shows only the error", async () => {
     const { container } = await openStock("/stock", () =>
       Promise.reject(new TypeError("Failed to fetch")),

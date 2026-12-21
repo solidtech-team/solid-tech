@@ -35,7 +35,14 @@ export function LoadError({
           {isStale && " This list may be out of date."}
         </CalloutDescription>
         <CalloutActions>
-          <Button variant="secondary" size="sm" disabled={isRetrying} onClick={onRetry}>
+          {/* Stays focusable while it retries, so a keyboard user keeps their place. */}
+          <Button
+            variant="secondary"
+            size="sm"
+            disabled={isRetrying}
+            focusableWhenDisabled
+            onClick={onRetry}
+          >
             {isRetrying ? "Trying again…" : "Try again"}
           </Button>
         </CalloutActions>

@@ -6,8 +6,9 @@ import { cn } from "cn";
 // otherwise. Heights are control tokens; press scales to 0.96.
 // Each variant sets its own border colour: a `border-transparent` in the base class would come
 // after `border-line-strong` in Tailwind's CSS and hide the secondary button's border.
+// `aria-disabled` repeats the `disabled` look for `focusableWhenDisabled`, which has no `disabled`.
 const buttonVariants = cva(
-  "group/button inline-flex shrink-0 cursor-pointer items-center justify-center gap-2 rounded-md border type-label whitespace-nowrap transition-control select-none active:not-disabled:scale-96 disabled:cursor-not-allowed disabled:border-line disabled:bg-surface-sunken disabled:text-ink-faint [&_svg]:pointer-events-none [&_svg]:shrink-0 [&_svg:not([class*='size-'])]:size-5",
+  "group/button inline-flex shrink-0 cursor-pointer items-center justify-center gap-2 rounded-md border type-label whitespace-nowrap transition-control select-none active:not-disabled:not-aria-disabled:scale-96 disabled:cursor-not-allowed disabled:border-line disabled:bg-surface-sunken disabled:text-ink-faint aria-disabled:cursor-not-allowed aria-disabled:border-line aria-disabled:bg-surface-sunken aria-disabled:text-ink-faint [&_svg]:pointer-events-none [&_svg]:shrink-0 [&_svg:not([class*='size-'])]:size-5",
   {
     variants: {
       variant: {
