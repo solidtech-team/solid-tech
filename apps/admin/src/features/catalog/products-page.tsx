@@ -291,7 +291,7 @@ function ProductTableRow({
         isAdmin && "cursor-pointer hover:bg-shelf",
       )}
     >
-      <TableCell className="whitespace-normal wrap-anywhere">
+      <TableCell className="min-w-60 whitespace-normal wrap-anywhere">
         <div className="flex items-center gap-3">
           <PhotoTile src={product.thumbnailUrl} className="size-10 rounded-sm" />
           <div className="min-w-0">
@@ -317,7 +317,9 @@ function ProductTableRow({
           </div>
         </div>
       </TableCell>
-      <TableCell>{product.categoryName}</TableCell>
+      <TableCell className="min-w-40 whitespace-normal wrap-anywhere">
+        {product.categoryName}
+      </TableCell>
       <TableCell className={cn(FROM_XL, "text-ink-muted")}>
         {formatWarranty(product.warrantyDays)}
       </TableCell>
