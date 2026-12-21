@@ -43,7 +43,9 @@ plan, build**. Don't skip ahead, even when the issue looks small.
    - **Rules used:** the `docs/business-flow.md` sections you relied on, by name.
    - **Out of scope:** what you will not build.
    - **Questions:** anything unclear or that you had to assume.
-4. Stop and wait. The person confirms or corrects; restate again after a big correction.
+4. Stop and wait. The person confirms or corrects; restate again after a big correction. When
+   the issue leaves decisions open, use the `grilling` skill to settle them in rounds before
+   you plan.
 
 ### 2. Plan (no file edits)
 
@@ -66,11 +68,13 @@ you will check it. Then stop and wait for the plan to be approved.
 
 1. Branch from an up-to-date `main`: `<type>/<n>-<slug>` (see Branches and commits).
 2. Build the slices in the approved order. Before using a library, check its version and docs
-   (Libraries, below). After each slice, run the checks in Running things.
+   (Libraries, below). After each slice, run the checks in Running things. When a check
+   fails, stop building and use the `debugging-and-error-recovery` skill to find the cause.
 3. If the plan turns out wrong (a rule you missed, a slice that doesn't fit), stop and say so
    before changing course.
-4. Review your own branch with the `review-pr` skill (`.agents/skills/review-pr/`) and fix
-   every "Must fix" it finds.
+4. Before you call the work done, use the `verification-before-completion` skill: run the
+   checks and show their output. Then review your own branch with the `review-pr` skill
+   (`.agents/skills/review-pr/`) and fix every "Must fix" it finds.
 5. Open a PR with `Closes #<n>` (or `Part of #<n>` for a slice of a large story). Put the
    approved plan in its Plan section as a checklist, and list anything you were unsure about.
 
@@ -79,6 +83,33 @@ Stop and ask the issue's owner or Sothcheat (don't guess) when:
 - a case isn't covered by the guide or the acceptance criteria;
 - the work needs a new dependency, a new table or column the issue doesn't list, or a change
   outside the issue's module.
+
+## How we write code
+
+Work like a lazy senior developer: the best code is the code you didn't have to write. Before
+you write anything new, take the first step that fully works:
+
+1. **Does it need to exist?** If no acceptance criterion needs it, don't build it. Name it in
+   the PR instead.
+2. **Is it already in this repo?** A component in `packages/ui`, a generated hook or Zod schema
+   from `@solid-tech/api-client`, `applyFieldErrors` and `problemNotice`, another module's
+   public service, or the way a merged story already solved the same problem. Use it the way
+   the code around it does.
+3. **Does the platform already do it?** Spring, the JDK, the browser, or the API of a library
+   the code already uses.
+4. **Is it in a dependency we already have?** Check `package.json` or `apps/api/pom.xml`. A
+   new library needs Sothcheat's OK first.
+5. **Only then write new code:** the least code that meets the criteria.
+
+- **Keep it simple.** No options, settings, abstractions or "for later" code nobody asked for.
+  A helper with one caller stays where it is used. If the code could be much shorter, rewrite
+  it.
+- **Keep changes surgical.** Every changed line traces back to the issue. Don't reformat,
+  rename or refactor the code around yours, and match its style. Remove the imports and code
+  your own change left unused; mention other dead code in the PR instead of deleting it.
+- **Lazy never means unfinished.** The change still reaches every caller, test and fixture it
+  affects, and meets the Definition of Done: tests on both databases, migrations for both when
+  the schema changes, and validation and error handling where data comes in.
 
 ## Project board
 
