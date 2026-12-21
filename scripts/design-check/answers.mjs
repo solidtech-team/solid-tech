@@ -1,0 +1,167 @@
+// Made-up API answers for the design check, with the cases that break layouts: an 80-letter
+// name, a long note, big numbers, an archived row and every badge.
+const long = "Baseus 65W GaN5 Pro fast charger with two USB-C ports and one USB-A port, white"
+const at = "2026-12-20T07:14:00Z"
+const page = (items) => ({ items, page: 0, size: 20, totalItems: 1234, totalPages: 62 })
+
+const admin = { id: 1, fullName: "Chanthy Admin", username: "chanthy", role: "admin" }
+const sessions = {
+  admin: { ...admin, mustChangePassword: false },
+  employee: { ...admin, id: 2, fullName: "Sok San", username: "sok", role: "employee" },
+  "new-password": { ...admin, mustChangePassword: true },
+}
+
+const products = [
+  [long, 1234, "1234.50", true, "2.00"],
+  ["Smallwolf Mouse", 4, "29.00", false, null],
+  ["Ugreen USB-C cable 1m", 0, "4.50", true, null],
+  ["Old charger", 12, "9.00", false, null, false],
+].map(([name, stock, price, pricesDiffer, fee, isActive = true], index) => ({
+  id: index + 1,
+  categoryId: 1,
+  categoryName: index === 0 ? "Chargers and power banks for phones" : "Mice",
+  name,
+  slug: `product-${index + 1}`,
+  warrantyDays: 180,
+  flatDeliveryFee: fee,
+  isActive,
+  variantCount: 3,
+  defaultPrice: price,
+  pricesDiffer,
+  totalStockOnHand: stock,
+  thumbnailUrl: null,
+}))
+
+const movements = [
+  [
+    "warranty_replacement",
+    -1,
+    1233,
+    "Two units were missing after the Sunday count. The empty boxes were still behind the counter, so they were probably sold without being entered.",
+  ],
+  ["count_correction", -1, 1234, "1 missing after Sunday count"],
+  ["received", 1200, 1235, null],
+  ["sale", -2, 35, null],
+].map(([reason, quantityChange, stockAfter, note], index) => ({
+  id: index + 1,
+  quantityChange,
+  stockAfter,
+  reason,
+  note,
+  createdByName: index === 2 ? null : "Preah Sothearith Channarithvongsa Kim-Heng",
+  createdAt: at,
+}))
+
+const stock = products.map((product, index) => ({
+  variantId: index + 1,
+  productId: product.id,
+  productName: product.name,
+  variantLabel: index === 0 ? "Ice Blue, Reaper edition" : "Black",
+  thumbnailUrl: null,
+  onHand: product.totalStockOnHand,
+  reserved: index === 0 ? 1034 : 0,
+  available: index === 0 ? 200 : product.totalStockOnHand,
+  isActive: product.isActive,
+  lastChange: movements[index],
+}))
+
+const variants = (withCost) =>
+  stock.map((item, index) => ({
+    variantId: item.variantId,
+    productId: item.productId,
+    productName: item.productName,
+    variantLabel: item.variantLabel,
+    price: products[index].defaultPrice,
+    availableStock: item.available,
+    ...(withCost && { avgCost: "1017.2612", isActive: item.isActive }),
+  }))
+
+const categories = [
+  {
+    id: 1,
+    parentId: null,
+    name: "Gaming accessories and streaming equipment for desks",
+    activeProductCount: 1234,
+  },
+  { id: 2, parentId: 1, name: "Mouse pads", activeProductCount: 3 },
+  { id: 3, parentId: null, name: "Fans", isActive: false },
+  { id: 4, parentId: 3, name: "Desk fans with a very long name for small rooms", isActive: false },
+].map((category) => ({
+  slug: `c${category.id}`,
+  isActive: true,
+  activeProductCount: 0,
+  ...category,
+}))
+
+const staff = [
+  { ...sessions.admin, isActive: true },
+  { ...sessions.employee, id: 2, isActive: true, mustChangePassword: true },
+  {
+    ...sessions.employee,
+    id: 3,
+    fullName: "Preah Sothearith Channarithvongsa Kim-Heng",
+    username: "preah",
+    isActive: false,
+  },
+].map((account) => ({ ...account, createdAt: at }))
+
+const productDetail = {
+  ...products[0],
+  description: "Charges a laptop and a phone at once.",
+  options: [
+    { id: 1, name: "Colour", position: 0, values: [{ id: 1, value: "White", position: 0 }] },
+  ],
+  variants: [
+    {
+      id: 1,
+      price: "1234.50",
+      stockOnHand: 1234,
+      isActive: true,
+      optionValues: [{ optionId: 1, optionName: "Colour", optionValueId: 1, value: "White" }],
+    },
+  ],
+  photos: [],
+  thumbnailPhotoId: null,
+}
+
+const links = {
+  items: [
+    {
+      id: 1,
+      productId: 1,
+      variantId: null,
+      platform: "taobao",
+      url: "https://item.taobao.com/item.htm?id=1234567890123",
+      isCurrent: true,
+      createdBy: 1,
+      createdByName: "Chanthy Admin",
+      createdAt: at,
+    },
+  ],
+}
+
+/**
+ * The answer to a GET, as `{ status, body }` or `{ status, problem }`, or undefined when the check
+ * has none yet. `as` is who is signed in.
+ */
+export function answer(path, as) {
+  const routes = [
+    [/^\/api\/v1\/public\/ping$/, () => ({ status: "ok" })],
+    [
+      /^\/api\/v1\/staff\/session$/,
+      () => sessions[as] ?? { status: 401, problem: { status: 401, code: "UNAUTHENTICATED" } },
+    ],
+    [/^\/api\/v1\/staff\/products$/, () => page(products)],
+    [/^\/api\/v1\/staff\/products\/\d+$/, () => productDetail],
+    [/^\/api\/v1\/staff\/products\/\d+\/links$/, () => links],
+    [/^\/api\/v1\/staff\/categories$/, () => categories],
+    [/^\/api\/v1\/staff\/variants\/search$/, () => page(variants(false))],
+    [/^\/api\/v1\/staff\/admin\/variants\/search$/, () => page(variants(true))],
+    [/^\/api\/v1\/staff\/stock$/, () => page(stock)],
+    [/^\/api\/v1\/staff\/stock\/\d+$/, () => stock[0]],
+    [/^\/api\/v1\/staff\/stock\/\d+\/movements$/, () => page(movements)],
+    [/^\/api\/v1\/staff\/accounts$/, () => staff],
+  ]
+  const body = routes.find(([pattern]) => pattern.test(path))?.[1]()
+  return body?.problem ? body : body && { status: 200, body }
+}

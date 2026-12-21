@@ -11,7 +11,8 @@
     "build:web": "pnpm --filter @solid-tech/admin --filter @solid-tech/storefront build",
     "design:tokens": "node scripts/design-tokens.mjs",
     "lint:design": "node scripts/design-tokens.mjs --check && design.md lint DESIGN.md",
-    "lint:tokens": "node scripts/lint-tokens.mjs"
+    "lint:tokens": "node scripts/lint-tokens.mjs",
+    "design:check": "pnpm --filter @solid-tech/admin build && node --test \"scripts/design-check/*.test.mjs\" && node scripts/design-check.mjs"
   },
   "devDependencies": {
     "@google/design.md": "0.4.0"

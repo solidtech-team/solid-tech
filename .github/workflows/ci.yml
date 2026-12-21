@@ -75,3 +75,7 @@ jobs:
 
       - name: Build admin and storefront
         run: pnpm build:web
+
+      # Opens every admin screen in the runner's Chrome, on made-up data.
+      - name: Screens keep the spacing rules of DESIGN.md
+        run: pnpm design:check
