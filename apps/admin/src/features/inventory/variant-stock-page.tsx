@@ -32,7 +32,7 @@ export function VariantStockPage({ variantId, page }: { variantId: number; page:
   const item = stockQuery.data;
 
   return (
-    <div className="flex flex-col gap-6">
+    <div className="flex flex-col gap-4">
       <BackToStock />
       {!isValidId || problemOf(stockQuery.error)?.code === "NOT_FOUND" ? (
         <VariantNotFound />
@@ -79,10 +79,12 @@ function VariantStock({ item, page }: { item: StockItem; page: number }) {
           className={cn("size-16", !item.isActive && "opacity-50")}
         />
         <div className="flex min-w-0 flex-1 flex-col items-start gap-1">
-          <h1 translate="no" className="type-headline text-balance wrap-anywhere text-ink">
+          <h1 translate="no" className="type-page-title text-balance wrap-anywhere text-ink">
             {item.productName}
           </h1>
-          {item.variantLabel && <p className="type-body text-ink-muted">{item.variantLabel}</p>}
+          {item.variantLabel && (
+            <p className="type-body wrap-anywhere text-ink-muted">{item.variantLabel}</p>
+          )}
           <SaleState item={item} />
         </div>
         <Button className="max-md:w-full" onClick={() => setIsCounting(true)}>

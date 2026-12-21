@@ -10,7 +10,7 @@ function EditProductRoute() {
   const { id } = Route.useParams();
   const productId = Number(id);
   return (
-    <div className="flex flex-col gap-6">
+    <div className="flex flex-col gap-4">
       <EditProductPage productId={productId} />
       <ProductLinksPanel
         // Its own panel per product, like the form: "Open product" in a toast can go from one

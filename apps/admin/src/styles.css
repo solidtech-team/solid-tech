@@ -1,1 +1,22 @@
 @import "@solid-tech/ui/styles.css";
+
+/* The admin's own sizes (DESIGN.md "Layout" and "Typography"). __root.tsx puts `data-density` on
+   <html>, because dialogs, sheets and menus render outside the app shell, and leaves it off on the
+   POS. The sidebar has it too, so its items don't change size between the admin and the POS.
+   Not in a layer: these have to win over the components' own classes. */
+[data-density="dense"] {
+  & :is([data-slot="card-title"], [data-slot="dialog-title"], [data-slot="sheet-title"]) {
+    @apply type-section-title;
+  }
+
+  /* Controls get smaller for a mouse on a laptop; touch and small screens keep 44px and 16px text. */
+  @media (min-width: 64rem) and (pointer: fine) {
+    --spacing-control-md: var(--spacing-control-md-dense);
+    --spacing-control-sm: var(--spacing-control-sm-dense);
+    --spacing-tap-target: var(--spacing-control-md-dense);
+
+    & :is(input, select, textarea).type-body {
+      @apply type-body-sm;
+    }
+  }
+}

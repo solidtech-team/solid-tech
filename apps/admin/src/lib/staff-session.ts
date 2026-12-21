@@ -37,25 +37,33 @@ export interface NavItem {
   matchPrefixes?: readonly string[];
 }
 
-// Matches the Key Screens artboards (#6 Admin Overview, #59 Categories, #67 Employee menu).
+// The menu's four groups, set apart by space (DESIGN.md "Patterns > Admin shell").
 // Arrivals/Suppliers live as tabs inside Stock; Staff lives as a tab inside Settings.
-export const ADMIN_NAV_ITEMS: readonly NavItem[] = [
-  { to: "/", label: "Overview", icon: LayoutGridIcon, exact: true },
-  { to: "/pos", label: "Sell", icon: ShoppingCartIcon },
-  { to: "/orders", label: "Orders", icon: ClipboardListIcon, showOrderCount: true },
-  { to: "/products", label: "Products", icon: PackageIcon },
-  { to: "/stock", label: "Stock", icon: BarChart2Icon, matchPrefixes: ["/receipts"] },
-  { to: "/customers", label: "Customers", icon: UsersIcon },
-  { to: "/returns", label: "Warranty", icon: ShieldIcon },
-  { to: "/reports", label: "Reports", icon: TrendingUpIcon, adminOnly: true },
-  {
-    to: "/settings",
-    label: "Settings",
-    icon: SlidersHorizontalIcon,
-    adminOnly: true,
-    matchPrefixes: ["/staff"],
-  },
-] as const;
+const ADMIN_NAV_GROUPS: readonly (readonly NavItem[])[] = [
+  [
+    { to: "/", label: "Overview", icon: LayoutGridIcon, exact: true },
+    { to: "/pos", label: "Sell", icon: ShoppingCartIcon },
+    { to: "/orders", label: "Orders", icon: ClipboardListIcon, showOrderCount: true },
+  ],
+  [
+    { to: "/products", label: "Products", icon: PackageIcon },
+    { to: "/stock", label: "Stock", icon: BarChart2Icon, matchPrefixes: ["/receipts"] },
+  ],
+  [
+    { to: "/customers", label: "Customers", icon: UsersIcon },
+    { to: "/returns", label: "Warranty", icon: ShieldIcon },
+  ],
+  [
+    { to: "/reports", label: "Reports", icon: TrendingUpIcon, adminOnly: true },
+    {
+      to: "/settings",
+      label: "Settings",
+      icon: SlidersHorizontalIcon,
+      adminOnly: true,
+      matchPrefixes: ["/staff"],
+    },
+  ],
+];
 
 export function isNavItemActive(item: NavItem, pathname: string): boolean {
   if (item.exact) {
@@ -71,8 +79,12 @@ export function isNavItemActive(item: NavItem, pathname: string): boolean {
   );
 }
 
-export function getVisibleNavItems(role: StaffRole): readonly NavItem[] {
-  return role === "admin" ? ADMIN_NAV_ITEMS : ADMIN_NAV_ITEMS.filter((item) => !item.adminOnly);
+/** The menu for a role; a group with nothing the role may open is left out. */
+export function getVisibleNavGroups(role: StaffRole): readonly (readonly NavItem[])[] {
+  if (role === "admin") return ADMIN_NAV_GROUPS;
+  return ADMIN_NAV_GROUPS.map((group) => group.filter((item) => !item.adminOnly)).filter(
+    (group) => group.length > 0,
+  );
 }
 
 const PHONE_PRIMARY_PATHS = new Set<AdminNavPath>(["/", "/pos", "/orders", "/stock"]);
@@ -83,10 +95,9 @@ export function splitPhoneNavItems(role: StaffRole): {
   primary: NavItem[];
   overflow: NavItem[];
 } {
-  const visible = getVisibleNavItems(role);
   const primary: NavItem[] = [];
   const overflow: NavItem[] = [];
-  for (const item of visible) {
+  for (const item of getVisibleNavGroups(role).flat()) {
     if (PHONE_PRIMARY_PATHS.has(item.to)) primary.push(item);
     else overflow.push(item);
   }

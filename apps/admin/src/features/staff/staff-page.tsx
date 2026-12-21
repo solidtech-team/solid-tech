@@ -89,7 +89,7 @@ export function StaffPage() {
   };
 
   return (
-    <div className="flex flex-col gap-6">
+    <div className="flex flex-col gap-4">
       <SettingsHeader
         subtitle="Manage staff accounts, roles and password resets."
         staffCount={hasData ? activeCount : undefined}
@@ -98,7 +98,7 @@ export function StaffPage() {
       {staffQuery.isError ? (
         <StaffError error={staffQuery.error} onRetry={() => void staffQuery.refetch()} />
       ) : (
-        <div className="grid grid-cols-1 items-start gap-6 lg:grid-cols-3">
+        <div className="grid grid-cols-1 items-start gap-4 lg:grid-cols-3">
           <Card className="overflow-hidden lg:col-span-2">
             <CardHeader className="border-b border-line py-4">
               <CardTitle>Staff</CardTitle>
@@ -175,17 +175,15 @@ export function StaffPage() {
                             key={account.id}
                             className={!account.isActive ? "text-ink-muted" : undefined}
                           >
-                            <TableCell className="py-3">
+                            <TableCell className="py-3 wrap-anywhere whitespace-normal">
                               <div className="flex items-start gap-3">
                                 <StaffAvatar
                                   fullName={account.fullName}
                                   active={account.isActive}
                                 />
                                 <div className="min-w-0">
-                                  <span className="block truncate type-label">
-                                    {account.fullName}
-                                  </span>
-                                  <span className="block truncate type-caption text-ink-muted">
+                                  <span className="block type-label">{account.fullName}</span>
+                                  <span className="block type-caption text-ink-muted">
                                     @{account.username}
                                   </span>
                                   <StaffAccountFlag account={account} />
@@ -348,7 +346,7 @@ function EmptyStaff({ onAdd }: { onAdd: () => void }) {
       >
         <UsersIcon className="size-6" strokeWidth={2} />
       </span>
-      <p className="type-title text-ink">No staff accounts yet</p>
+      <p className="type-section-title text-ink">No staff accounts yet</p>
       <p className="max-w-sm type-body-sm text-pretty text-ink-muted">
         Add staff accounts so employees and admins can sign in.
       </p>

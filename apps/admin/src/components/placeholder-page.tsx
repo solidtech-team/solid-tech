@@ -12,7 +12,7 @@ export function PlaceholderPage({
 }) {
   return (
     <section className="space-y-2">
-      <h1 className="type-headline">{title}</h1>
+      <h1 className="type-page-title">{title}</h1>
       <p className="type-body-sm text-ink-muted">{note ?? "Coming in a later card."}</p>
       {children}
     </section>

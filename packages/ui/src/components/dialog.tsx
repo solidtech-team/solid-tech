@@ -60,7 +60,14 @@ function DialogContent({
         {showCloseButton && (
           <DialogPrimitive.Close
             data-slot="dialog-close"
-            render={<Button variant="ghost" className="absolute top-3 right-3" size="icon" />}
+            // Centred on the title's first line (20px padding, 26px line), whatever size the button is.
+            render={
+              <Button
+                variant="ghost"
+                className="absolute top-8.25 right-3 -translate-y-1/2"
+                size="icon"
+              />
+            }
           >
             <XIcon />
             <span className="sr-only">Close</span>

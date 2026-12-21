@@ -1,5 +1,6 @@
 import { useListStockMovements, type StockMovement } from "@solid-tech/api-client";
 import { Badge } from "@solid-tech/ui/components/badge";
+import { Button } from "@solid-tech/ui/components/button";
 import { Card, CardDescription, CardHeader } from "@solid-tech/ui/components/card";
 import {
   Table,
@@ -30,11 +31,14 @@ export function MovementsPanel({ variantId, page }: { variantId: number; page: n
     { query: { placeholderData: keepPreviousData } },
   );
   const data = movementsQuery.data;
+  // `state` keeps the stock list's search for the way back.
+  const goToPage = (nextPage: number) =>
+    void navigate({ search: { page: nextPage || undefined }, state: true, replace: true });
 
   return (
     <Card>
       <CardHeader className="border-b border-line px-4 md:px-5">
-        <h2 className="type-title text-ink">Movements</h2>
+        <h2 className="type-section-title text-ink">Movements</h2>
         <CardDescription>Never edited. A mistake is fixed with a new movement.</CardDescription>
       </CardHeader>
       {movementsQuery.isError && (
@@ -51,18 +55,19 @@ export function MovementsPanel({ variantId, page }: { variantId: number; page: n
             <Movements items={data.items} />
           ) : (
             <PanelText>
-              {data.totalItems > 0 ? "Nothing on this page." : "No changes yet."}
+              {data.totalItems > 0 ? (
+                <span className="flex flex-col items-start gap-3">
+                  Nothing on this page.
+                  <Button variant="secondary" size="sm" onClick={() => goToPage(0)}>
+                    Go to first page
+                  </Button>
+                </span>
+              ) : (
+                "No changes yet."
+              )}
             </PanelText>
           )}
-          <Pager
-            page={page}
-            shown={data}
-            noun="movement"
-            onPageChange={(nextPage) =>
-              // `state` keeps the stock list's search for the way back.
-              void navigate({ search: { page: nextPage || undefined }, state: true, replace: true })
-            }
-          />
+          <Pager page={page} shown={data} noun="movement" onPageChange={goToPage} />
         </RefetchDim>
       ) : (
         !movementsQuery.isError && <PanelText>Loading movements…</PanelText>
@@ -103,8 +108,12 @@ function Movements({ items }: { items: StockMovement[] }) {
                   <Change movement={movement} />
                 </TableCell>
                 <TableCell className="text-right tabular-nums">{movement.stockAfter}</TableCell>
-                <TableCell className="wrap-anywhere whitespace-normal">{movement.note}</TableCell>
-                <TableCell>{movement.createdByName ?? "System"}</TableCell>
+                <TableCell className="min-w-32 wrap-anywhere whitespace-normal">
+                  {movement.note}
+                </TableCell>
+                <TableCell className="min-w-28 wrap-anywhere whitespace-normal">
+                  {movement.createdByName ?? "System"}
+                </TableCell>
               </TableRow>
             ))}
           </TableBody>
@@ -119,7 +128,7 @@ function Movements({ items }: { items: StockMovement[] }) {
             </div>
             {movement.note && <p className="wrap-anywhere text-ink">{movement.note}</p>}
             <div className="flex flex-wrap justify-between gap-x-3 gap-y-1">
-              <p>
+              <p className="min-w-0 wrap-anywhere">
                 <When movement={movement} /> · {movement.createdByName ?? "System"}
               </p>
               <p className="tabular-nums">

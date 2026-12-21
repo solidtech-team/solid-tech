@@ -32,6 +32,7 @@ import { useMemo, useState } from "react";
 import { AddAction } from "@/components/add-action";
 import { CategorySheet } from "@/features/catalog/category-sheet";
 import { ProductsHeader } from "@/features/catalog/products-header";
+import { cn } from "@/lib/utils";
 
 export type CategoryTab = "active" | "archived";
 
@@ -184,7 +185,7 @@ export function CategoriesPage({ tab }: { tab: CategoryTab }) {
   };
 
   return (
-    <div className="flex flex-col gap-6">
+    <div className="flex flex-col gap-4">
       <ProductsHeader
         subtitle={subtitle}
         productsCount={hasData ? totalActiveProducts : undefined}
@@ -317,7 +318,12 @@ function CategoryRow({
 
   return (
     <TableRow className={!category.isActive ? "text-ink-muted" : undefined}>
-      <TableCell className={isSubCategory && category.isActive ? "py-2 pl-12" : "py-2"}>
+      <TableCell
+        className={cn(
+          "min-w-60 py-2 wrap-anywhere whitespace-normal",
+          isSubCategory && category.isActive && "pl-12",
+        )}
+      >
         <div className="flex items-start gap-2">
           {isSubCategory && category.isActive && (
             <span aria-hidden="true" className="type-body-sm text-ink-faint select-none">
@@ -336,12 +342,12 @@ function CategoryRow({
           </div>
         </div>
       </TableCell>
-      <TableCell className="py-2 text-right tabular-nums">
+      <TableCell className="py-2 text-right wrap-anywhere whitespace-normal tabular-nums">
         <span className="block">{category.activeProductCount}</span>
         {childSummary && <span className="block type-caption text-ink-muted">{childSummary}</span>}
       </TableCell>
       <TableCell className="py-2 text-right">
-        <div className="inline-flex flex-wrap items-center justify-end gap-x-2 gap-y-1">
+        <div className="inline-flex items-center justify-end gap-2">
           {category.isActive && !isSubCategory && (
             <Button
               type="button"
@@ -367,7 +373,9 @@ function CategoryRow({
           ) : (
             <>
               {unarchiveBlockedByParent && (
-                <span className="type-caption text-ink-muted">Unarchive {parentName} first.</span>
+                <span className="min-w-28 type-caption wrap-anywhere whitespace-normal text-ink-muted">
+                  Unarchive {parentName} first.
+                </span>
               )}
               <Button
                 type="button"
@@ -499,7 +507,7 @@ function EmptyCategories({ tab, onAdd }: { tab: CategoryTab; onAdd: () => void }
       >
         <FolderIcon className="size-6" strokeWidth={2} />
       </span>
-      <p className="type-title text-ink">
+      <p className="type-section-title text-ink">
         {tab === "active" ? "No categories yet" : "No archived categories"}
       </p>
       <p className="max-w-sm type-body-sm text-pretty text-ink-muted">
