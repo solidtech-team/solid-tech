@@ -1,5 +1,13 @@
 import { BrandMark } from "@solid-tech/ui/components/brand-mark";
 import { Button } from "@solid-tech/ui/components/button";
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuGroup,
+  DropdownMenuItem,
+  DropdownMenuLabel,
+  DropdownMenuTrigger,
+} from "@solid-tech/ui/components/dropdown-menu";
 import { Sheet, SheetContent, SheetHeader, SheetTitle } from "@solid-tech/ui/components/sheet";
 import { Link, useRouterState } from "@tanstack/react-router";
 import { EllipsisIcon, LogOutIcon, MoonIcon, SunIcon } from "lucide-react";
@@ -8,7 +16,7 @@ import { AdminOnlyGuard } from "@/components/admin-only-guard";
 import {
   getAdminOnlySection,
   getStaffInitials,
-  getVisibleNavItems,
+  getVisibleNavGroups,
   isNavItemActive,
   splitPhoneNavItems,
   StaffSessionContext,
@@ -24,12 +32,17 @@ export interface AppShellProps {
   children: ReactNode;
 }
 
+// Hover fades in on a layer of its own, so the active item can change instantly.
+const navHover =
+  "relative isolate before:absolute before:inset-0 before:-z-10 before:rounded-md before:bg-shelf before:opacity-0 before:transition-opacity before:duration-150 hover:before:opacity-100";
+const navActive = "relative bg-primary-soft text-primary";
+
 export function AppShell({ session, pendingOrdersCount = 0, onSignOut, children }: AppShellProps) {
   const { theme, setTheme } = useTheme();
   const [moreOpen, setMoreOpen] = useState(false);
   const pathname = useRouterState({ select: (state) => state.location.pathname });
   const isAdmin = session.role === "admin";
-  const navItems = getVisibleNavItems(session.role);
+  const navGroups = getVisibleNavGroups(session.role);
   const { primary: phoneTabs, overflow: phoneOverflow } = splitPhoneNavItems(session.role);
   const roleLabel = isAdmin ? "Admin" : "Employee";
   const shellSubtitle = isAdmin ? "Admin" : "Staff";
@@ -52,104 +65,121 @@ export function AppShell({ session, pendingOrdersCount = 0, onSignOut, children 
           Skip to main content
         </a>
 
-        {/* Laptop sidebar (DESIGN.md "Screen patterns > Admin shell") */}
+        {/* An 80px rail from lg, the 232px sidebar from xl (DESIGN.md "Responsive") */}
         <nav
           aria-label={shellSubtitle}
-          className="hidden w-55 shrink-0 flex-col gap-4 border-r border-line bg-surface px-3 py-4 lg:sticky lg:top-0 lg:flex lg:h-screen lg:overflow-y-auto"
+          className="sticky top-0 hidden h-dvh w-rail shrink-0 flex-col gap-4 overflow-y-auto border-r border-line bg-surface px-2 py-4 lg:flex xl:w-sidebar xl:px-3"
         >
-          <div className="flex items-center gap-2 px-1">
-            <Link
-              to="/"
-              className="flex min-w-0 flex-1 items-center gap-3 rounded-md py-1 text-ink no-underline"
-            >
-              <BrandMark />
-              <span className="flex min-w-0 flex-col">
-                <span translate="no" className="truncate type-label text-ink">
-                  Solid Tech
-                </span>
-                <span className="truncate type-caption text-ink-muted">{shellSubtitle}</span>
-              </span>
-            </Link>
-            <Button
-              type="button"
-              variant="ghost"
-              size="icon-sm"
-              aria-label={themeLabel}
-              onClick={toggleTheme}
-            >
-              {theme === "dark" ? <SunIcon strokeWidth={2} /> : <MoonIcon strokeWidth={2} />}
-            </Button>
-          </div>
+          <Link
+            to="/"
+            aria-label="Solid Tech, Overview"
+            className="flex items-center gap-3 self-center rounded-md text-ink no-underline xl:self-stretch xl:px-1"
+          >
+            <BrandMark />
+            <span translate="no" className="hidden truncate type-label xl:block">
+              Solid Tech
+            </span>
+          </Link>
 
-          <ul className="flex flex-col gap-1">
-            {navItems.map((item) => {
-              const Icon = item.icon;
-              const active = isNavItemActive(item, pathname);
-              const showCount = item.showOrderCount && pendingOrdersCount > 0;
-              return (
-                <li key={item.to}>
-                  <Link
-                    to={item.to}
-                    activeOptions={item.exact ? { exact: true } : undefined}
-                    inactiveProps={active ? { "aria-current": "page" } : undefined}
-                    className={cn(
-                      "flex min-h-tap-target items-center gap-3 rounded-md px-3 type-label no-underline transition-control",
-                      active ? "bg-primary-soft text-primary" : "text-ink hover:bg-surface-sunken",
-                    )}
-                  >
-                    <Icon className="size-6 shrink-0" strokeWidth={2} aria-hidden="true" />
-                    <span className="truncate">{item.label}</span>
-                    {showCount && (
-                      <>
-                        <span
-                          aria-hidden="true"
-                          className="ml-auto inline-grid min-w-5 place-items-center rounded-full bg-primary px-1 type-caption-strong text-on-primary tabular-nums"
-                        >
-                          {pendingOrdersCount}
-                        </span>
-                        <span className="sr-only">{pendingOrdersCount} orders to handle</span>
-                      </>
-                    )}
-                  </Link>
-                </li>
-              );
-            })}
-          </ul>
+          {navGroups.map((group) => (
+            <ul key={group[0].to} className="flex flex-col gap-1">
+              {group.map((item) => {
+                const Icon = item.icon;
+                const active = isNavItemActive(item, pathname);
+                const showCount = item.showOrderCount && pendingOrdersCount > 0;
+                return (
+                  <li key={item.to}>
+                    <Link
+                      to={item.to}
+                      activeOptions={item.exact ? { exact: true } : undefined}
+                      inactiveProps={active ? { "aria-current": "page" } : undefined}
+                      className={cn(
+                        "flex h-topbar flex-col items-center justify-center gap-1 rounded-md type-caption no-underline xl:h-tap-target xl:flex-row xl:justify-start xl:gap-3 xl:px-3 xl:type-label",
+                        active ? navActive : ["text-ink", navHover],
+                      )}
+                    >
+                      <span className="relative">
+                        <Icon className="size-5 shrink-0" strokeWidth={2} aria-hidden="true" />
+                        {showCount && (
+                          <OrderCount
+                            count={pendingOrdersCount}
+                            className="absolute -top-2 -right-3 xl:hidden"
+                          />
+                        )}
+                      </span>
+                      <span>{item.label}</span>
+                      {showCount && (
+                        <>
+                          <OrderCount
+                            count={pendingOrdersCount}
+                            className="ml-auto hidden xl:inline-grid"
+                          />
+                          <span className="sr-only">{pendingOrdersCount} orders to handle</span>
+                        </>
+                      )}
+                    </Link>
+                  </li>
+                );
+              })}
+            </ul>
+          ))}
 
           <div className="mt-auto flex flex-col gap-2">
             {import.meta.env.DEV && (
               <Link
                 to="/design-system"
-                className="flex min-h-tap-target items-center rounded-md px-3 type-caption text-ink-muted no-underline transition-control"
-                activeProps={{ className: "bg-primary-soft text-primary" }}
-                inactiveProps={{ className: "hover:bg-surface-sunken hover:text-ink" }}
+                className="flex min-h-tap-target items-center rounded-md text-center type-caption no-underline xl:px-3 xl:text-left"
+                activeProps={{ className: navActive }}
+                inactiveProps={{ className: cn("text-ink-muted", navHover) }}
               >
                 Design system
               </Link>
             )}
 
-            <div className="flex items-center gap-3 border-t border-line px-2 pt-3 pb-1">
-              <span
-                aria-hidden="true"
-                className="grid size-9 shrink-0 place-items-center rounded-md bg-shelf type-label text-primary"
-              >
-                {initials}
-              </span>
-              <span className="flex min-w-0 flex-1 flex-col">
-                <span className="truncate type-label text-ink">{session.fullName}</span>
-                <span className="truncate type-caption text-ink-muted">{roleLabel}</span>
-              </span>
-              {onSignOut && (
-                <Button
-                  type="button"
-                  variant="ghost"
-                  size="icon"
-                  aria-label="Sign out"
-                  onClick={onSignOut}
+            <div className="border-t border-line pt-2">
+              <DropdownMenu>
+                <DropdownMenuTrigger
+                  aria-label={`${session.fullName}, ${roleLabel}`}
+                  className={cn(
+                    "flex w-full cursor-pointer items-center justify-center gap-3 rounded-md p-2 text-left xl:justify-start",
+                    navHover,
+                  )}
                 >
-                  <LogOutIcon strokeWidth={2} />
-                </Button>
-              )}
+                  <StaffAvatar initials={initials} />
+                  <span className="hidden min-w-0 flex-1 flex-col xl:flex">
+                    <span title={session.fullName} className="truncate type-label text-ink">
+                      {session.fullName}
+                    </span>
+                    <span className="truncate type-caption text-ink-muted">{roleLabel}</span>
+                  </span>
+                </DropdownMenuTrigger>
+                <DropdownMenuContent
+                  side="top"
+                  collisionPadding={8}
+                  className="max-w-sidebar xl:min-w-(--anchor-width)"
+                >
+                  <DropdownMenuGroup>
+                    <DropdownMenuLabel className="flex flex-col">
+                      <span className="wrap-anywhere">{session.fullName}</span>
+                      <span className="type-caption text-ink-muted">{roleLabel}</span>
+                    </DropdownMenuLabel>
+                    <DropdownMenuItem onClick={toggleTheme}>
+                      {theme === "dark" ? (
+                        <SunIcon strokeWidth={2} />
+                      ) : (
+                        <MoonIcon strokeWidth={2} />
+                      )}
+                      {themeLabel}
+                    </DropdownMenuItem>
+                    {onSignOut && (
+                      <DropdownMenuItem onClick={onSignOut}>
+                        <LogOutIcon strokeWidth={2} />
+                        Sign out
+                      </DropdownMenuItem>
+                    )}
+                  </DropdownMenuGroup>
+                </DropdownMenuContent>
+              </DropdownMenu>
             </div>
           </div>
         </nav>
@@ -157,12 +187,13 @@ export function AppShell({ session, pendingOrdersCount = 0, onSignOut, children 
         <main
           id="main-content"
           className={cn(
-            "flex min-w-0 flex-1 flex-col p-4 pb-tabbar md:px-8 md:pt-8 lg:pb-8",
+            "flex min-w-0 flex-1 flex-col p-4 pb-tabbar md:px-8 md:pt-6 lg:pb-8",
             isPos && "light bg-surface-sunken text-ink",
           )}
         >
-          {/* One centred column for every page (DESIGN.md "Responsive"); the POS fills the screen. */}
-          <div className={cn("flex w-full flex-1 flex-col", !isPos && "mx-auto max-w-content-max")}>
+          {/* Every page fills the screen up to page-max, so they all start at the same left edge
+              (DESIGN.md "Layout"); the POS has no maximum. */}
+          <div className={cn("flex w-full flex-1 flex-col", !isPos && "mx-auto max-w-page-max")}>
             {blockedSection ? (
               <AdminOnlyGuard section={blockedSection} staffName={session.fullName} />
             ) : (
@@ -195,12 +226,10 @@ export function AppShell({ session, pendingOrdersCount = 0, onSignOut, children 
                     <span className="relative">
                       <Icon className="size-5" strokeWidth={2} aria-hidden="true" />
                       {showCount && (
-                        <span
-                          aria-hidden="true"
-                          className="absolute -top-2 -right-3 inline-grid min-w-5 place-items-center rounded-full bg-primary px-1 type-caption-strong text-on-primary tabular-nums"
-                        >
-                          {pendingOrdersCount}
-                        </span>
+                        <OrderCount
+                          count={pendingOrdersCount}
+                          className="absolute -top-2 -right-3"
+                        />
                       )}
                     </span>
                     <span className="truncate">{item.label}</span>
@@ -254,13 +283,11 @@ export function AppShell({ session, pendingOrdersCount = 0, onSignOut, children 
                         activeOptions={item.exact ? { exact: true } : undefined}
                         inactiveProps={active ? { "aria-current": "page" } : undefined}
                         className={cn(
-                          "flex min-h-tap-target items-center gap-3 rounded-md px-3 type-label no-underline transition-control",
-                          active
-                            ? "bg-primary-soft text-primary"
-                            : "text-ink hover:bg-surface-sunken",
+                          "flex min-h-tap-target items-center gap-3 rounded-md px-3 type-label no-underline",
+                          active ? navActive : ["text-ink", navHover],
                         )}
                       >
-                        <Icon className="size-6 shrink-0" strokeWidth={2} aria-hidden="true" />
+                        <Icon className="size-5 shrink-0" strokeWidth={2} aria-hidden="true" />
                         <span>{item.label}</span>
                       </Link>
                     </li>
@@ -271,9 +298,9 @@ export function AppShell({ session, pendingOrdersCount = 0, onSignOut, children 
                     <Link
                       to="/design-system"
                       onClick={() => setMoreOpen(false)}
-                      className="flex min-h-tap-target items-center rounded-md px-3 type-caption text-ink-muted no-underline transition-control"
-                      activeProps={{ className: "bg-primary-soft text-primary" }}
-                      inactiveProps={{ className: "hover:bg-surface-sunken hover:text-ink" }}
+                      className="flex min-h-tap-target items-center rounded-md px-3 type-caption no-underline"
+                      activeProps={{ className: navActive }}
+                      inactiveProps={{ className: cn("text-ink-muted", navHover) }}
                     >
                       Design system
                     </Link>
@@ -282,12 +309,7 @@ export function AppShell({ session, pendingOrdersCount = 0, onSignOut, children 
               </ul>
 
               <div className="flex items-center gap-3 border-t border-line pt-4">
-                <span
-                  aria-hidden="true"
-                  className="grid size-9 shrink-0 place-items-center rounded-md bg-shelf type-label text-primary"
-                >
-                  {initials}
-                </span>
+                <StaffAvatar initials={initials} />
                 <span className="flex min-w-0 flex-1 flex-col">
                   <span className="truncate type-label text-ink">{session.fullName}</span>
                   <span className="truncate type-caption text-ink-muted">{roleLabel}</span>
@@ -318,5 +340,30 @@ export function AppShell({ session, pendingOrdersCount = 0, onSignOut, children 
         </Sheet>
       </div>
     </StaffSessionContext.Provider>
+  );
+}
+
+function OrderCount({ count, className }: { count: number; className?: string }) {
+  return (
+    <span
+      aria-hidden="true"
+      className={cn(
+        "inline-grid min-w-5 place-items-center rounded-full bg-primary px-1 type-caption-strong text-on-primary tabular-nums",
+        className,
+      )}
+    >
+      {count}
+    </span>
+  );
+}
+
+function StaffAvatar({ initials }: { initials: string }) {
+  return (
+    <span
+      aria-hidden="true"
+      className="grid size-9 shrink-0 place-items-center rounded-md bg-primary-soft type-label text-primary"
+    >
+      {initials}
+    </span>
   );
 }

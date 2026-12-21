@@ -89,7 +89,7 @@ export function StaffPage() {
   };
 
   return (
-    <div className="flex flex-col gap-6">
+    <div className="flex flex-col gap-4">
       <SettingsHeader
         subtitle="Manage staff accounts, roles and password resets."
         staffCount={hasData ? activeCount : undefined}
@@ -98,7 +98,7 @@ export function StaffPage() {
       {staffQuery.isError ? (
         <StaffError error={staffQuery.error} onRetry={() => void staffQuery.refetch()} />
       ) : (
-        <div className="grid grid-cols-1 items-start gap-6 lg:grid-cols-3">
+        <div className="grid grid-cols-1 items-start gap-4 lg:grid-cols-3">
           <Card className="overflow-hidden lg:col-span-2">
             <CardHeader className="border-b border-line py-4">
               <CardTitle>Staff</CardTitle>

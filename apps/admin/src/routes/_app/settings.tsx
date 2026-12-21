@@ -6,7 +6,7 @@ import { SettingsHeader } from "@/components/settings-header";
 // tab to /staff right from Settings.
 export const Route = createFileRoute("/_app/settings")({
   component: () => (
-    <div className="flex flex-col gap-6">
+    <div className="flex flex-col gap-4">
       <SettingsHeader subtitle="Store rules and staff accounts." />
       <PlaceholderPage title="Store rules" note="Store settings arrive with SET-2." />
     </div>

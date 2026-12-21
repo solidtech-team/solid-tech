@@ -184,7 +184,7 @@ export function CategoriesPage({ tab }: { tab: CategoryTab }) {
   };
 
   return (
-    <div className="flex flex-col gap-6">
+    <div className="flex flex-col gap-4">
       <ProductsHeader
         subtitle={subtitle}
         productsCount={hasData ? totalActiveProducts : undefined}

@@ -289,7 +289,7 @@ export function EditProductPage({ productId }: { productId: number }) {
 
   if (productQuery.isPending || categoriesQuery.isPending) {
     return (
-      <div className="mx-auto flex w-full max-w-3xl flex-col gap-6">
+      <div className="flex w-full max-w-3xl flex-col gap-4">
         <BackToProducts />
         <Card>
           <CardContent className="py-8 type-body-sm text-ink-muted">Loading product…</CardContent>
@@ -301,7 +301,7 @@ export function EditProductPage({ productId }: { productId: number }) {
   if (productQuery.isError || categoriesQuery.isError) {
     const notice = problemNotice(productQuery.isError ? productQuery.error : categoriesQuery.error);
     return (
-      <div className="mx-auto flex w-full max-w-3xl flex-col gap-6">
+      <div className="flex w-full max-w-3xl flex-col gap-4">
         <BackToProducts />
         <Callout tone={noticeTone(notice.kind)}>
           <NoticeIcon kind={notice.kind} strokeWidth={2} />
@@ -786,7 +786,7 @@ function ProductFormLayout({
   const showSinglePriceCard = !enableOptionsEditor || options.length === 0;
 
   return (
-    <div className="mx-auto flex w-full max-w-3xl flex-col gap-6">
+    <div className="flex w-full max-w-3xl flex-col gap-4">
       <header className="flex flex-col gap-3">
         <BackToProducts />
         <div className="flex flex-col gap-1">
@@ -820,7 +820,7 @@ function ProductFormLayout({
         </Callout>
       )}
 
-      <form noValidate onSubmit={submitForm} className="flex flex-col gap-6">
+      <form noValidate onSubmit={submitForm} className="flex flex-col gap-4">
         <ErrorSummary {...summary}>
           {summary.notice?.kind === "offline" && (
             <Button
@@ -1039,7 +1039,7 @@ function BackToProducts() {
 
 function ProductLoadCallout({ title, description }: { title: string; description: string }) {
   return (
-    <div className="mx-auto flex w-full max-w-3xl flex-col gap-6">
+    <div className="flex w-full max-w-3xl flex-col gap-4">
       <BackToProducts />
       <Callout tone="danger">
         <NoticeIcon kind="problem" strokeWidth={2} />

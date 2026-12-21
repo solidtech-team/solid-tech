@@ -92,7 +92,7 @@ export function ProductLinksPanel({ productId }: { productId: number }) {
   const links = linksQuery.data?.items ?? [];
 
   return (
-    <section aria-labelledby="product-links-heading" className="mx-auto w-full max-w-3xl">
+    <section aria-labelledby="product-links-heading" className="w-full max-w-3xl">
       <Card>
         <CardHeader>
           <CardTitle id="product-links-heading">Where we buy it</CardTitle>
