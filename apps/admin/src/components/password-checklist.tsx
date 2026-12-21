@@ -30,7 +30,7 @@ export function PasswordChecklist({ value }: { value: string }) {
           >
             {rule.met ? (
               <CheckCircle2Icon
-                className="size-4 shrink-0 text-success"
+                className="size-4 shrink-0 animate-in text-success duration-150 fade-in"
                 strokeWidth={2}
                 aria-hidden="true"
               />

@@ -45,7 +45,16 @@ async function openCountDialog(save: (request: ApiRequest) => unknown, item = ()
 }
 
 const dialog = () => document.querySelector<HTMLElement>("[role=dialog]")!;
-const result = () => dialog().querySelector("[role=status]")?.textContent;
+/** The result row as a screen reader gives it: its parts in order. */
+const result = () => {
+  const parts = document.createTreeWalker(
+    dialog().querySelector("[role=status]")!,
+    NodeFilter.SHOW_TEXT,
+  );
+  const texts: string[] = [];
+  while (parts.nextNode()) texts.push(parts.currentNode.textContent!.trim());
+  return texts.filter(Boolean).join(" ");
+};
 const note = () => dialog().querySelector("textarea")!;
 
 async function typeNote(value: string) {
@@ -80,7 +89,7 @@ describe("CountDialog", () => {
     expect(result()).toBe("Same as the system, so there’s nothing to save.");
 
     await press("One fewer");
-    expect(result()).toBe("Stock goes from 14 to 13−1");
+    expect(result()).toBe("Stock goes from 14 to 13 1 fewer");
     expect(isSaveOff()).toBe(false);
 
     await press("One more");
@@ -144,6 +153,28 @@ describe("CountDialog", () => {
     );
   });
 
+  test("Enter in the note saves, and does nothing while the count is unchanged", async () => {
+    const answer = vi.fn(() => correction);
+    await openCountDialog(answer);
+    await typeNote("1 missing");
+    const pressEnter = (init?: KeyboardEventInit) =>
+      act(async () =>
+        note().dispatchEvent(
+          new KeyboardEvent("keydown", { key: "Enter", bubbles: true, cancelable: true, ...init }),
+        ),
+      );
+
+    await pressEnter();
+    expect(answer).not.toHaveBeenCalled();
+
+    await press("One fewer");
+    await pressEnter({ shiftKey: true });
+    expect(answer).not.toHaveBeenCalled();
+
+    await pressEnter();
+    await act(() => vi.waitFor(() => expect(answer).toHaveBeenCalledTimes(1)));
+  });
+
   test("a note is required", async () => {
     const answer = vi.fn(() => correction);
     await openCountDialog(answer);
@@ -173,7 +204,7 @@ describe("CountDialog", () => {
     await save();
     await waitForText(document.body, "The stock changed while you were counting.");
 
-    expect(result()).toBe("Stock goes from 15 to 13−2");
+    expect(result()).toBe("Stock goes from 15 to 13 2 fewer");
     expect(note().value).toBe("1 missing");
 
     await save();
