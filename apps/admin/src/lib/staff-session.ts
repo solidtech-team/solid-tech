@@ -5,6 +5,7 @@ import {
   LayoutGridIcon,
   PackageIcon,
   ShieldIcon,
+  ShoppingBagIcon,
   ShoppingCartIcon,
   SlidersHorizontalIcon,
   TrendingUpIcon,
@@ -22,6 +23,7 @@ export type AdminNavPath =
   | "/orders"
   | "/products"
   | "/stock"
+  | "/buying"
   | "/customers"
   | "/returns"
   | "/reports"
@@ -48,6 +50,7 @@ const ADMIN_NAV_GROUPS: readonly (readonly NavItem[])[] = [
   [
     { to: "/products", label: "Products", icon: PackageIcon },
     { to: "/stock", label: "Stock", icon: BarChart2Icon, matchPrefixes: ["/receipts"] },
+    { to: "/buying", label: "Buying", icon: ShoppingBagIcon, adminOnly: true },
   ],
   [
     { to: "/customers", label: "Customers", icon: UsersIcon },
@@ -129,6 +132,13 @@ const ADMIN_ONLY_ROUTES: ReadonlyArray<{ prefix: string; section: AdminOnlySecti
     section: {
       title: "Adding products",
       detail: "Ask an admin to add a new product to the catalog.",
+    },
+  },
+  {
+    prefix: "/buying",
+    section: {
+      title: "Buying",
+      detail: "Ask an admin if a CNY top-up, China order or batch needs recording.",
     },
   },
   {

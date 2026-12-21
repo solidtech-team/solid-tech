@@ -22,6 +22,8 @@ import { Route as AppReportsRouteImport } from './routes/_app/reports'
 import { Route as AppReturnsRouteImport } from './routes/_app/returns'
 import { Route as AppSettingsRouteImport } from './routes/_app/settings'
 import { Route as AppStaffRouteImport } from './routes/_app/staff'
+import { Route as AppBuyingIndexRouteImport } from './routes/_app/buying/index'
+import { Route as AppBuyingTopUpsRouteImport } from './routes/_app/buying/top-ups'
 import { Route as AppProductsIndexRouteImport } from './routes/_app/products/index'
 import { Route as AppProductsCategoriesRouteImport } from './routes/_app/products/categories'
 import { Route as AppProductsNewRouteImport } from './routes/_app/products/new'
@@ -93,6 +95,16 @@ const AppStaffRoute = AppStaffRouteImport.update({
   path: '/staff',
   getParentRoute: () => AppRoute,
 } as any)
+const AppBuyingIndexRoute = AppBuyingIndexRouteImport.update({
+  id: '/buying/',
+  path: '/buying/',
+  getParentRoute: () => AppRoute,
+} as any)
+const AppBuyingTopUpsRoute = AppBuyingTopUpsRouteImport.update({
+  id: '/buying/top-ups',
+  path: '/buying/top-ups',
+  getParentRoute: () => AppRoute,
+} as any)
 const AppProductsIndexRoute = AppProductsIndexRouteImport.update({
   id: '/products/',
   path: '/products/',
@@ -137,9 +149,11 @@ export interface FileRoutesByFullPath {
   '/returns': typeof AppReturnsRoute
   '/settings': typeof AppSettingsRoute
   '/staff': typeof AppStaffRoute
+  '/buying/top-ups': typeof AppBuyingTopUpsRoute
   '/products/categories': typeof AppProductsCategoriesRoute
   '/products/new': typeof AppProductsNewRoute
   '/stock/$variantId': typeof AppStockVariantIdRoute
+  '/buying/': typeof AppBuyingIndexRoute
   '/products/': typeof AppProductsIndexRoute
   '/stock/': typeof AppStockIndexRoute
   '/products/$id/edit': typeof AppProductsIdEditRoute
@@ -157,9 +171,11 @@ export interface FileRoutesByTo {
   '/settings': typeof AppSettingsRoute
   '/staff': typeof AppStaffRoute
   '/': typeof AppIndexRoute
+  '/buying/top-ups': typeof AppBuyingTopUpsRoute
   '/products/categories': typeof AppProductsCategoriesRoute
   '/products/new': typeof AppProductsNewRoute
   '/stock/$variantId': typeof AppStockVariantIdRoute
+  '/buying': typeof AppBuyingIndexRoute
   '/products': typeof AppProductsIndexRoute
   '/stock': typeof AppStockIndexRoute
   '/products/$id/edit': typeof AppProductsIdEditRoute
@@ -179,9 +195,11 @@ export interface FileRoutesById {
   '/_app/settings': typeof AppSettingsRoute
   '/_app/staff': typeof AppStaffRoute
   '/_app/': typeof AppIndexRoute
+  '/_app/buying/top-ups': typeof AppBuyingTopUpsRoute
   '/_app/products/categories': typeof AppProductsCategoriesRoute
   '/_app/products/new': typeof AppProductsNewRoute
   '/_app/stock/$variantId': typeof AppStockVariantIdRoute
+  '/_app/buying/': typeof AppBuyingIndexRoute
   '/_app/products/': typeof AppProductsIndexRoute
   '/_app/stock/': typeof AppStockIndexRoute
   '/_app/products/$id/edit': typeof AppProductsIdEditRoute
@@ -201,9 +219,11 @@ export interface FileRouteTypes {
     | '/returns'
     | '/settings'
     | '/staff'
+    | '/buying/top-ups'
     | '/products/categories'
     | '/products/new'
     | '/stock/$variantId'
+    | '/buying/'
     | '/products/'
     | '/stock/'
     | '/products/$id/edit'
@@ -221,9 +241,11 @@ export interface FileRouteTypes {
     | '/settings'
     | '/staff'
     | '/'
+    | '/buying/top-ups'
     | '/products/categories'
     | '/products/new'
     | '/stock/$variantId'
+    | '/buying'
     | '/products'
     | '/stock'
     | '/products/$id/edit'
@@ -242,9 +264,11 @@ export interface FileRouteTypes {
     | '/_app/settings'
     | '/_app/staff'
     | '/_app/'
+    | '/_app/buying/top-ups'
     | '/_app/products/categories'
     | '/_app/products/new'
     | '/_app/stock/$variantId'
+    | '/_app/buying/'
     | '/_app/products/'
     | '/_app/stock/'
     | '/_app/products/$id/edit'
@@ -349,6 +373,20 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AppStaffRouteImport
       parentRoute: typeof AppRoute
     }
+    '/_app/buying/': {
+      id: '/_app/buying/'
+      path: '/buying'
+      fullPath: '/buying/'
+      preLoaderRoute: typeof AppBuyingIndexRouteImport
+      parentRoute: typeof AppRoute
+    }
+    '/_app/buying/top-ups': {
+      id: '/_app/buying/top-ups'
+      path: '/buying/top-ups'
+      fullPath: '/buying/top-ups'
+      preLoaderRoute: typeof AppBuyingTopUpsRouteImport
+      parentRoute: typeof AppRoute
+    }
     '/_app/products/': {
       id: '/_app/products/'
       path: '/products'
@@ -405,9 +443,11 @@ interface AppRouteChildren {
   AppSettingsRoute: typeof AppSettingsRoute
   AppStaffRoute: typeof AppStaffRoute
   AppIndexRoute: typeof AppIndexRoute
+  AppBuyingTopUpsRoute: typeof AppBuyingTopUpsRoute
   AppProductsCategoriesRoute: typeof AppProductsCategoriesRoute
   AppProductsNewRoute: typeof AppProductsNewRoute
   AppStockVariantIdRoute: typeof AppStockVariantIdRoute
+  AppBuyingIndexRoute: typeof AppBuyingIndexRoute
   AppProductsIndexRoute: typeof AppProductsIndexRoute
   AppStockIndexRoute: typeof AppStockIndexRoute
   AppProductsIdEditRoute: typeof AppProductsIdEditRoute
@@ -424,9 +464,11 @@ const AppRouteChildren: AppRouteChildren = {
   AppSettingsRoute: AppSettingsRoute,
   AppStaffRoute: AppStaffRoute,
   AppIndexRoute: AppIndexRoute,
+  AppBuyingTopUpsRoute: AppBuyingTopUpsRoute,
   AppProductsCategoriesRoute: AppProductsCategoriesRoute,
   AppProductsNewRoute: AppProductsNewRoute,
   AppStockVariantIdRoute: AppStockVariantIdRoute,
+  AppBuyingIndexRoute: AppBuyingIndexRoute,
   AppProductsIndexRoute: AppProductsIndexRoute,
   AppStockIndexRoute: AppStockIndexRoute,
   AppProductsIdEditRoute: AppProductsIdEditRoute,

@@ -32,6 +32,8 @@ tags:
     description: Staff accounts, roles, password resets and deactivation (admin only)
   - name: receiving
     description: China sourcing links, CNY top-ups, China orders, forwarder batches and receiving (admin only except box receiving)
+  - name: cnyTopups
+    description: CNY Alipay top-ups, balance and weighted average CNY/USD rate (admin only)
   - name: stock
     description: Stock on hand, reserved and available for each variant (never cost or price)
 paths:
@@ -941,6 +943,130 @@ paths:
             application/problem+json:
               schema:
                 $ref: "#/components/schemas/ProblemDetail"
+  /api/v1/staff/cny-topups:
+    get:
+      tags: [cnyTopups]
+      operationId: listCnyTopups
+      summary: List CNY top-ups with the current CNY balance, USD value and average rate (admin only)
+      description: |
+        Returns the current CNY balance, its USD value and weighted average CNY/USD rate (6
+        decimals), along with every recorded top-up newest-first. Employees receive 403 FORBIDDEN.
+      responses:
+        "200":
+          description: Current CNY balance summary and all top-ups.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/CnyTopupListResponse"
+        "401":
+          description: Not signed in.
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+        "403":
+          description: Signed in, but not an admin.
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+    post:
+      tags: [cnyTopups]
+      operationId: createCnyTopup
+      summary: Record a USD to CNY top-up (admin only)
+      description: |
+        Records USD exchanged and CNY received into Alipay, acquires the CNY balance lock, and
+        returns the saved top-up with its exchange rate (CNY divided by USD, 6 decimals).
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/CreateCnyTopupRequest"
+      responses:
+        "201":
+          description: Top-up recorded.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/CnyTopup"
+        "400":
+          description: Invalid top-up fields.
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+        "401":
+          description: Not signed in.
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+        "403":
+          description: Signed in, but not an admin.
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+  /api/v1/staff/cny-topups/{id}:
+    patch:
+      tags: [cnyTopups]
+      operationId: updateCnyTopup
+      summary: Edit a CNY top-up before any China order is saved after it (admin only)
+      description: |
+        Updates a top-up's date, USD exchanged, CNY received and note under the balance lock.
+        Refused with 409 CNY_TOPUP_LOCKED once any China order has been saved after this top-up.
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: integer
+            format: int64
+            minimum: 1
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/UpdateCnyTopupRequest"
+      responses:
+        "200":
+          description: Updated top-up with recalculated rate.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/CnyTopup"
+        "400":
+          description: Invalid top-up fields.
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+        "401":
+          description: Not signed in.
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+        "403":
+          description: Signed in, but not an admin.
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+        "404":
+          description: Top-up not found.
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+        "409":
+          description: A China order was saved after this top-up, so it can no longer be edited (code CNY_TOPUP_LOCKED).
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
   /api/v1/staff/stock:
     get:
       tags: [stock]
@@ -1608,6 +1734,103 @@ components:
       pattern: "^\\d{1,8}(\\.\\d{1,2})?$"
       description: Non-negative USD amount as a decimal string with up to two decimal places, e.g. "12.50".
       examples: ["12.50"]
+    CnyMoney:
+      type: string
+      pattern: "^\\d{1,10}(\\.\\d{1,2})?$"
+      description: Non-negative CNY amount as a decimal string with up to two decimal places, e.g. "3280.00".
+      examples: ["3280.00"]
+    CnyRate:
+      type: string
+      pattern: "^\\d+\\.\\d{6}$"
+      description: CNY per 1 USD exchange rate as a 6-decimal string (HALF_UP), e.g. "6.857710".
+      examples: ["6.857710"]
+    CnyBalance:
+      type: object
+      required: [cnyBalance, usdValue, averageRate]
+      properties:
+        cnyBalance:
+          $ref: "#/components/schemas/CnyMoney"
+        usdValue:
+          $ref: "#/components/schemas/Money"
+        averageRate:
+          type: [string, "null"]
+          pattern: "^\\d+\\.\\d{6}$"
+          description: Weighted average CNY/USD rate of the current balance (6 decimals, HALF_UP). Null when the balance is zero.
+          examples: ["6.687500"]
+    CnyTopup:
+      type: object
+      required: [id, toppedUpOn, usdAmount, cnyAmount, rate, note, editable, createdBy, createdByName, createdAt]
+      properties:
+        id:
+          type: integer
+          format: int64
+        toppedUpOn:
+          type: string
+          format: date
+          examples: ["2026-12-21"]
+        usdAmount:
+          $ref: "#/components/schemas/Money"
+        cnyAmount:
+          $ref: "#/components/schemas/CnyMoney"
+        rate:
+          $ref: "#/components/schemas/CnyRate"
+        note:
+          type: [string, "null"]
+          examples: ["Alipay top-up via ABA"]
+        editable:
+          type: boolean
+          description: False once a China order has been saved after this top-up.
+        createdBy:
+          type: integer
+          format: int64
+        createdByName:
+          type: string
+          examples: [Sothcheat]
+        createdAt:
+          type: string
+          format: date-time
+    CnyTopupListResponse:
+      type: object
+      required: [balance, items]
+      properties:
+        balance:
+          $ref: "#/components/schemas/CnyBalance"
+        items:
+          type: array
+          items:
+            $ref: "#/components/schemas/CnyTopup"
+    CreateCnyTopupRequest:
+      type: object
+      required: [toppedUpOn, usdAmount, cnyAmount]
+      properties:
+        toppedUpOn:
+          type: string
+          format: date
+          examples: ["2026-12-21"]
+        usdAmount:
+          $ref: "#/components/schemas/Money"
+        cnyAmount:
+          $ref: "#/components/schemas/CnyMoney"
+        note:
+          type: [string, "null"]
+          maxLength: 1000
+          examples: ["Alipay top-up via ABA"]
+    UpdateCnyTopupRequest:
+      type: object
+      required: [toppedUpOn, usdAmount, cnyAmount]
+      properties:
+        toppedUpOn:
+          type: string
+          format: date
+          examples: ["2026-12-21"]
+        usdAmount:
+          $ref: "#/components/schemas/Money"
+        cnyAmount:
+          $ref: "#/components/schemas/CnyMoney"
+        note:
+          type: [string, "null"]
+          maxLength: 1000
+          examples: ["Alipay top-up via ABA"]
     ProductOptionValue:
       type: object
       required: [id, value, position]

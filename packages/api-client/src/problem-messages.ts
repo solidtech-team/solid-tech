@@ -176,6 +176,10 @@ export const problemMessages: Record<string, Message> = {
     title: "That creates too many variants.",
     description: "Keep a product to 100 variants or fewer.",
   },
+  CNY_TOPUP_LOCKED: {
+    title: "This top-up can't be edited anymore.",
+    description: "A China order was already saved after it, so its rate is locked.",
+  },
   INTERNAL_ERROR: unexpected,
 };
 

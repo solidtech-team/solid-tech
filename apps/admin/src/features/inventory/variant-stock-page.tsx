@@ -14,6 +14,7 @@ import { useQueryClient } from "@tanstack/react-query";
 import { Link, useLocation, useNavigate } from "@tanstack/react-router";
 import { ChevronLeftIcon } from "lucide-react";
 import { useState } from "react";
+import { FigureItem, FigureStrip } from "@/components/figure-strip";
 import { LoadError } from "@/components/load-error";
 import { CountDialog } from "@/features/inventory/count-dialog";
 import { MovementsPanel } from "@/features/inventory/movements-panel";
@@ -104,51 +105,27 @@ function VariantStock({ item, page }: { item: StockItem; page: number }) {
         }}
       />
 
-      <Card>
-        {/* The parts share the width; on phones Available goes under the other two. */}
-        <dl className="grid grid-cols-2 md:auto-cols-fr md:grid-flow-col md:grid-cols-none">
-          <StockFigure label="On hand" value={item.onHand} footnote="Units in the shop" />
-          <StockFigure
-            label="Reserved"
-            value={item.reserved}
-            footnote="Held for website orders"
-            className={cn("border-l", item.reserved > 0 && "text-primary")}
+      <FigureStrip>
+        <FigureItem label="On hand" value={formatCount(item.onHand)} footnote="Units in the shop" />
+        <FigureItem
+          label="Reserved"
+          value={formatCount(item.reserved)}
+          footnote="Held for website orders"
+          className={cn("border-l", item.reserved > 0 && "text-primary")}
+        />
+        {/* An archived variant has nothing available: it isn't for sale. */}
+        {item.isActive && (
+          <FigureItem
+            label="Available"
+            value={formatCount(item.available)}
+            footnote="Can be sold now"
+            className="max-md:col-span-2 max-md:border-t md:border-l"
           />
-          {/* An archived variant has nothing available: it isn't for sale. */}
-          {item.isActive && (
-            <StockFigure
-              label="Available"
-              value={item.available}
-              footnote="Can be sold now"
-              className="max-md:col-span-2 max-md:border-t md:border-l"
-            />
-          )}
-        </dl>
-      </Card>
+        )}
+      </FigureStrip>
 
       <MovementsPanel variantId={item.variantId} page={page} />
     </>
-  );
-}
-
-/** One part of the figure strip (DESIGN.md "Figure strip"). `className` colours the number. */
-function StockFigure({
-  label,
-  value,
-  footnote,
-  className,
-}: {
-  label: string;
-  value: number;
-  footnote: string;
-  className?: string;
-}) {
-  return (
-    <div className={cn("border-line px-4 py-4 md:px-5", className)}>
-      <dt className="type-body-sm text-ink-muted">{label}</dt>
-      <dd className="type-stat">{formatCount(value)}</dd>
-      <dd className="type-caption text-ink-muted">{footnote}</dd>
-    </div>
   );
 }
 
