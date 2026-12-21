@@ -16,7 +16,7 @@ export function SettingsHeader({
     <header className="flex flex-col gap-4">
       <div className="flex flex-wrap items-end justify-between gap-4">
         <div className="flex min-w-0 flex-col gap-1">
-          <h1 className="type-headline text-balance text-ink">Settings</h1>
+          <h1 className="type-page-title text-balance text-ink">Settings</h1>
           <p className="type-body-sm text-pretty text-ink-muted">{subtitle}</p>
         </div>
         {actions && <div className="flex flex-wrap gap-2">{actions}</div>}

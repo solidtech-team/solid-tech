@@ -74,7 +74,14 @@ function SheetContent({
         {showCloseButton && (
           <SheetPrimitive.Close
             data-slot="sheet-close"
-            render={<Button variant="ghost" className="absolute top-2.5 right-2.5" size="icon" />}
+            // Centred on the 64px header, whatever size the button is.
+            render={
+              <Button
+                variant="ghost"
+                className="absolute top-8 right-2.5 -translate-y-1/2"
+                size="icon"
+              />
+            }
           >
             <XIcon />
             <span className="sr-only">Close</span>

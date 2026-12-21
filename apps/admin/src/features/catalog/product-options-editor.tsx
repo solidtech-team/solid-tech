@@ -411,7 +411,7 @@ export function ProductOptionsEditor({
                         <span className="type-caption text-ink-muted">
                           Option {optionIndex + 1}
                         </span>
-                        <p className="type-title text-ink">{option.name}</p>
+                        <p className="type-section-title text-ink">{option.name}</p>
                         {optError && <FieldError errors={[{ message: optError }]} />}
                       </div>
                     ) : (

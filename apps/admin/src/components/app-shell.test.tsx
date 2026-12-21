@@ -97,3 +97,17 @@ describe("sidebar", () => {
     await unmount();
   });
 });
+
+describe("control sizes", () => {
+  test("are dense in the admin, and stay full size on the POS", async () => {
+    const { router, unmount } = await renderShell("admin");
+    expect(document.documentElement.dataset.density).toBe("dense");
+
+    await act(() => router.navigate({ to: "/pos" }));
+    expect(document.documentElement.dataset.density).toBeUndefined();
+
+    await act(() => router.navigate({ to: "/stock" }));
+    expect(document.documentElement.dataset.density).toBe("dense");
+    await unmount();
+  });
+});

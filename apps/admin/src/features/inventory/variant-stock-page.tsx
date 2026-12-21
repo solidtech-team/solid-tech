@@ -79,7 +79,7 @@ function VariantStock({ item, page }: { item: StockItem; page: number }) {
           className={cn("size-16", !item.isActive && "opacity-50")}
         />
         <div className="flex min-w-0 flex-1 flex-col items-start gap-1">
-          <h1 translate="no" className="type-headline text-balance wrap-anywhere text-ink">
+          <h1 translate="no" className="type-page-title text-balance wrap-anywhere text-ink">
             {item.productName}
           </h1>
           {item.variantLabel && <p className="type-body text-ink-muted">{item.variantLabel}</p>}

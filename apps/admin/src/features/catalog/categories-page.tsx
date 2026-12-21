@@ -499,7 +499,7 @@ function EmptyCategories({ tab, onAdd }: { tab: CategoryTab; onAdd: () => void }
       >
         <FolderIcon className="size-6" strokeWidth={2} />
       </span>
-      <p className="type-title text-ink">
+      <p className="type-section-title text-ink">
         {tab === "active" ? "No categories yet" : "No archived categories"}
       </p>
       <p className="max-w-sm type-body-sm text-pretty text-ink-muted">

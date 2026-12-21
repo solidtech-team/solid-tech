@@ -790,7 +790,7 @@ function ProductFormLayout({
       <header className="flex flex-col gap-3">
         <BackToProducts />
         <div className="flex flex-col gap-1">
-          <h1 className="type-headline text-balance text-ink">
+          <h1 className="type-page-title text-balance text-ink">
             {isEditing ? `Edit ${product.name}` : "New product"}
           </h1>
           {!isEditing && (

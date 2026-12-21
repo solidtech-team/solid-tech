@@ -68,6 +68,7 @@ export function AppShell({ session, pendingOrdersCount = 0, onSignOut, children 
         {/* An 80px rail from lg, the 232px sidebar from xl (DESIGN.md "Responsive") */}
         <nav
           aria-label={shellSubtitle}
+          data-density="dense"
           className="sticky top-0 hidden h-dvh w-rail shrink-0 flex-col gap-4 overflow-y-auto border-r border-line bg-surface px-2 py-4 lg:flex xl:w-sidebar xl:px-3"
         >
           <Link

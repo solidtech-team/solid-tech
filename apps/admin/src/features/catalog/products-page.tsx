@@ -402,7 +402,7 @@ function EmptyProductsPage({
       >
         <PackageIcon className="size-6" strokeWidth={2} />
       </span>
-      <p className="type-title text-ink">Nothing on this page</p>
+      <p className="type-section-title text-ink">Nothing on this page</p>
       <p className="max-w-sm type-body-sm text-pretty text-ink-muted">
         There {totalItems === 1 ? "is 1 product" : `are ${totalItems} products`} in the catalog. Go
         back to the first page to see {totalItems === 1 ? "it" : "them"}.
@@ -423,7 +423,7 @@ function EmptyProducts({ isAdmin }: { isAdmin: boolean }) {
       >
         <PackageIcon className="size-6" strokeWidth={2} />
       </span>
-      <p className="type-title text-ink">No products yet</p>
+      <p className="type-section-title text-ink">No products yet</p>
       <p className="max-w-sm type-body-sm text-pretty text-ink-muted">
         {isAdmin
           ? "Add your first product so it can be stocked and sold."

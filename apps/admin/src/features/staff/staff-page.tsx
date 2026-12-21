@@ -348,7 +348,7 @@ function EmptyStaff({ onAdd }: { onAdd: () => void }) {
       >
         <UsersIcon className="size-6" strokeWidth={2} />
       </span>
-      <p className="type-title text-ink">No staff accounts yet</p>
+      <p className="type-section-title text-ink">No staff accounts yet</p>
       <p className="max-w-sm type-body-sm text-pretty text-ink-muted">
         Add staff accounts so employees and admins can sign in.
       </p>

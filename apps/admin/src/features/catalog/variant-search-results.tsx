@@ -76,7 +76,7 @@ export function VariantSearchResults({
           >
             <SearchIcon className="size-6" strokeWidth={2} />
           </span>
-          <p className="type-title text-ink">Nothing on this page</p>
+          <p className="type-section-title text-ink">Nothing on this page</p>
           <p className="max-w-sm type-body-sm text-pretty text-ink-muted">
             {totalItems === 1
               ? "1 matching variant was found."
@@ -103,7 +103,7 @@ export function VariantSearchResults({
         >
           <SearchIcon className="size-6" strokeWidth={2} />
         </span>
-        <p className="type-title text-ink">No matching variants</p>
+        <p className="type-section-title text-ink">No matching variants</p>
         <p className="max-w-sm type-body-sm text-pretty text-ink-muted">
           {isAdmin ? "No variants matched" : "No active variants matched"} &ldquo;{queryText}
           &rdquo;. Try part of the product name or an option like &ldquo;smallwolf black&rdquo;.

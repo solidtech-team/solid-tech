@@ -34,7 +34,7 @@ export function MovementsPanel({ variantId, page }: { variantId: number; page: n
   return (
     <Card>
       <CardHeader className="border-b border-line px-4 md:px-5">
-        <h2 className="type-title text-ink">Movements</h2>
+        <h2 className="type-section-title text-ink">Movements</h2>
         <CardDescription>Never edited. A mistake is fixed with a new movement.</CardDescription>
       </CardHeader>
       {movementsQuery.isError && (

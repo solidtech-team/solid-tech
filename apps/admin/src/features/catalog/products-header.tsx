@@ -22,7 +22,7 @@ export function ProductsHeader({
     <header className="flex flex-col gap-4">
       <div className="flex flex-wrap items-center justify-between gap-4">
         <div className="flex min-w-0 flex-col gap-1">
-          <h1 className="type-headline text-balance text-ink">Products</h1>
+          <h1 className="type-page-title text-balance text-ink">Products</h1>
           {subtitle && <p className="type-body-sm text-pretty text-ink-muted">{subtitle}</p>}
         </div>
         {/* `contents` on phones, where the action floats: an empty box would still take a gap. */}

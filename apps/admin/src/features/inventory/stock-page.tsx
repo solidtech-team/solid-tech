@@ -67,7 +67,7 @@ export function StockPage({ q, show, page }: { q: string; show: StockFilter; pag
   return (
     <div className="flex flex-col gap-4">
       <header className="flex flex-col gap-1">
-        <h1 className="type-headline text-balance text-ink">Stock</h1>
+        <h1 className="type-page-title text-balance text-ink">Stock</h1>
         <p role="status" className="type-body-sm text-pretty text-ink-muted">
           {data && !stockQuery.isPlaceholderData
             ? summary(data.totalItems, show, query)
@@ -438,7 +438,7 @@ function EmptyState({
       >
         {icon}
       </span>
-      <p className="type-title text-balance text-ink">{title}</p>
+      <p className="type-section-title text-balance text-ink">{title}</p>
       <p className="max-w-sm type-body-sm text-pretty text-ink-muted">{children}</p>
       {action}
     </div>

@@ -62,7 +62,7 @@ import {
   PlusIcon,
   TruckIcon,
 } from "lucide-react";
-import type { ReactNode } from "react";
+import type { CSSProperties, ReactNode } from "react";
 import tokens from "../../../../../docs/design/tokens.json";
 import { FormErrorsSample } from "./form-errors-sample";
 import {
@@ -81,10 +81,10 @@ export function DesignSystemPage() {
   return (
     <div className="flex flex-col gap-12">
       <header className="flex flex-col gap-2">
-        <h1 className="type-headline">Design system</h1>
+        <h1 className="type-page-title">Design system</h1>
         <p className="type-body-sm text-ink-muted">
-          Tokens and shared components from DESIGN.md. Switch the theme in the sidebar to check
-          dark; the POS and the storefront stay light.
+          Tokens and shared components from DESIGN.md. Switch the theme in the menu under your name
+          to check dark; the POS and the storefront stay light.
         </p>
       </header>
 
@@ -192,6 +192,13 @@ export function DesignSystemPage() {
           <Button size="floating" aria-label="New product">
             <PlusIcon />
           </Button>
+        </div>
+      </Section>
+
+      <Section title="Control sizes">
+        <div className="grid gap-6 md:grid-cols-2">
+          <ControlSizes label="Touch, storefront and POS: 44 and 36px" />
+          <ControlSizes label="Admin with a mouse, from 1024px: 40 and 32px" dense />
         </div>
       </Section>
 
@@ -464,10 +471,35 @@ export function DesignSystemPage() {
   );
 }
 
+// Both sizes side by side, whatever this screen uses: the page's own size comes from styles.css.
+function ControlSizes({ label, dense }: { label: string; dense?: boolean }) {
+  const [md, sm] = dense
+    ? ["var(--spacing-control-md-dense)", "var(--spacing-control-sm-dense)"]
+    : ["2.75rem", "2.25rem"];
+  const sizes = {
+    "--spacing-control-md": md,
+    "--spacing-control-sm": sm,
+    "--spacing-tap-target": md,
+  } as CSSProperties;
+
+  return (
+    <div style={sizes} className="flex flex-col gap-2">
+      <span className="type-caption text-ink-muted">{label}</span>
+      <div className="flex flex-wrap items-center gap-3">
+        <Button>Save</Button>
+        <Button size="sm" variant="secondary">
+          Edit
+        </Button>
+        <Input aria-label="Example field" placeholder="Text field" className="w-44" />
+      </div>
+    </div>
+  );
+}
+
 function Section({ title, children }: { title: string; children: ReactNode }) {
   return (
     <section className="flex flex-col gap-6">
-      <h2 className="type-title">{title}</h2>
+      <h2 className="type-section-title">{title}</h2>
       {children}
       <Separator />
     </section>
