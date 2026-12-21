@@ -11,4 +11,7 @@ import java.util.Map;
 public interface ReservedStock {
 
     Map<Long, Integer> quantitiesByVariantIds(Collection<Long> variantIds);
+
+    /** Every variant with at least one unit reserved now, and how many. */
+    Map<Long, Integer> activeQuantities();
 }

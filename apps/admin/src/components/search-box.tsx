@@ -74,6 +74,7 @@ export function SearchBox({
           }
         }}
         maxLength={100}
+        autoComplete="off"
         aria-label={label}
         placeholder={placeholder}
         className="pr-10 pl-10"

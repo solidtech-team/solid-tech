@@ -15,7 +15,9 @@ import java.util.ArrayList;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Locale;
+import java.util.Map;
 import java.util.Set;
+import java.util.stream.Collectors;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.PageImpl;
 import org.springframework.data.domain.Pageable;
@@ -30,7 +32,49 @@ class VariantSearchQuery {
 
     private static final char LIKE_ESCAPE = '\\';
 
-    record MatchedVariantRow(ProductVariant variant, String productName, boolean productActive) {}
+    record MatchedVariantRow(
+            ProductVariant variant,
+            String productName,
+            boolean productActive,
+            Long thumbnailImageId) {}
+
+    /** An extra condition on the variants to list, on top of the search text. */
+    @FunctionalInterface
+    interface VariantFilter {
+
+        VariantFilter NONE = (cb, variant) -> cb.conjunction();
+
+        Predicate toPredicate(CriteriaBuilder cb, Root<ProductVariant> variant);
+
+        /** Variants with at least one unit reserved. */
+        static VariantFilter reserved(Map<Long, Integer> reservedByVariantId) {
+            if (reservedByVariantId.isEmpty()) {
+                return (cb, variant) -> cb.disjunction();
+            }
+            return (cb, variant) -> variant.get("id").in(reservedByVariantId.keySet());
+        }
+
+        /** Variants with nothing available: none on hand, or all of it reserved. */
+        static VariantFilter out(Map<Long, Integer> reservedByVariantId) {
+            Map<Integer, List<Long>> variantIdsByReserved =
+                    reservedByVariantId.entrySet().stream()
+                            .collect(
+                                    Collectors.groupingBy(
+                                            Map.Entry::getValue,
+                                            Collectors.mapping(
+                                                    Map.Entry::getKey, Collectors.toList())));
+            return (cb, variant) -> {
+                List<Predicate> anyOf = new ArrayList<>();
+                anyOf.add(cb.le(variant.<Integer>get("stockOnHand"), 0));
+                variantIdsByReserved.forEach((reserved, variantIds) ->
+                        anyOf.add(
+                                cb.and(
+                                        variant.get("id").in(variantIds),
+                                        cb.le(variant.<Integer>get("stockOnHand"), reserved))));
+                return cb.or(anyOf.toArray(Predicate[]::new));
+            };
+        }
+    }
 
     private final EntityManager entityManager;
 
@@ -38,11 +82,12 @@ class VariantSearchQuery {
         this.entityManager = entityManager;
     }
 
-    Page<MatchedVariantRow> search(String rawQuery, boolean includeArchived, Pageable pageable) {
+    Page<MatchedVariantRow> search(
+            String rawQuery, boolean includeArchived, VariantFilter filter, Pageable pageable) {
         List<String> tokens = tokenize(rawQuery);
         CriteriaBuilder cb = entityManager.getCriteriaBuilder();
 
-        long totalItems = countMatches(cb, tokens, includeArchived);
+        long totalItems = countMatches(cb, tokens, includeArchived, filter);
         if (totalItems == 0 || pageable.getOffset() >= totalItems) {
             return new PageImpl<>(List.of(), pageable, totalItems);
         }
@@ -53,8 +98,10 @@ class VariantSearchQuery {
         dataQuery.multiselect(
                 variant.alias("variant"),
                 product.get("name").alias("productName"),
-                product.get("isActive").alias("productActive"));
-        dataQuery.where(buildPredicates(cb, dataQuery, variant, product, tokens, includeArchived));
+                product.get("isActive").alias("productActive"),
+                product.get("thumbnailImageId").alias("thumbnailImageId"));
+        dataQuery.where(
+                buildPredicates(cb, dataQuery, variant, product, tokens, includeArchived, filter));
 
         List<Order> orderBy = new ArrayList<>(4);
         if (includeArchived) {
@@ -84,18 +131,23 @@ class VariantSearchQuery {
                                         tuple.get("variant", ProductVariant.class),
                                         tuple.get("productName", String.class),
                                         Boolean.TRUE.equals(
-                                                tuple.get("productActive", Boolean.class))))
+                                                tuple.get("productActive", Boolean.class)),
+                                        tuple.get("thumbnailImageId", Long.class)))
                         .toList();
         return new PageImpl<>(rows, pageable, totalItems);
     }
 
-    private long countMatches(CriteriaBuilder cb, List<String> tokens, boolean includeArchived) {
+    private long countMatches(
+            CriteriaBuilder cb,
+            List<String> tokens,
+            boolean includeArchived,
+            VariantFilter filter) {
         CriteriaQuery<Long> countQuery = cb.createQuery(Long.class);
         Root<ProductVariant> variant = countQuery.from(ProductVariant.class);
         Root<Product> product = countQuery.from(Product.class);
         countQuery.select(cb.count(variant.get("id")));
         countQuery.where(
-                buildPredicates(cb, countQuery, variant, product, tokens, includeArchived));
+                buildPredicates(cb, countQuery, variant, product, tokens, includeArchived, filter));
         Long count = entityManager.createQuery(countQuery).getSingleResult();
         return count != null ? count : 0L;
     }
@@ -106,9 +158,11 @@ class VariantSearchQuery {
             Root<ProductVariant> variant,
             Root<Product> product,
             List<String> tokens,
-            boolean includeArchived) {
-        List<Predicate> predicates = new ArrayList<>(3 + tokens.size());
+            boolean includeArchived,
+            VariantFilter filter) {
+        List<Predicate> predicates = new ArrayList<>(4 + tokens.size());
         predicates.add(cb.equal(variant.get("productId"), product.get("id")));
+        predicates.add(filter.toPredicate(cb, variant));
         if (!includeArchived) {
             predicates.add(cb.isTrue(variant.get("isActive")));
             predicates.add(cb.isTrue(product.get("isActive")));

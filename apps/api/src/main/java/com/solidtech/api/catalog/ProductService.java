@@ -117,10 +117,33 @@ public class ProductService {
             long totalItems,
             int totalPages) {}
 
+    /** Which variants a stock list shows (business-flow, Stock ledger). */
+    public enum StockFilter {
+        all,
+        out,
+        reserved
+    }
+
+    public record VariantStockView(
+            Long variantId,
+            Long productId,
+            String productName,
+            String variantLabel,
+            String thumbnailUrl,
+            int onHand,
+            int reserved,
+            int available,
+            boolean isActive) {}
+
+    public record VariantStockPageView(
+            List<VariantStockView> items, int page, int size, long totalItems, int totalPages) {}
+
     private record ResolvedVariantRow(
             ProductVariant variant,
             String productName,
             String variantLabel,
+            Long thumbnailImageId,
+            int reserved,
             int availableStock,
             boolean isActive) {}
 
@@ -798,7 +821,8 @@ public class ProductService {
      */
     @Transactional(readOnly = true)
     public VariantSearchPageView searchActiveVariants(String query, Pageable pageable) {
-        ResolvedVariantPage resolved = resolveVariantSearch(query, false, pageable);
+        ResolvedVariantPage resolved =
+                resolveVariantSearch(query, false, VariantSearchQuery.VariantFilter.NONE, pageable);
         List<VariantSearchItemView> items =
                 resolved.rows().stream()
                         .map(row ->
@@ -824,7 +848,8 @@ public class ProductService {
      */
     @Transactional(readOnly = true)
     public AdminVariantSearchPageView searchVariantsForAdmin(String query, Pageable pageable) {
-        ResolvedVariantPage resolved = resolveVariantSearch(query, true, pageable);
+        ResolvedVariantPage resolved =
+                resolveVariantSearch(query, true, VariantSearchQuery.VariantFilter.NONE, pageable);
         List<AdminVariantSearchItemView> items =
                 resolved.rows().stream()
                         .map(row ->
@@ -846,10 +871,51 @@ public class ProductService {
                 resolved.totalPages());
     }
 
+    /**
+     * Searches variants with their stock on hand, reserved and available (business-flow, Stock
+     * ledger). Archived variants come last, and only when asked for. Never exposes cost or price.
+     */
+    @Transactional(readOnly = true)
+    public VariantStockPageView searchStock(
+            String query, StockFilter filter, boolean includeArchived, Pageable pageable) {
+        VariantSearchQuery.VariantFilter variantFilter =
+                switch (filter) {
+                    case all -> VariantSearchQuery.VariantFilter.NONE;
+                    case out ->
+                            VariantSearchQuery.VariantFilter.out(reservedStock.activeQuantities());
+                    case reserved ->
+                            VariantSearchQuery.VariantFilter.reserved(
+                                    reservedStock.activeQuantities());
+                };
+        ResolvedVariantPage resolved =
+                resolveVariantSearch(query, includeArchived, variantFilter, pageable);
+
+        List<Long> thumbnailIds =
+                resolved.rows().stream()
+                        .map(ResolvedVariantRow::thumbnailImageId)
+                        .filter(Objects::nonNull)
+                        .distinct()
+                        .toList();
+        Map<Long, String> thumbnailUrls = photoService.smallUrlsById(thumbnailIds);
+        List<VariantStockView> items =
+                resolved.rows().stream()
+                        .map(row -> toStockView(row, thumbnailUrls.get(row.thumbnailImageId())))
+                        .toList();
+        return new VariantStockPageView(
+                items,
+                resolved.page(),
+                resolved.size(),
+                resolved.totalItems(),
+                resolved.totalPages());
+    }
+
     private ResolvedVariantPage resolveVariantSearch(
-            String query, boolean includeArchived, Pageable pageable) {
+            String query,
+            boolean includeArchived,
+            VariantSearchQuery.VariantFilter filter,
+            Pageable pageable) {
         Page<VariantSearchQuery.MatchedVariantRow> page =
-                variantSearchQuery.search(query, includeArchived, pageable);
+                variantSearchQuery.search(query, includeArchived, filter, pageable);
         List<VariantSearchQuery.MatchedVariantRow> matchedRows = page.getContent();
         if (matchedRows.isEmpty()) {
             return new ResolvedVariantPage(
@@ -875,6 +941,8 @@ public class ProductService {
                                     variant,
                                     row.productName(),
                                     labelsByVariantId.get(variant.getId()),
+                                    row.thumbnailImageId(),
+                                    reserved,
                                     available,
                                     active);
                         })
@@ -996,6 +1064,19 @@ public class ProductService {
             throw new ApiException(
                     HttpStatus.BAD_REQUEST, "VALIDATION_FAILED", "Invalid USD amount: " + raw);
         }
+    }
+
+    private static VariantStockView toStockView(ResolvedVariantRow row, String thumbnailUrl) {
+        return new VariantStockView(
+                row.variant().getId(),
+                row.variant().getProductId(),
+                row.productName(),
+                row.variantLabel(),
+                thumbnailUrl,
+                row.variant().getStockOnHand(),
+                row.reserved(),
+                row.availableStock(),
+                row.isActive());
     }
 
     private static ProductSummaryView toSummaryView(
