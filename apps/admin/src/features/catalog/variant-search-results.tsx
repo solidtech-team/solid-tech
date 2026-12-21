@@ -1,6 +1,5 @@
 import { Badge } from "@solid-tech/ui/components/badge";
 import { Button, buttonVariants } from "@solid-tech/ui/components/button";
-import { CardFooter } from "@solid-tech/ui/components/card";
 import {
   Table,
   TableBody,
@@ -10,8 +9,9 @@ import {
   TableRow,
 } from "@solid-tech/ui/components/table";
 import { Link } from "@tanstack/react-router";
-import { ChevronLeftIcon, ChevronRightIcon, LockIcon, SearchIcon } from "lucide-react";
+import { LockIcon, SearchIcon } from "lucide-react";
 import type { MouseEvent } from "react";
+import { Pager } from "@/components/pager";
 import { cn } from "@/lib/utils";
 
 export interface VariantSearchRowItem {
@@ -153,35 +153,7 @@ export function VariantSearchResults({
         ))}
       </ul>
 
-      {totalPages > 1 && (
-        <CardFooter className="flex flex-wrap items-center justify-between gap-3">
-          <p className="type-body-sm text-ink-muted tabular-nums">
-            Page {page + 1} of {totalPages}
-          </p>
-          <div className="flex items-center gap-2">
-            <Button
-              type="button"
-              variant="secondary"
-              size="sm"
-              disabled={page <= 0}
-              onClick={() => onPageChange(Math.max(0, page - 1))}
-            >
-              <ChevronLeftIcon strokeWidth={2} aria-hidden="true" data-icon="inline-start" />
-              Previous
-            </Button>
-            <Button
-              type="button"
-              variant="secondary"
-              size="sm"
-              disabled={page + 1 >= totalPages}
-              onClick={() => onPageChange(page + 1)}
-            >
-              Next
-              <ChevronRightIcon strokeWidth={2} aria-hidden="true" data-icon="inline-end" />
-            </Button>
-          </div>
-        </CardFooter>
-      )}
+      <Pager page={page} totalPages={totalPages} onPageChange={onPageChange} />
     </>
   );
 }

@@ -17,8 +17,7 @@ import {
   NoticeIcon,
   noticeTone,
 } from "@solid-tech/ui/components/callout";
-import { Card, CardFooter } from "@solid-tech/ui/components/card";
-import { Input } from "@solid-tech/ui/components/input";
+import { Card } from "@solid-tech/ui/components/card";
 import { PhotoTile } from "@solid-tech/ui/components/photo-tile";
 import { Select } from "@solid-tech/ui/components/select";
 import {
@@ -30,16 +29,11 @@ import {
   TableRow,
 } from "@solid-tech/ui/components/table";
 import { Link, useNavigate } from "@tanstack/react-router";
-import {
-  ChevronLeftIcon,
-  ChevronRightIcon,
-  PackageIcon,
-  PlusIcon,
-  SearchIcon,
-  XIcon,
-} from "lucide-react";
-import { useEffect, useRef, useState, type FormEvent, type MouseEvent } from "react";
+import { PackageIcon, PlusIcon } from "lucide-react";
+import type { MouseEvent } from "react";
 import { AddAction } from "@/components/add-action";
+import { Pager } from "@/components/pager";
+import { SearchBox } from "@/components/search-box";
 import { ProductsHeader } from "@/features/catalog/products-header";
 import { VariantSearchResults } from "@/features/catalog/variant-search-results";
 import { useStaffSession } from "@/lib/staff-session";
@@ -67,7 +61,6 @@ function formatWarranty(days: number): string {
   return `${days} days`;
 }
 
-const SEARCH_DEBOUNCE_MS = 250;
 const MAX_VARIANT_SEARCH_SIZE = 50;
 
 export function ProductsPage({
@@ -84,14 +77,6 @@ export function ProductsPage({
   const { role } = useStaffSession();
   const isAdmin = role === "admin";
   const navigate = useNavigate({ from: "/products/" });
-
-  const [searchDraft, setSearchDraft] = useState(q);
-  const lastSentQuery = useRef(q.trim());
-  useEffect(() => {
-    if (q.trim() === lastSentQuery.current) return;
-    lastSentQuery.current = q.trim();
-    setSearchDraft(q);
-  }, [q]);
 
   const trimmedQuery = q.trim();
   const isSearching = trimmedQuery.length > 0;
@@ -137,9 +122,6 @@ export function ProductsPage({
       : "Browse products, prices and live stock.";
 
   const updateSearch = (next: { q?: string; page?: number; sort?: ListStaffProductsSort }) => {
-    if (next.q !== undefined) {
-      lastSentQuery.current = next.q.trim();
-    }
     void navigate({
       search: (prev) => {
         const merged = { ...prev, ...next };
@@ -153,34 +135,7 @@ export function ProductsPage({
     });
   };
 
-  useEffect(() => {
-    const normalizedDraft = searchDraft.trim();
-    if (normalizedDraft === trimmedQuery) {
-      return;
-    }
-    const timer = window.setTimeout(() => {
-      lastSentQuery.current = normalizedDraft;
-      void navigate({
-        search: (prev) => ({
-          ...prev,
-          q: normalizedDraft.length > 0 ? normalizedDraft : undefined,
-          page: 0,
-        }),
-        replace: true,
-      });
-    }, SEARCH_DEBOUNCE_MS);
-    return () => window.clearTimeout(timer);
-  }, [navigate, searchDraft, trimmedQuery]);
-
-  const handleSearchSubmit = (event: FormEvent<HTMLFormElement>) => {
-    event.preventDefault();
-    updateSearch({ q: searchDraft, page: 0 });
-  };
-
-  const handleClearSearch = () => {
-    setSearchDraft("");
-    updateSearch({ q: "", page: 0 });
-  };
+  const handleClearSearch = () => updateSearch({ q: "", page: 0 });
 
   const activeError = isSearching
     ? variantSearchQuery.isError
@@ -213,40 +168,12 @@ export function ProductsPage({
 
       <Card className="overflow-hidden">
         <div className="flex flex-col gap-3 border-b border-line px-5 py-3 md:flex-row md:items-center md:justify-between">
-          <form role="search" onSubmit={handleSearchSubmit} className="relative w-full md:max-w-md">
-            <SearchIcon
-              aria-hidden="true"
-              strokeWidth={2}
-              className="pointer-events-none absolute top-1/2 left-3 size-5 -translate-y-1/2 text-ink-muted"
-            />
-            <Input
-              type="search"
-              value={searchDraft}
-              onChange={(event) => setSearchDraft(event.target.value)}
-              onKeyDown={(event) => {
-                if (event.key === "Escape" && searchDraft.length > 0) {
-                  event.preventDefault();
-                  handleClearSearch();
-                }
-              }}
-              maxLength={100}
-              aria-label="Search products and variants"
-              placeholder='Search by name or variant, e.g. "smallwolf black"'
-              className="pr-10 pl-10"
-            />
-            {searchDraft.length > 0 && (
-              <Button
-                type="button"
-                variant="ghost"
-                size="icon-sm"
-                aria-label="Clear search"
-                onClick={handleClearSearch}
-                className="absolute top-1/2 right-1 -translate-y-1/2 text-ink-muted hover:text-ink"
-              >
-                <XIcon strokeWidth={2} aria-hidden="true" />
-              </Button>
-            )}
-          </form>
+          <SearchBox
+            value={q}
+            onSearch={(next) => updateSearch({ q: next, page: 0 })}
+            label="Search products and variants"
+            placeholder='Search by name or variant, e.g. "smallwolf black"'
+          />
 
           <div className="flex flex-wrap items-center justify-between gap-3 md:justify-end">
             <p className="type-body-sm text-ink-muted tabular-nums">{toolbarSummary}</p>
@@ -352,35 +279,11 @@ export function ProductsPage({
               ))}
             </ul>
 
-            {totalPages > 1 && (
-              <CardFooter className="flex flex-wrap items-center justify-between gap-3">
-                <p className="type-body-sm text-ink-muted tabular-nums">
-                  Page {page + 1} of {totalPages}
-                </p>
-                <div className="flex items-center gap-2">
-                  <Button
-                    type="button"
-                    variant="secondary"
-                    size="sm"
-                    disabled={page <= 0}
-                    onClick={() => updateSearch({ page: Math.max(0, page - 1) })}
-                  >
-                    <ChevronLeftIcon strokeWidth={2} aria-hidden="true" data-icon="inline-start" />
-                    Previous
-                  </Button>
-                  <Button
-                    type="button"
-                    variant="secondary"
-                    size="sm"
-                    disabled={page + 1 >= totalPages}
-                    onClick={() => updateSearch({ page: page + 1 })}
-                  >
-                    Next
-                    <ChevronRightIcon strokeWidth={2} aria-hidden="true" data-icon="inline-end" />
-                  </Button>
-                </div>
-              </CardFooter>
-            )}
+            <Pager
+              page={page}
+              totalPages={totalPages}
+              onPageChange={(nextPage) => updateSearch({ page: nextPage })}
+            />
           </>
         )}
       </Card>
