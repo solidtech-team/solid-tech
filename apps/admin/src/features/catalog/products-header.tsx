@@ -56,7 +56,8 @@ function PageTab({
   return (
     <Link
       to={to}
-      activeOptions={exact ? { exact: true } : undefined}
+      // Still this tab on page 2 or during a search.
+      activeOptions={exact ? { exact: true, includeSearch: false } : undefined}
       className={cn(
         "relative inline-flex h-tap-target shrink-0 items-center gap-1 px-3 type-label whitespace-nowrap no-underline transition-control",
         "after:absolute after:inset-x-0 after:bottom-0 after:h-0.5 after:rounded-full after:bg-primary after:transition-opacity",

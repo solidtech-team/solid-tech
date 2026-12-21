@@ -160,6 +160,9 @@ describe("ProductsPage list", () => {
     await act(() => vi.waitFor(() => expect(container.textContent).toContain("2–2 of 2 products")));
     expect(container.textContent).toContain("Kemove K87");
     expect(container.querySelector('[aria-busy="true"]')).toBeNull();
+    // The tab stays selected with ?page= in the URL.
+    const tabs = '[aria-label="Products pages"] [aria-current="page"]';
+    expect(container.querySelector(tabs)?.textContent).toContain("Products");
     await unmount();
   });
 });
