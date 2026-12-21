@@ -71,7 +71,7 @@
 }
 
 /* Always generate every type style, so pages can pick one by name (the design-system page). */
-@source inline("type-display type-headline type-title type-page-title type-section-title type-body-lg type-body type-body-sm type-label type-caption type-caption-strong type-overline type-price type-price-lg type-khr type-khr-lg type-number-md type-stat type-amount-xl");
+@source inline("type-hero type-display type-headline type-title type-page-title type-section-title type-body-lg type-body type-body-sm type-label type-caption type-caption-strong type-overline type-price type-price-lg type-khr type-khr-lg type-number-md type-stat type-amount-xl");
 
 /* Light values again, for a light island (the POS) inside the dark admin. */
 .light {
@@ -153,6 +153,14 @@
   --st-shadow-pop: 0 4px 16px rgba(0,0,0,0.45), 0 1px 2px rgba(0,0,0,0.3);
   --st-shadow-sheet: 0 -8px 24px rgba(0,0,0,0.5);
   color-scheme: dark;
+}
+
+@utility type-hero {
+  font-family: var(--font-sans);
+  font-size: 64px;
+  line-height: 68px;
+  font-weight: 800;
+  letter-spacing: -0.03em;
 }
 
 @utility type-display {

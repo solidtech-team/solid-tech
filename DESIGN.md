@@ -63,6 +63,12 @@ colors:
   dark-scrim: "rgba(0,0,0,0.6)"
   dark-photo-edge: "rgba(255,255,255,0.1)"
 typography:
+  hero:
+    fontFamily: "Manrope"
+    fontSize: 64px
+    fontWeight: 800
+    lineHeight: 68px
+    letterSpacing: -0.03em
   display:
     fontFamily: "Manrope"
     fontSize: 40px
@@ -423,7 +429,7 @@ Write like the person at the counter who knows every product: plain, specific an
 
 - Every amount on screen comes from the API. The browser never calculates a price, total, fee,
   discount or riel amount, and never holds the exchange rate.
-- USD everywhere. A price on its own (a product card, a POS tile, the product page) drops empty
+- USD everywhere. A price on its own (a product card, the product page) drops empty
   decimals: `$45`, but `$5.50`, never `$5.5`. Amounts that line up under each other (table
   columns, cart and order lines, totals, receipts) always have two: `$45.00`.
 - Counts and amounts from 1,000 up have a thousands comma: `1,234`.
@@ -493,7 +499,7 @@ Write like the person at the counter who knows every product: plain, specific an
   | --- | --- | --- |
   | Page title | `page-title` 24 | `headline` 28 (the POS top bar: `title` 20) |
   | Card, sheet, dialog or section title | `section-title` 18 | `title` 20 |
-  | Hero headline | none | `display` 40, one per screen |
+  | Hero headline | none | `display` 40; `hero` 64 from `xl`. One per screen |
   | Text | `body-sm` 14 | `body` 16; `body-lg` 18 for descriptions |
   | Buttons, labels, chips, tabs, product names | `label` 14 semibold | the same |
   | Metadata, help, badges | `caption` 12, `caption-strong` 12 on a fill | the same |
@@ -501,7 +507,8 @@ Write like the person at the counter who knows every product: plain, specific an
   | Big figure | `stat` 28 | `price-lg` 28, `amount-xl` 48 (POS amount due and change) |
 
   `khr` and `khr-lg` are the riel lines, and `number-md` is a stepper count or a report total.
-  No style changes size with the screen width, `display` included.
+  No style changes size with the screen width. The storefront's highlight is the one place that
+  swaps style: `display`, then `hero` from `xl`.
 - Every size on a screen is one of these styles. A size that isn't: ask, don't type the value.
 - Input text is 16px (`body`) on every touch screen, so iPhones don't zoom into the field, and
   14px (`body-sm`) in the admin with a mouse from `lg` up.
@@ -563,8 +570,8 @@ letters, not between boxes.
    line up.
 6. **A name and its amount on one line get at least 24px.** The name wraps, two lines at most; the
    amount never wraps, shrinks or gets cut.
-7. **On a product card the price has its own line,** with the stock state on the line below.
-   Side by side is only for a POS tile (288px or wider), with 16px between.
+7. **On a product card the price has its own line,** with the stock state on the line below, on
+   the storefront and at the POS.
 8. **Two facts in one line of text** are joined by a middle dot with a space on each side
    ("Blue · $35 each").
 9. **An icon and its word get 8px**, 12px in navigation and menus.
@@ -578,15 +585,22 @@ look twice to see where one thing ends, it fails.
 - **Top bar** on `shelf-deep`: menu and mark on the left, search and cart on the right. From `lg`
   up, the name, the main categories and a search field show in it. It sticks to the top and never
   hides or shrinks. Its content lines up with the page's.
-- **Home,** in this order and nothing else: one highlight (photo, `display` headline, price, one
-  button); Best sellers (category chips above product cards); the categories as photo tiles; the
-  footer.
+- **Home,** in this order and nothing else: one highlight; a line of three facts (stock, payment,
+  delivery); Best sellers; the categories as photo tiles; the footer.
+- **The highlight sells one product by what it does for the buyer.** The headline says that in ten
+  words or fewer and doesn't name the product: "One keyboard for your laptop, tablet and phone".
+  The product and what's new sit under it with the real price, then one primary button that names
+  the product ("Shop the Aula F75") and a quiet link to its category. The photo shows the headline
+  happening, runs to the edge of the screen, and carries no text.
 - **Product grids:** 2 columns, 3 from `md`, 4 from `lg`, 5 from `xl`, 6 from `2xl`. Column gaps
   12, 16 and 24px; row gaps 24, 32 and 40px.
-- **Product page:** photos, then name, price, stock, options, Add to cart, warranty and
-  delivery, and the description. From `lg` up, the photos are on the left (two per row) and the
-  rest is a 400px column on the right (480px from `2xl`) that sticks while the photos scroll. On
-  phones, the price and Add to cart are pinned at the bottom.
+- **Product page:** a photo carousel, then name, price, options, stock and Add to cart, warranty
+  and delivery, and the description. From `lg` up, the carousel is on the left, never taller than
+  the window, and the rest is a column of 400 to 640px on the right. On phones, the price, the
+  stock and Add to cart are pinned at the bottom.
+- **A colour is picked by its photo.** An option whose values have their own photos shows picture
+  options; every other option shows text buttons. Never a colour circle, and never a price or a
+  stock count on the option.
 - **Checkout:** the form, with the order and its total in a side column from `lg` up, then the
   Telegram hand-off.
 
@@ -594,9 +608,9 @@ look twice to see where one thing ends, it fails.
 
 - Find products by searching the name, filtering with category chips, or scrolling. No barcode or
   SKU scanning.
-- **One product tile at every width:** a 64px photo, the name (two lines at most), the price and
-  the stock state. The whole tile adds the product. One per row on phones, then as many 288px
-  tiles as fit.
+- **Product cards like the storefront's,** so staff find a product by its photo: a square photo, the
+  name (two lines at most), the price and the stock line. The whole card adds the product. Two per
+  row on phones, then as many 168px cards as fit: 3 at 1024, 5 at 1440, 8 at 1920.
 - Phone: one column with the charge bar pinned at the bottom; tapping the bar opens the cart.
   From `lg` up: products on the left, the cart fixed at 380px on the right with Charge at its
   bottom, always in view.
@@ -622,8 +636,8 @@ Phones first everywhere: write the layout for a 360 to 390px phone, then add `md
 (1024px), `xl` (1280px) and, for storefront grids, `2xl` (1536px).
 
 - **Check widths.** Every screen at 375, 768, 1024, 1280, 1440, 1920 and 2560px. At 375px nothing
-  scrolls sideways except chip rows, tab strips and the product page's photos. No table scrolls
-  sideways at any width.
+  scrolls sideways except chip rows, tab strips, the product page's photos and
+  picture options. No table scrolls sideways at any width.
 - **Admin navigation.** From `xl` up, a 232px sidebar. From `lg` to `xl`, an 80px rail: each item
   is a 20px icon over a `caption` label. Below `lg`, a bottom tab bar with
   Overview, Sell, Orders, Stock and More, the same for both roles: 56px plus
@@ -723,9 +737,9 @@ components in `packages/ui`.
   movement's reason is a plain label: Received `brand`, Damaged `danger`, every other reason
   (Sale, Gift, Count correction, returns) `neutral`.
 - **Stock badge** (storefront and POS) shows *available* stock: "In stock" from 6 up, "N left"
-  for 1 to 5, "Out of stock" at 0. On a product card and a POS tile it is a **stock line**: a 6px
-  dot and the words in `caption`, no fill, in the tone's colour. The product page uses the filled
-  badge. Admin tables show the number, and a badge only when stock is low or out.
+  for 1 to 5, "Out of stock" at 0. On a product card (storefront and POS) it is a **stock line**: a 6px
+  dot and the words in `caption`, no fill, in the tone's colour. The product page shows it once,
+  right above Add to cart, in `label`, naming the choice: "3 left in Ice Blue, Reaper". Admin tables show the number, and a badge only when stock is low or out.
 - **On the way** (`brand`) sits next to Low stock or Out of stock on staff screens (POS cards,
   the employee's stock list) while the variant is on an open China order. Never a quantity, a
   date or a status with it, and never on the storefront. Admins see the quantity still to come
@@ -749,8 +763,20 @@ components in `packages/ui`.
   link stretched over the whole card, one line of meta (`caption`, `ink-muted`), the price on its
   own line, and the stock line under it. Quick add is its own button, never inside the link. Sold out: no
   quick add, the badge says "Out of stock".
-- **Quick-add sheet.** A bottom sheet over the scrim: handle, product, options (colour swatches as
-  a radio group, other options as chips), then one `lg` primary button that repeats the price.
+- **Photo carousel** (product page). One square photo at a time, `md` corners from `md` up, edge to
+  edge on phones. From `md`: 44px previous and next buttons (`surface-raised`, `shadow-pop`) 12px
+  inside its edges, and 80px thumbnails 12px apart, under it, or in a strip on its left from `lg`;
+  the current one has a 2px `primary` ring, 2px away. On phones: swipe, with a row under it holding
+  previous, a dot per photo (the current one a 20px `primary` bar) and next. It never moves by
+  itself, and stops at the first and last photo. Built with CSS scroll snapping: no new library.
+- **Picture option.** An 88px card with 4px padding, `md` corners and a `line` border: the value's
+  photo, and its name under it in `caption-strong`, centred, two lines at most. Selected: 2px
+  `primary` ring, `primary-soft` fill, `primary` name. Sold out with the other choices: the photo at
+  0.4 with a diagonal `ink-muted` line, the name in `ink-muted`, still pickable. A value without a
+  photo shows the box outline on `shelf`. 8px apart, wrapping from `md`, one sideways row on phones.
+  Together they are one radio group; each is read as "Gray Orange, out of stock".
+- **Quick-add sheet.** A bottom sheet over the scrim: handle, product, options (picture options and
+  text buttons, as on the product page), then one `lg` primary button that repeats the price.
   Pre-select the first available variant; sold-out variants stay visible, dimmed and disabled.
   Closes by button, scrim, swipe down or Escape; focus moves in and back.
 - **Stat card.** Label (`body-sm` weight 500, `ink-muted`), value (`stat`), and a one-line
@@ -794,7 +820,7 @@ Every size in these patterns is a type style; the social posts use the post temp
 | Order-code chip | A `brand` badge that is a link, 28px, 14px icon; hover `primary` fill with `on-primary` text | Stock, claims, customers, batches |
 | Activity log | 6px `line-strong` dot, padding-left 16, gap 12; time `ink-muted`, tabular | Order and claim boards |
 | Fact list | 20px `ink-muted` icon + `body-sm` text, gap 10 | Courier return, POS release |
-| POS product tile | A button on `surface-raised`, `lg` radius, `shadow-border`, padding 12, gap 12: a 64px photo, then the name (`label`, two lines) over a row with the price and the stock line, 16px apart. Same height across a row. In the ticket: inset 2px `primary` ring, and "2 in cart" (`brand` badge) takes the stock line's place. Out of stock: disabled, the photo at 0.55, the words at full contrast. Reserved: inset 1px `warning`, "Reserved" and a footer with the hold text and "Ask to release" | POS |
+| POS product card | A button on `surface-raised`, `lg` radius, `shadow-border`: a square photo to the card's edges, then with 12px padding the name (`label`, two lines), the price 8px under it and the stock line 4px under that. At least 168px wide, 8px apart on phones and 12px from `md`. Cards in a row share a height, and price and stock sit at the bottom so they line up. In the cart: inset 2px `primary` ring and "2 in cart" on `primary` in the photo's top right corner. Out of stock: disabled, the photo at 0.45, name and price in `ink-muted`. Reserved: inset 1px `warning`, "Reserved" and a footer with the hold text and "Ask to release" | POS |
 | Copy line | Text in a `surface-sunken` box + a Copy button that reads "Copied" for 2s (`aria-live`) | POS release, released order, temporary password |
 | Password checklist | Grid of rules, `body-sm` weight 500; unmet `ink-muted` circle, met `success` check (fade 150ms), announced politely | Add staff, choose password |
 | Auth card | Max 440px, padding 32, `lg` radius, `shadow-border`, centred on `surface-sunken`; password field with a Show toggle | Sign in, choose password |
@@ -802,14 +828,15 @@ Every size in these patterns is a type style; the social posts use the post temp
 | Settings row | A sentence in `body` weight 500 with inline inputs (96px, 700, tabular; time 112px); why-text `body-sm` `ink-muted`; who-set-it line `caption`. Unsaved: `primary-soft`, `primary` input border, "Not saved" badge. Sticky table of contents 184px, 44px items | Settings |
 | Menu | `surface-raised`, `lg` radius, `shadow-pop`, padding 4, at least 176px wide. Items 44px (40px in the admin with a mouse), `md` radius, `label` with a 20px icon (gap 12), highlighted on `shelf`; a destructive item in `danger`, last. Grows from its trigger, 200ms in, 150ms out | A photo's options |
 | Slider | 4px track in `line-strong`, filled part `primary`, 20px round thumb on `surface-raised` with a 2px `primary` border, 44px hit area | Photo zoom |
-| Photo tiles | Two per row on a phone, up to five, gap 16. Options menu in a 36px `secondary` icon button, 8px from the top right corner. Thumbnail tile: 2px `primary` outline + "Thumbnail" tag in `caption-strong`, 8px from the bottom left. Removed tile: the photo under 90% `surface-raised`, "Removed when you save" in `caption` and a small Undo button. Preparing: a spinner on `shelf`. Add tile: dashed `line-strong`. Option value pill: 32px, `line` border, `md` radius, 24px remove button. Empty drop zone: dashed, at least 160px | Product new/edit |
+| Product photos (admin) | One large square photo, `md` radius, and under it a row for that photo: "Use as thumbnail" (`secondary`, small, star icon) on the left, Remove (trash icon button, `danger`) on the right. The thumbnail has a "Thumbnail" tag, 8px from the photo's bottom left corner, and says "This one is shown in lists" in place of the button. An unsaved photo has Adjust, 8px from the bottom right corner. Below: every photo as a small tile, four per row, gap 8, `sm` radius; the open one has a 2px `primary` ring, the thumbnail a 20px star tag. Add tile last: dashed `line-strong`, `primary` icon. Removed: the tile at 0.4, and the large photo under 90% `surface-raised` with "Removed when you save" and Undo. Preparing: a spinner on `shelf`. Empty: a dashed 4:3 drop zone | Product new/edit |
+| Option value pill | 32px, `line` border, `md` radius, 24px remove button | Product new/edit |
 | Empty state | 56px round `shelf` mark with an `ink-muted` icon, padding 56/24, centred | Customers |
 | Report parts | Legend swatches 12px, `sm` radius; tooltip `shadow-border` + `shadow-pop`, `md` radius; share bar 8px `shelf-deep` track with a `primary` fill, `full` radius; rank badge 28px round on `shelf`, `caption-strong`; totals and their signs in `number-md` (signs `ink-muted`); profit cell `primary-soft` | Reports, discounts |
 | Receipt | Max 400px, padding 24, `shadow-border` + `shadow-pop`, a `shelf` header band, dashed `line-strong` separators, tabular rows | POS done |
 | POS sales row | 64px rows, 44px time column in `body-sm` weight 500 `ink-muted`, press shows `shelf` | POS my sales |
 
 Large POS amounts: the amount due and the change to give in `amount-xl`, the my-sales total in
-`display`. The storefront hero is `display` 40/44 at every width.
+`display`. The storefront hero is `display` 40/44, and `hero` 64/68 from `xl`.
 
 ### Iconography
 
@@ -826,11 +853,13 @@ Motion explains a change; it never decorates.
 - 150ms for hover and press, 200ms for menus and chips, 250ms for sheets and drawers. Ease out
   with `cubic-bezier(0.2, 0, 0, 1)`; exits about 20% faster than entrances.
 - Press: buttons, chips and quick add scale to 0.96 for 100ms; anything wider than 320px (a
-  full-width button, a POS tile) to 0.98. Nothing below 0.95.
+  full-width button) and POS cards to 0.98. Nothing below 0.95.
 - **Instant, on purpose:** changing page, tab or filter, table row hover, sorting, typing in a
   search, adding an item at the POS, and anything started from the keyboard.
 - **Loading.** Show nothing for the first 200ms, then the skeleton, with no fade. When a list is
   refetched, the old rows stay, dimmed to 60% over 150ms, until the new ones arrive.
+- The photo carousel slides 250ms from its buttons and thumbnails, and follows the finger on a swipe.
+  From the keyboard, and after picking a colour, the photo changes at once.
 - Menus and popovers grow from their trigger (from 0.95 scale and 0 opacity). Sheets slide up;
   dialogs stay anchored. Exits are a short fade with a small drop (about 8px).
 - CSS transitions on named properties (`background-color`, `transform`, `box-shadow`), never

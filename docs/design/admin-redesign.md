@@ -19,6 +19,7 @@ Pictures of the target, made with made-up data on the preview:
 [Products at 1440](redesign/admin-products-1440.png) ·
 [Products at 1024](redesign/admin-products-1024.png) ·
 [Edit product at 1920](redesign/admin-edit-product-1920.png) ·
+[Product photos](redesign/admin-product-photos.png) ·
 [Movements, before and after](redesign/admin-movements-before-after.png).
 They show layout and spacing. Where a picture and this text disagree, the text wins.
 
@@ -251,8 +252,34 @@ sheet.
 
 - **Details:** two columns from `xl`. Left: Name, Category, and Warranty beside Flat delivery fee.
   Right: Web address, Description. One column below, with the two short fields side by side from `md`.
-- **Photos:** two tiles per row in the side column; three per row from `md` when it is in the main
-  column. The first tile is the thumbnail.
+- **Photos** ([picture](redesign/admin-product-photos.png); sizes under "Product photos" in `DESIGN.md`).
+  Tiles of 150px with a menu each don't fit a 384px column. Instead, one large photo and small tiles:
+  - **The large photo** is the open one: the thumbnail at first, then the tile that was tapped. What can be
+    done with it sits beside it, in words: "Use as thumbnail", Adjust, and a trash button for Remove. No
+    ⋯ menu.
+  - **Choosing the thumbnail** is two taps: the tile, then "Use as thumbnail". The star tag moves to that
+    tile and the button turns into "This one is shown in lists". It is saved with the form.
+  - **The tiles** are 80px, four per row, then the Add tile until there are 10. They keep their order when
+    the thumbnail changes.
+  - **Adding:** the Add tile, or drop files anywhere on the card; the card's border turns `primary` while
+    files are over it. The last photo added opens, because it is the one to check and adjust.
+  - **Removing** keeps the photo open under its veil with Undo. The tile fades to 0.4.
+  - **From 768 to 1279,** where the card is as wide as the page: the large photo on the left at 320px, the
+    buttons and tiles on its right. Below 768: as in the side column, with 44px buttons.
+  - **States:** none yet: the drop zone, and "The first photo becomes the thumbnail"; preparing: the new
+    tile spins; full: no Add tile and "10 of 10"; too small, wrong type or failed: today's messages, under
+    the tiles.
+  - **Keyboard:** the tiles are one group; arrows move and open. After Remove the focus goes to Undo.
+- **Photos for each colour** (CAT-5, #45, so not in slice 9). The same card, once the product has options:
+  - Under the large photo: "This photo shows for", then chips: All, and the values of the option the photos
+    follow. That option is picked once, at the top of the card ("Photos follow: Color"), and only when the
+    product has more than one. Nothing new is stored: when the page opens, it is read from the links.
+  - Saving links the photo to every variant with the chosen values (`variant_images`). All links it to
+    every variant.
+  - Left and right buttons move the open photo one place, and that is the order customers see. Dragging a
+    tile does the same with a mouse.
+  - A colour with no photo of its own is named under the tiles: "Gray Orange has no photo yet." It is a
+    note, not an error.
 - **Variants:** Variant · Stock · Price, with the price input last and right-aligned, 128px wide. Today
   Stock follows the right-aligned price and runs into it.
 - **Where we buy it** saves on its own, unlike the rest of the page. Its note says so: "Links save as
@@ -379,8 +406,10 @@ In this order. Each one works on its own and is one small PR. "Look" means: at 3
 8. **Staff and Settings header.** Add button in the header, rows that open the sheet, neutral roles, room under the last row.
    *Check:* at 375 the round button covers no text when scrolled to the end.
 9. **Product form.** Two columns, sticky header, pinned Save on phones, Variants columns, leave warning.
+   Its Photos card (one large photo, small tiles) can be its own PR.
    *Check:* with an 80-letter name and 6 variants; failed save moves focus to the summary; Save is
-   reachable without scrolling at every width.
+   reachable without scrolling at every width; with 0, 1 and 10 photos, change the thumbnail by keyboard and
+   by touch, and save.
 10. **Sign in, Choose password, admin-only page, dialogs.** The remaining titles, spacing and loading states.
     *Check:* look at every state listed above.
 11. **The spacing check.** Extend the planned `pnpm design:check` (#106) so these mistakes fail in CI. On

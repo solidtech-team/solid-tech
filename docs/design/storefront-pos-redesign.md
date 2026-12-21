@@ -1,6 +1,6 @@
 # Storefront and POS redesign: the handoff
 
-Asked for by Sothcheat on 2026-12-21, together with the [admin redesign](admin-redesign.md). Today
+Approved by Sothcheat on 2026-12-21, together with the [admin redesign](admin-redesign.md). Today
 both are placeholder pages, so nothing has to be migrated: each story builds its screen this way from
 the start. The rules and tokens are in [`DESIGN.md`](../../DESIGN.md); start with "Keeping things
 apart".
@@ -8,8 +8,9 @@ apart".
 Content, wording and flow still come from the Design canvas. This file replaces the canvas's widths,
 spacing and card layouts, and adds the widths it never drew.
 
-Pictures, with box outlines in place of photos:
-[phones](redesign/storefront-pos-phones-375.png) (list, product, checkout, POS, home) ·
+Pictures, with drawn products in place of the shop's photos:
+[phones](redesign/storefront-pos-phones-375.png) (home, list, product, checkout, POS) ·
+[home at 1440](redesign/storefront-home-1440.png) ·
 [home at 1920](redesign/storefront-home-1920.png) ·
 [list at 1440](redesign/storefront-list-1440.png) ·
 [product at 1440](redesign/storefront-product-1440.png) ·
@@ -24,10 +25,12 @@ Pictures, with box outlines in place of photos:
 | 4 cards per row at every laptop width | 5 from 1280, 6 from 1536 | Wide screens show more products, not more empty space |
 | Price and stock badge on one line | Price, then the stock line under it | "From $29" and "Out of stock" don't fit side by side on a 165px phone card |
 | 80px top bar on a laptop | 64px | More room for products |
-| Colour circles for options | Text buttons | Options are free text in the database; there is no colour value to draw |
+| Home highlight names the product | The headline says what it does for the buyer; full-bleed photo, a button that names the product | People stop for what they get, not for a model number |
+| Colour circles for options | The photo of each colour, with its name | The database has no colour value, but it does link photos to variants. A photo also shows the keycaps |
+| Stock badge under the price | One line right above Add to cart, naming the choice | It is about the chosen variant, and it is read at the moment of buying |
 | Price inside the Add to cart button | Price beside the button | The price stays readable and the button's words stay short |
-| POS photo cards, two to three rows on a laptop | Photo-and-text tiles, about 20 in view at 1440 × 900 | A walk-in sale should take under a minute |
-| POS photos cut to 4:3 | Square, 64px | Every photo is a square |
+| POS photos cut to 4:3 | Square | Every photo is a square; a cut hides half a keyboard |
+| POS search above the chips | On one line from 1280 | Gives 50px back to the products |
 
 ## Storefront
 
@@ -71,11 +74,32 @@ most), 4px, one `caption` line, 8px, the price on its own line, 8px, the stock l
 
 | Width | Highlight | Best sellers | Categories |
 | --- | --- | --- | --- |
-| Below 768 | Text, then photo | A sideways row of 160px cards, the next one peeking | 2 per row |
-| 768 to 1023 | Text left, photo right | 3 per row | 3 per row |
-| From 1024 | The same, photo at most 420px high | 4, 5 or 6 per row, one row | 4 per row |
+| Below 768 | Photo (4:3, edge to edge), then the text; button full width | A sideways row of 160px cards, the next one peeking | 2 per row |
+| 768 to 1023 | Text left, photo right, half each | 3 per row | 3 per row |
+| From 1024 | Text left (5 parts), photo right (7 parts); 460 to 600px high, leaving 260px of the window for what follows | 4, 5 or 6 per row, one row | 4 per row |
 
-- The highlight sits on `shelf`, edge to edge, with its content in the page column.
+**The highlight,** from top to bottom:
+
+1. **Headline:** what the product does for the buyer, ten words at most, `display`, `hero` from 1280.
+   "One keyboard for your laptop, tablet and phone."
+2. **The product, what's new, and the price,** 16px below (24px from 1024): "Aula F75, now in Ice Blue"
+   in `body-lg`, and `$45` in `price-lg` 24px to its right (at the right edge below 1024).
+3. **"Shop the Aula F75"**, the page's only primary button (`control-lg`), opens the product with that
+   colour picked. **"See all keyboards"**, a quiet button, for people who like the idea but not this one.
+
+- **On a 375px phone the button is in the first screen.** That is why the photo is 4:3 there.
+- **The photo** runs from the top bar to the bottom of the block and to the edge of the screen, with no
+  corners, no text and no badge on it. It shows the headline happening: here the keyboard beside a
+  laptop, a tablet and a phone. At least 1,600px wide, the product in the middle two thirds, because
+  the sides are cut at some widths. With only a square product photo, that fills the space instead.
+- **Three facts under it,** 20px `primary` icon and `label`: "See what's in stock before you order", "Pay
+  with KHQR in our Telegram chat", "Delivery to the provinces, or pick up". One line from 768, three
+  52px rows below. Facts only: no "best price", no countdown, no star rating.
+- **Out of stock:** the highlight must not sell what the shop doesn't have. The price line says "Out of
+  stock" and the category button becomes the primary one.
+- **Motion:** none. No slideshow of highlights: one product, chosen well.
+
+- The highlight sits on `shelf`; its text starts on the same left edge as the rest of the page.
 - One row of best sellers, never two: "See all" has the rest.
 - **States:** fewer best sellers than fit: left-aligned, no stretching. No highlight set: the page starts
   with Best sellers.
@@ -93,23 +117,38 @@ most), 4px, one `caption` line, 8px, the price on its own line, 8px, the stock l
 
 | Width | Photos | Details |
 | --- | --- | --- |
-| Below 768 | Full width, swiped sideways, "2 / 5" in the corner | Under them |
-| 768 to 1023 | One large photo, thumbnails under it | Under them |
-| 1024 to 1535 | Two per row | 400px column on the right, sticky |
-| From 1536 | Two per row | 480px column, 64px from the photos |
+| Below 768 | Carousel, edge to edge right under the top bar, dots and arrows under it | Under them |
+| 768 to 1023 | Carousel, thumbnails under it | Under them |
+| From 1024 | Carousel with an 80px thumbnail strip on its left | Column on the right, 400 to 640px, 48px away (64px from 1536) |
 
-- With **one photo** from 1024 up: that photo, at most 760px wide, and the details beside it, 48px away.
-- **Order of the details:** name (`headline`), price (`price-lg`), stock badge, options, Add to cart,
+- **The carousel** ("Photo carousel" in `DESIGN.md`) shows one photo at a time. From 1024 the photo is as
+  large as fits: the height of the window minus 112px, at most 880px, so all of it is always in view. It
+  measures 420px at 1024 × 768, 608px at 1280 × 720, 788px at 1440 × 900 and 880px at 1920 × 1080.
+- With more thumbnails than fit, the strip scrolls and keeps the current one in view. With **one photo**
+  there is no strip, no arrows and no dots. With **none**, the box outline on `shelf`.
+- **Keyboard:** Tab reaches the photo once; left and right arrows change it. A screen reader hears "Photo
+  2 of 5". The first photo loads at once, the others when needed.
+- **Order of the details:** name (`headline`), price (`price-lg`), options, stock line, Add to cart,
   warranty, delivery, "About it" (the description, 65 characters a line), "Also available".
-- **Options:** one group per option, "Color: Ice Blue" as its label, 44px text buttons under it. A value
-  that is sold out with the others picked stays pickable, dashed and struck through, and the stock badge
-  says why. A product with one variant shows no picker (CAT-10).
-- **Picking** changes the price, stock and photos at once, with no animation, and puts the variant in the
-  URL. The new price and stock are announced politely.
+- **Options:** one group per option, "Color: Ice Blue" as its label, 8px above its choices.
+  - **Pictures** ("Picture option" in `DESIGN.md`) for an option whose values have photos of their own:
+    the photo of that colour and its name, nothing else. No price and no stock count on them.
+  - **Text buttons,** 44px, for the others: Switch, Length, Size.
+  - **Which one is not a setting.** A value's picture is its first photo that is linked only to variants
+    with that value. When at least two values of an option have one, that option shows pictures. So
+    lengths that reuse their colour's photos stay text, and nothing checks for the word "Color".
+  - Sold out with the other choices: still pickable, crossed out. The stock line then says why. A product
+    with one variant shows no picker (CAT-10).
+- **Stock** shows once, right above Add to cart, for the variant that is picked: "In stock", "3 left in Ice
+  Blue, Reaper", "Out of stock in Gray Orange, Reaper". On phones it sits under the price in the pinned bar,
+  without the names, because the choice is on the screen above it.
+- **Picking** changes the price, the stock and the carousel at once, with no animation: the carousel shows
+  that variant's photos from the first one. The URL holds the variant, and the new price and stock are
+  announced politely.
 - **Add to cart** (`control-lg`) turns into "Added" with a check for 2 seconds, and the cart count
   changes. No toast and no jump to the cart. Out of stock: the button is off and says "Out of stock", with
   "Message us and we'll tell you when it's back" and the Telegram link under it.
-- **Phones:** price on the left and Add to cart on the right, pinned at the bottom with the safe area. The
+- **Phones:** price and stock on the left and Add to cart on the right, pinned at the bottom with the safe area. The
   page leaves room under its last line.
 - The canvas's "Specs" table and "Good to know" box have no field in the database. Leave them out;
   the description holds that text.
@@ -160,16 +199,21 @@ link to the list).
 
 | Width | Products | Cart |
 | --- | --- | --- |
-| Below 768 | One tile per row | Bar at the bottom; opens as a full-screen sheet |
-| 768 to 1023 | 2 tiles per row | The same bar |
-| From 1024 | As many 288px tiles as fit: 2 at 1024, 3 at 1440, 5 at 1920 | 380px on the right, always in view |
+| Below 768 | 2 cards per row | Bar at the bottom; opens as a full-screen sheet |
+| 768 to 1023 | 4 per row | The same bar |
+| From 1024 | As many 168px cards as fit: 3 at 1024, 5 at 1440, 8 at 1920 | 380px on the right, always in view |
 
 - **Search** has the focus when the page opens on a laptop. Typing anywhere goes to it. On a phone it
   doesn't open the keyboard by itself.
 - **Browsing shows products; searching shows variants** ("smallwolf black"), so one tap adds the right one.
-- **Tapping a tile** adds the variant. When a product has several, a sheet asks which one first, with each
-  variant's price and stock.
-- **Tile:** see "POS product tile" in `DESIGN.md`. Tiles in a row share a height.
+- **Search and chips** share one line from 1280 (search 320px, chips 44px high to match). Below, the chips
+  scroll sideways under the search.
+- **Tapping a card** adds the variant. When a product has several, a sheet asks which one first, with each
+  variant's photo, price and stock.
+- **Card:** see "POS product card" in `DESIGN.md`. It is the storefront's card on a white panel, so the edge of
+  what you tap is clear. In a search, a variant's card shows that variant's own photo.
+- **Fewer fit than in a list:** 10 whole cards at 1440 × 900, 24 at 1920 × 1080, 4 on a phone. Search and the
+  chips are the fast way to the rest, so both stay in view while the cards scroll.
 - **Cart line:** name (two lines) and line total on one row, 24px apart; "Blue · $35 each" under the name;
   a 44px stepper. One fewer than 1 removes the line.
 - **Total** at the bottom: USD in `price-lg`, riel under it, then Charge (`control-lg`, full width).
@@ -200,10 +244,21 @@ link to the list).
 
 These are gaps between the canvas and what the stories and database have. None blocks the redesign.
 
-1. **Best sellers and the home highlight** have no story, endpoint or place where an admin sets them.
+1. **Best sellers and the home highlight** have no story, endpoint or place where an admin sets them. The
+   highlight needs a product and variant, a headline, a "what's new" line and a wide photo.
 2. **Quick add** needs the listing to say whether a product has one variant or several.
 3. **"From"** needs the listing to say whether prices differ (STF-1 asks for it). The staff list needs the
    same; see slice 3 in the admin handoff.
+
+4. **Colour pictures need photos linked to variants** (CAT-5, #45), so #45 comes before the pictures. No
+   business rule, table or column changes: `docs/business-flow.md` (Photos) and `variant_images` already
+   say this. Until #45 is built, the product page works with text buttons. For the stories:
+   - **#51 (STF-2):** add #45 to "Depends on", and the criterion "Given colors with their own photos, when
+     the customer opens the product, then each color shows as its photo and name". The public product
+     response lists each variant's photos in order.
+   - **#45 (CAT-5):** the admin side is "Photos for each colour" in the
+     [admin handoff](admin-redesign.md#new-and-edit-product).
+   - **#74 (POS-1):** the variant search needs each variant's first photo, or the product's thumbnail.
 
 ## Slices to build
 
@@ -214,13 +269,14 @@ because Price, the text fix and the skeleton are shared.
    the bar and the page share their edges.
 2. **Product card and category list** (STF-1, #50). *Check:* an 80-letter name, "From $1,234.50" and "Out of
    stock" on a 375px phone; nothing touches or gets cut off.
-3. **Product page** (STF-2, #51), with CAT-10's one-variant case (#141). *Check:* products with 0, 1, 2 and
-   10 photos at every width; every option reachable by keyboard.
+3. **Product page** (STF-2, #51), with CAT-10's one-variant case (#141). Text buttons first; picture
+   options once #45 is in. *Check:* products with 0, 1, 2 and 10 photos at every width; the whole photo is in
+   view on a laptop; every photo and option reachable by keyboard; 8 colours on a 375px phone.
 4. **Cart** (STF-3, #52). *Check:* reload keeps the cart, with no flash of "empty".
 5. **Checkout and order page** (ORD-1, #64). *Check:* double tap makes one order; every state above.
 6. **Bundles** (STF-5, #54) and **"Also available"** (STF-7, #56).
 7. **Home,** once gap 1 is settled.
-8. **POS sale** (POS-1, #74): tiles, search, cart, variant sheet. *Check:* 20 tiles or more in view at
-   1440 × 900; add, change and charge by keyboard alone; controls stay 44px on a laptop.
+8. **POS sale** (POS-1, #74): cards, search, cart, variant sheet. *Check:* 10 whole cards at
+   1440 × 900; a one-line and a two-line name in a row, prices level; add, change and charge by keyboard alone; controls stay 44px on a laptop.
 9. **POS payment and done** (POS-2, #75). *Check:* a split payment in USD and KHR; Complete can't be pressed
    twice.
