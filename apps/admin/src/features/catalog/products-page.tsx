@@ -10,6 +10,7 @@ import { Badge } from "@solid-tech/ui/components/badge";
 import { Button, buttonVariants } from "@solid-tech/ui/components/button";
 import { Card } from "@solid-tech/ui/components/card";
 import { PhotoTile } from "@solid-tech/ui/components/photo-tile";
+import { Price } from "@solid-tech/ui/components/price";
 import { Select } from "@solid-tech/ui/components/select";
 import {
   Table,
@@ -19,15 +20,19 @@ import {
   TableHeader,
   TableRow,
 } from "@solid-tech/ui/components/table";
+import { keepPreviousData } from "@tanstack/react-query";
 import { Link, useNavigate } from "@tanstack/react-router";
 import { PackageIcon, PlusIcon } from "lucide-react";
 import type { MouseEvent } from "react";
 import { AddAction } from "@/components/add-action";
+import { ListSkeleton } from "@/components/list-skeleton";
 import { LoadError } from "@/components/load-error";
 import { Pager } from "@/components/pager";
+import { RefetchDim } from "@/components/refetch-dim";
 import { SearchBox } from "@/components/search-box";
 import { ProductsHeader } from "@/features/catalog/products-header";
 import { VariantSearchResults } from "@/features/catalog/variant-search-results";
+import { formatCount, formatUsd } from "@/lib/format";
 import { useStaffSession } from "@/lib/staff-session";
 import { cn } from "@/lib/utils";
 
@@ -38,13 +43,12 @@ const SORT_LABELS: Record<ListStaffProductsSort, string> = {
   "createdAt,asc": "Oldest first",
 };
 
-function stockBadge(stockOnHand: number): {
-  tone: "success" | "warning" | "danger";
-  label: string;
-} {
-  if (stockOnHand >= 6) return { tone: "success", label: "In stock" };
-  if (stockOnHand > 0) return { tone: "warning", label: `${stockOnHand} left` };
-  return { tone: "danger", label: "Out of stock" };
+/** Low or out of stock, or nothing: a product with enough stock needs no badge. */
+function StockBadge({ product }: { product: ProductSummary }) {
+  if (!product.isActive) return <Badge tone="neutral">Archived</Badge>;
+  if (product.totalStockOnHand === 0) return <Badge tone="danger">Out of stock</Badge>;
+  if (product.totalStockOnHand <= 5) return <Badge tone="warning">Low stock</Badge>;
+  return null;
 }
 
 function formatWarranty(days: number): string {
@@ -75,7 +79,7 @@ export function ProductsPage({
 
   const productsQuery = useListStaffProducts(
     { page, size, sort },
-    { query: { enabled: !isSearching } },
+    { query: { enabled: !isSearching, placeholderData: keepPreviousData } },
   );
   const searchParams = { q: trimmedQuery, page, size: Math.min(size, MAX_VARIANT_SEARCH_SIZE) };
   const adminVariantSearchQuery = useSearchAdminVariants(searchParams, {
@@ -92,26 +96,10 @@ export function ProductsPage({
   const data = productsQuery.data;
   const items = data?.items ?? [];
   const totalItems = data?.totalItems ?? 0;
-  const totalPages = data?.totalPages ?? 0;
-
-  const searchData = variantSearchQuery.data;
-  const searchItems = searchData?.items ?? [];
-  const searchTotalItems = searchData?.totalItems ?? 0;
-  const searchTotalPages = searchData?.totalPages ?? 0;
 
   const activeCategoriesCount = categoriesQuery.data
     ? categoriesQuery.data.filter((c) => c.isActive).length
     : undefined;
-
-  const subtitle = isSearching
-    ? searchData
-      ? `${searchTotalItems} matching ${searchTotalItems === 1 ? "variant" : "variants"} for "${trimmedQuery}".`
-      : isAdmin
-        ? `Searching variants for "${trimmedQuery}"…`
-        : `Searching active variants for "${trimmedQuery}"…`
-    : data
-      ? `${totalItems} ${totalItems === 1 ? "product" : "products"} in the catalog.`
-      : "Browse products, prices and live stock.";
 
   const updateSearch = (next: { q?: string; page?: number; sort?: ListStaffProductsSort }) => {
     void navigate({
@@ -131,29 +119,16 @@ export function ProductsPage({
 
   const activeQuery = isSearching ? variantSearchQuery : productsQuery;
 
-  const toolbarSummary = isSearching
-    ? searchData
-      ? searchTotalItems === 0
-        ? "No matching variants"
-        : `Showing ${searchItems.length} of ${searchTotalItems} variants`
-      : "Searching variants…"
-    : data
-      ? totalItems === 0
-        ? "No products yet"
-        : `Showing ${items.length} of ${totalItems}`
-      : "Loading products…";
-
   return (
-    <div className="flex flex-col gap-6">
+    <div className="flex flex-col gap-4">
       <ProductsHeader
-        subtitle={subtitle}
         productsCount={data ? totalItems : undefined}
         categoriesCount={activeCategoriesCount}
         actions={isAdmin ? <AddAction label="New product" to="/products/new" /> : undefined}
       />
 
-      <Card className="overflow-hidden">
-        <div className="flex flex-col gap-3 border-b border-line px-5 py-3 md:flex-row md:items-center md:justify-between">
+      <Card>
+        <div className="flex flex-col gap-3 border-b border-line px-4 py-3 md:flex-row md:items-center md:justify-between md:px-5">
           <SearchBox
             value={q}
             onSearch={(next) => updateSearch({ q: next, page: 0 })}
@@ -161,13 +136,12 @@ export function ProductsPage({
             placeholder='Search by name or variant, e.g. "smallwolf black"'
           />
 
-          <div className="flex flex-wrap items-center justify-between gap-3 md:justify-end">
-            <p className="type-body-sm text-ink-muted tabular-nums">{toolbarSummary}</p>
-            {!isSearching && (
-              <div className="flex items-center gap-2">
-                <label htmlFor="products-sort" className="type-caption text-ink-muted">
-                  Sort
-                </label>
+          {!isSearching && (
+            <div className="flex items-center gap-2">
+              <label htmlFor="products-sort" className="type-caption text-ink-muted">
+                Sort
+              </label>
+              <div className="w-44">
                 <Select
                   id="products-sort"
                   value={sort}
@@ -177,7 +151,7 @@ export function ProductsPage({
                       sort: event.target.value as ListStaffProductsSort,
                     })
                   }
-                  className="h-control-sm w-44 type-body-sm"
+                  className="h-control-sm type-body-sm"
                 >
                   {(Object.keys(SORT_LABELS) as ListStaffProductsSort[]).map((option) => (
                     <option key={option} value={option}>
@@ -186,8 +160,8 @@ export function ProductsPage({
                   ))}
                 </Select>
               </div>
-            )}
-          </div>
+            </div>
+          )}
         </div>
 
         {activeQuery.isError && (
@@ -200,12 +174,10 @@ export function ProductsPage({
         )}
         {activeQuery.isError && !activeQuery.data ? null : isSearching ? (
           <VariantSearchResults
-            items={searchItems}
             isAdmin={isAdmin}
             queryText={trimmedQuery}
             page={page}
-            totalItems={searchTotalItems}
-            totalPages={searchTotalPages}
+            shown={variantSearchQuery.data}
             isPending={variantSearchQuery.isPending}
             onClearSearch={handleClearSearch}
             onPageChange={(nextPage) => updateSearch({ page: nextPage })}
@@ -214,7 +186,11 @@ export function ProductsPage({
             }
           />
         ) : productsQuery.isPending ? (
-          <div className="px-5 py-8 type-body-sm text-ink-muted">Loading products…</div>
+          <ListSkeleton
+            label="Loading products…"
+            header={<ProductsTableHead />}
+            columns={SKELETON_COLUMNS}
+          />
         ) : items.length === 0 ? (
           totalItems > 0 ? (
             <EmptyProductsPage
@@ -225,23 +201,11 @@ export function ProductsPage({
             <EmptyProducts isAdmin={isAdmin} />
           )
         ) : (
-          <>
+          <RefetchDim isStale={productsQuery.isPlaceholderData}>
             <div className="hidden md:block">
               <Table>
                 <TableHeader>
-                  <TableRow>
-                    <TableHead>Product</TableHead>
-                    <TableHead>Category</TableHead>
-                    <TableHead className="text-right">Price</TableHead>
-                    <TableHead>Stock</TableHead>
-                    <TableHead className="text-right">Warranty</TableHead>
-                    <TableHead className="text-right">Delivery fee</TableHead>
-                    {isAdmin && (
-                      <TableHead className="text-right">
-                        <span className="sr-only">Actions</span>
-                      </TableHead>
-                    )}
-                  </TableRow>
+                  <ProductsTableHead />
                 </TableHeader>
                 <TableBody>
                   {items.map((product) => (
@@ -264,15 +228,42 @@ export function ProductsPage({
               ))}
             </ul>
 
-            <Pager
-              page={page}
-              totalPages={totalPages}
-              onPageChange={(nextPage) => updateSearch({ page: nextPage })}
-            />
-          </>
+            {data && (
+              <Pager
+                page={page}
+                shown={data}
+                noun="product"
+                onPageChange={(nextPage) => updateSearch({ page: nextPage })}
+              />
+            )}
+          </RefetchDim>
         )}
       </Card>
     </div>
+  );
+}
+
+// Text first, numbers last (DESIGN.md "Keeping things apart"). Warranty and the delivery fee are
+// on the product's page, so they drop out below xl.
+const FROM_XL = "hidden xl:table-cell";
+const SKELETON_COLUMNS = [
+  {},
+  { className: FROM_XL },
+  { className: FROM_XL },
+  { numeric: true },
+  { numeric: true },
+];
+
+function ProductsTableHead() {
+  return (
+    <TableRow>
+      <TableHead className="w-2/5">Product</TableHead>
+      <TableHead>Category</TableHead>
+      <TableHead className={FROM_XL}>Warranty</TableHead>
+      <TableHead className={FROM_XL}>Delivery fee</TableHead>
+      <TableHead numeric>On hand</TableHead>
+      <TableHead numeric>Price</TableHead>
+    </TableRow>
   );
 }
 
@@ -285,8 +276,6 @@ function ProductTableRow({
   isAdmin: boolean;
   onOpenProduct: (id: number) => void;
 }) {
-  const badge = stockBadge(product.totalStockOnHand);
-
   const handleRowClick = (event: MouseEvent<HTMLTableRowElement>) => {
     if (!isAdmin) return;
     if ((event.target as HTMLElement).closest("a, button")) return;
@@ -299,10 +288,10 @@ function ProductTableRow({
       onClick={handleRowClick}
       className={cn(
         !product.isActive && "text-ink-muted",
-        isAdmin && "cursor-pointer transition-control hover:bg-shelf",
+        isAdmin && "cursor-pointer hover:bg-shelf",
       )}
     >
-      <TableCell className="py-3">
+      <TableCell className="whitespace-normal wrap-anywhere">
         <div className="flex items-center gap-3">
           <PhotoTile src={product.thumbnailUrl} className="size-10 rounded-sm" />
           <div className="min-w-0">
@@ -310,92 +299,78 @@ function ProductTableRow({
               <Link
                 to="/products/$id/edit"
                 params={{ id: String(product.id) }}
-                className="block type-label text-ink no-underline hover:text-primary"
+                title={product.name}
+                className="line-clamp-2 type-label text-inherit no-underline hover:text-primary"
               >
                 {product.name}
               </Link>
             ) : (
-              <span className="block type-label text-ink">{product.name}</span>
+              <span title={product.name} className="line-clamp-2 type-label">
+                {product.name}
+              </span>
             )}
-            <span className="block type-caption text-ink-muted tabular-nums">
-              /p/{product.slug}
-              {product.variantCount > 1 ? ` · ${product.variantCount} variants` : ""}
-            </span>
+            {product.variantCount > 1 && (
+              <span className="block type-caption text-ink-muted">
+                {product.variantCount} variants
+              </span>
+            )}
           </div>
         </div>
       </TableCell>
-      <TableCell className="py-3 type-body-sm text-ink">{product.categoryName}</TableCell>
-      <TableCell className="py-3 text-right type-price text-ink tabular-nums">
-        {product.variantCount > 1 ? (
-          <>
-            <span className="type-caption font-normal text-ink-muted">From </span>$
-            {product.defaultPrice}
-          </>
-        ) : (
-          `$${product.defaultPrice}`
-        )}
-      </TableCell>
-      <TableCell className="py-3">
-        <div className="flex items-center gap-2">
-          <Badge tone={badge.tone}>{badge.label}</Badge>
-          <span className="type-caption text-ink-muted tabular-nums">
-            {product.totalStockOnHand} on hand
-          </span>
-        </div>
-      </TableCell>
-      <TableCell className="py-3 text-right type-body-sm text-ink-muted tabular-nums">
+      <TableCell>{product.categoryName}</TableCell>
+      <TableCell className={cn(FROM_XL, "text-ink-muted")}>
         {formatWarranty(product.warrantyDays)}
       </TableCell>
-      <TableCell className="py-3 text-right type-body-sm text-ink-muted tabular-nums">
-        {product.flatDeliveryFee != null ? `$${product.flatDeliveryFee}` : "By method"}
+      <TableCell className={cn(FROM_XL, "text-ink-muted")}>
+        {product.flatDeliveryFee != null
+          ? `${formatUsd(product.flatDeliveryFee)} flat`
+          : "By method"}
       </TableCell>
-      {isAdmin && (
-        <TableCell className="py-3 text-right">
-          <Link
-            to="/products/$id/edit"
-            params={{ id: String(product.id) }}
-            aria-label={`Edit ${product.name}`}
-            className={buttonVariants({ variant: "ghost", size: "sm" })}
-          >
-            Edit
-          </Link>
-        </TableCell>
-      )}
+      <TableCell numeric>
+        <span className="inline-flex items-center gap-3">
+          <StockBadge product={product} />
+          {formatCount(product.totalStockOnHand)}
+        </span>
+      </TableCell>
+      <TableCell numeric>
+        <ProductPrice product={product} />
+      </TableCell>
     </TableRow>
   );
 }
 
+function ProductPrice({ product }: { product: ProductSummary }) {
+  return (
+    <Price size="table" amount={formatUsd(product.defaultPrice)} from={product.pricesDiffer} />
+  );
+}
+
 function ProductStackedRow({ product, isAdmin }: { product: ProductSummary; isAdmin: boolean }) {
-  const badge = stockBadge(product.totalStockOnHand);
   const content = (
     <>
       <div className="flex items-start gap-3">
         <PhotoTile src={product.thumbnailUrl} className="size-10 rounded-sm" />
-        <div className="min-w-0 flex-1">
-          <p className="type-label text-ink">{product.name}</p>
-          <p className="type-caption text-ink-muted tabular-nums">
-            {product.categoryName} · /p/{product.slug}
-            {product.variantCount > 1 ? ` · ${product.variantCount} variants` : ""}
-          </p>
-        </div>
-        <Badge tone={badge.tone}>{badge.label}</Badge>
+        <p title={product.name} className="line-clamp-2 min-w-0 flex-1 type-label wrap-anywhere">
+          {product.name}
+        </p>
+        <StockBadge product={product} />
       </div>
-      <p className="type-body-sm text-ink-muted tabular-nums">
-        {product.variantCount > 1 ? "From " : "Price "}
-        <span className="font-semibold text-ink">${product.defaultPrice}</span> · On hand{" "}
-        {product.totalStockOnHand} · {formatWarranty(product.warrantyDays)}
-        {product.flatDeliveryFee != null ? ` · Delivery $${product.flatDeliveryFee}` : ""}
+      <p className="type-body-sm">
+        <ProductPrice product={product} />
+        <span className="text-ink-muted tabular-nums">
+          {" · "}On hand {formatCount(product.totalStockOnHand)}
+        </span>
       </p>
     </>
   );
 
   if (isAdmin) {
     return (
-      <li>
+      <li className={product.isActive ? "text-ink" : "text-ink-muted"}>
         <Link
           to="/products/$id/edit"
           params={{ id: String(product.id) }}
-          className="flex flex-col gap-2 p-4 no-underline transition-control hover:bg-shelf"
+          className="flex flex-col gap-2 p-4 text-inherit no-underline hover:bg-shelf"
         >
           {content}
         </Link>
@@ -403,7 +378,11 @@ function ProductStackedRow({ product, isAdmin }: { product: ProductSummary; isAd
     );
   }
 
-  return <li className="flex flex-col gap-2 p-4">{content}</li>;
+  return (
+    <li className={cn("flex flex-col gap-2 p-4", product.isActive ? "text-ink" : "text-ink-muted")}>
+      {content}
+    </li>
+  );
 }
 
 function EmptyProductsPage({

@@ -10,7 +10,7 @@ export function ProductsHeader({
   categoriesCount,
   actions,
 }: {
-  subtitle: string;
+  subtitle?: string;
   productsCount?: number;
   categoriesCount?: number;
   actions?: ReactNode;
@@ -19,11 +19,11 @@ export function ProductsHeader({
   const isAdmin = role === "admin";
 
   return (
-    <header className="flex flex-col gap-6">
-      <div className="flex flex-wrap items-end justify-between gap-4">
+    <header className="flex flex-col gap-4">
+      <div className="flex flex-wrap items-center justify-between gap-4">
         <div className="flex min-w-0 flex-col gap-1">
           <h1 className="type-headline text-balance text-ink">Products</h1>
-          <p className="type-body-sm text-pretty text-ink-muted">{subtitle}</p>
+          {subtitle && <p className="type-body-sm text-pretty text-ink-muted">{subtitle}</p>}
         </div>
         {/* `contents` on phones, where the action floats: an empty box would still take a gap. */}
         {actions && <div className="contents md:flex md:flex-wrap md:gap-2">{actions}</div>}

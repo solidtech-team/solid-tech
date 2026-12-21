@@ -25,6 +25,14 @@ export interface VariantSearchRowItem {
   isActive?: boolean;
 }
 
+interface VariantSearchRows {
+  items: VariantSearchRowItem[];
+  page: number;
+  size: number;
+  totalItems: number;
+  totalPages: number;
+}
+
 function availableStockBadge(availableStock: number): {
   tone: "success" | "warning" | "danger";
   label: string;
@@ -35,32 +43,29 @@ function availableStockBadge(availableStock: number): {
 }
 
 export function VariantSearchResults({
-  items,
   isAdmin,
   queryText,
   page,
-  totalItems,
-  totalPages,
+  shown,
   isPending,
   onClearSearch,
   onPageChange,
   onOpenProduct,
 }: {
-  items: VariantSearchRowItem[];
   isAdmin: boolean;
   queryText: string;
   page: number;
-  totalItems: number;
-  totalPages: number;
+  shown: VariantSearchRows | undefined;
   isPending: boolean;
   onClearSearch: () => void;
   onPageChange: (nextPage: number) => void;
   onOpenProduct: (productId: number) => void;
 }) {
-  if (isPending) {
+  if (isPending || !shown) {
     return <div className="px-5 py-8 type-body-sm text-ink-muted">Searching variants…</div>;
   }
 
+  const { items, totalItems } = shown;
   if (items.length === 0) {
     if (totalItems > 0) {
       return (
@@ -153,7 +158,7 @@ export function VariantSearchResults({
         ))}
       </ul>
 
-      <Pager page={page} totalPages={totalPages} onPageChange={onPageChange} />
+      <Pager page={page} shown={shown} noun="variant" onPageChange={onPageChange} />
     </>
   );
 }
@@ -188,7 +193,7 @@ function VariantSearchTableRow({
         isAdmin && "cursor-pointer transition-control hover:bg-shelf",
       )}
     >
-      <TableCell className="py-3">
+      <TableCell className="py-3 whitespace-normal wrap-anywhere">
         <div className="min-w-0">
           {isAdmin ? (
             <Link

@@ -23,6 +23,7 @@ import { PackageIcon, SearchIcon } from "lucide-react";
 import type { MouseEvent, ReactNode } from "react";
 import { LoadError } from "@/components/load-error";
 import { Pager } from "@/components/pager";
+import { RefetchDim } from "@/components/refetch-dim";
 import { SearchBox } from "@/components/search-box";
 import { Change, ReasonBadge } from "@/features/inventory/movements-panel";
 import { formatShopDateTime } from "@/lib/phnom-penh-time";
@@ -76,7 +77,7 @@ export function StockPage({ q, show, page }: { q: string; show: StockFilter; pag
         </p>
       </header>
 
-      <Card className="overflow-hidden">
+      <Card>
         <div className="flex flex-col gap-3 border-b border-line px-4 py-3 md:px-5 lg:flex-row lg:items-center lg:justify-between">
           <SearchBox
             value={q}
@@ -110,10 +111,7 @@ export function StockPage({ q, show, page }: { q: string; show: StockFilter; pag
           (stockQuery.isPlaceholderData && data.items.length === 0) ? (
           <p className="px-5 py-8 type-body-sm text-ink-muted">Loading stock…</p>
         ) : (
-          <div
-            aria-busy={stockQuery.isPlaceholderData}
-            className={cn("transition-opacity", stockQuery.isPlaceholderData && "opacity-60")}
-          >
+          <RefetchDim isStale={stockQuery.isPlaceholderData}>
             {data.items.length > 0 ? (
               <StockRows items={data.items} />
             ) : data.totalItems > 0 ? (
@@ -153,10 +151,11 @@ export function StockPage({ q, show, page }: { q: string; show: StockFilter; pag
             )}
             <Pager
               page={page}
-              totalPages={data.items.length > 0 ? data.totalPages : 0}
+              shown={data}
+              noun="variant"
               onPageChange={(nextPage) => updateSearch({ page: nextPage })}
             />
-          </div>
+          </RefetchDim>
         )}
       </Card>
     </div>
@@ -213,7 +212,7 @@ function StockRows({ items }: { items: StockItem[] }) {
             </TableBody>
           )}
           {archived.length > 0 && (
-            <TableBody className="border-t border-line bg-surface-sunken">
+            <TableBody className="bg-surface-sunken">
               <TableRow className="hover:bg-transparent">
                 <TableHead colSpan={5} scope="rowgroup">
                   {ARCHIVED_HEADING}

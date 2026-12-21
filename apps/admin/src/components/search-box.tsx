@@ -77,7 +77,7 @@ export function SearchBox({
         autoComplete="off"
         aria-label={label}
         placeholder={placeholder}
-        className="pr-10 pl-10"
+        className="pr-10 pl-10 text-ellipsis"
       />
       {draft.length > 0 && (
         <Button

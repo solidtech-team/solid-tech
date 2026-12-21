@@ -1,22 +1,42 @@
 import { Button } from "@solid-tech/ui/components/button";
 import { CardFooter } from "@solid-tech/ui/components/card";
 import { ChevronLeftIcon, ChevronRightIcon } from "lucide-react";
+import { formatCount } from "@/lib/format";
 
-/** Previous and Next under a list; nothing when everything fits on one page. Pages count from 0. */
+/**
+ * A list's footer: "1–20 of 25 products", with Previous and Next when there is more than one
+ * page. Nothing under an empty list. Pages count from 0.
+ */
 export function Pager({
   page,
-  totalPages,
+  shown,
+  noun,
   onPageChange,
 }: {
+  /** The page asked for, which `shown` may still be loading. */
   page: number;
-  totalPages: number;
+  shown: { items: unknown[]; page: number; size: number; totalItems: number; totalPages: number };
+  /** One row, in the singular: "product". */
+  noun: string;
   onPageChange: (page: number) => void;
 }) {
-  if (totalPages <= 1) return null;
+  const { items, totalItems, totalPages } = shown;
+  if (items.length === 0) return null;
+  const total = `${formatCount(totalItems)} ${noun}${totalItems === 1 ? "" : "s"}`;
+  if (totalPages <= 1) {
+    return (
+      <CardFooter className="justify-start">
+        <p className="tabular-nums">{total}</p>
+      </CardFooter>
+    );
+  }
+
+  const first = shown.page * shown.size + 1;
+  const last = first + items.length - 1;
   return (
-    <CardFooter className="flex flex-wrap items-center justify-between gap-3">
-      <p className="type-body-sm text-ink-muted tabular-nums">
-        Page {page + 1} of {totalPages}
+    <CardFooter className="flex-wrap justify-between gap-3">
+      <p className="tabular-nums">
+        {formatCount(first)}–{formatCount(last)} of {total}
       </p>
       <div className="flex items-center gap-2">
         <Button

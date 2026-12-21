@@ -1705,6 +1705,7 @@ components:
           isActive,
           variantCount,
           defaultPrice,
+          pricesDiffer,
           totalStockOnHand,
         ]
       properties:
@@ -1739,6 +1740,9 @@ components:
           format: int32
         defaultPrice:
           $ref: "#/components/schemas/Money"
+        pricesDiffer:
+          type: boolean
+          description: True when the product's active variants don't all cost the same. defaultPrice is then the lowest price, shown as "From $29.00".
         totalStockOnHand:
           type: integer
           format: int32

@@ -14,6 +14,7 @@ import { useNavigate } from "@tanstack/react-router";
 import type { ReactNode } from "react";
 import { LoadError } from "@/components/load-error";
 import { Pager } from "@/components/pager";
+import { RefetchDim } from "@/components/refetch-dim";
 import { formatChange, movementReasons } from "@/features/inventory/movement-labels";
 import { formatShopDateTime } from "@/lib/phnom-penh-time";
 import { cn } from "@/lib/utils";
@@ -45,10 +46,7 @@ export function MovementsPanel({ variantId, page }: { variantId: number; page: n
         />
       )}
       {data ? (
-        <div
-          aria-busy={movementsQuery.isPlaceholderData}
-          className={cn("transition-opacity", movementsQuery.isPlaceholderData && "opacity-60")}
-        >
+        <RefetchDim isStale={movementsQuery.isPlaceholderData}>
           {data.items.length > 0 ? (
             <Movements items={data.items} />
           ) : (
@@ -58,13 +56,14 @@ export function MovementsPanel({ variantId, page }: { variantId: number; page: n
           )}
           <Pager
             page={page}
-            totalPages={data.totalPages}
+            shown={data}
+            noun="movement"
             onPageChange={(nextPage) =>
               // `state` keeps the stock list's search for the way back.
               void navigate({ search: { page: nextPage || undefined }, state: true, replace: true })
             }
           />
-        </div>
+        </RefetchDim>
       ) : (
         !movementsQuery.isError && <PanelText>Loading movements…</PanelText>
       )}
