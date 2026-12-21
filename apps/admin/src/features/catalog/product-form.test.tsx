@@ -758,8 +758,8 @@ describe("CreateProductPage with options and variants", () => {
     });
   });
 
-  test("clears an invalid hidden Price when adding the first option so Save still submits", async () => {
-    let submittedBody: Record<string, unknown> | null = null;
+  test("refuses saving a new product with no option and tells the admin to add one", async () => {
+    let submitted = false;
 
     vi.stubGlobal(
       "fetch",
@@ -773,16 +773,8 @@ describe("CreateProductPage with options and variants", () => {
           return Promise.resolve(jsonResponse(sampleCategories));
         }
         if (url.includes("/api/v1/staff/products") && init?.method === "POST") {
-          submittedBody = JSON.parse(typeof init.body === "string" ? init.body : "{}") as Record<
-            string,
-            unknown
-          >;
+          submitted = true;
           return Promise.resolve(jsonResponse(sampleProduct, 201));
-        }
-        if (url.includes("/api/v1/staff/products")) {
-          return Promise.resolve(
-            jsonResponse({ items: [], page: 0, size: 20, totalItems: 0, totalPages: 0 }),
-          );
         }
         return Promise.resolve(jsonResponse({ code: "NOT_FOUND" }, 404));
       }),
@@ -819,38 +811,13 @@ describe("CreateProductPage with options and variants", () => {
       el.dispatchEvent(new Event("change", { bubbles: true }));
     };
 
-    const clickBtn = (text: string) => {
-      const btn = [...container.querySelectorAll("button")].find(
-        (b) => b.textContent?.trim() === text,
-      );
-      expect(btn).toBeDefined();
-      btn?.click();
-    };
+    expect(container.querySelector("#product-price")).toBeNull();
 
     await act(async () => {
       const nameInput = container.querySelector<HTMLInputElement>("#product-name");
       const catSelect = container.querySelector<HTMLSelectElement>("#product-category");
-      const priceInput = container.querySelector<HTMLInputElement>("#product-price");
       if (nameInput) setEl(nameInput, "Braided Cable");
       if (catSelect) setEl(catSelect, "1");
-      if (priceInput) setEl(priceInput, "$25");
-    });
-
-    await act(async () => clickBtn("Add option"));
-    await act(async () => {
-      const opt0 = container.querySelector<HTMLInputElement>("#product-option-name-0");
-      if (opt0) setEl(opt0, "Color");
-    });
-    await act(async () => {
-      const valInput = container.querySelector<HTMLInputElement>("#product-option-value-0");
-      if (valInput) setEl(valInput, "Black");
-    });
-    await act(async () => clickBtn("Add value"));
-    await flushUi();
-
-    await act(async () => {
-      const p0 = container.querySelector<HTMLInputElement>("#product-variant-price-0");
-      if (p0) setEl(p0, "25.00");
     });
 
     await act(async () => {
@@ -859,12 +826,9 @@ describe("CreateProductPage with options and variants", () => {
     });
     await flushUi();
 
-    expect(submittedBody).not.toBeNull();
-    expect(submittedBody).toMatchObject({
-      name: "Braided Cable",
-      options: [{ name: "Color", values: ["Black"] }],
-      variants: [{ optionValues: [{ optionName: "Color", value: "Black" }], price: "25.00" }],
-    });
+    expect(submitted).toBe(false);
+    expect(container.textContent).toContain("Add at least one option.");
+    expect(container.querySelector('a[href="#product-options-card"]')).not.toBeNull();
 
     await act(async () => {
       root.unmount();
@@ -976,7 +940,7 @@ describe("CreateProductPage with options and variants", () => {
     });
   });
 
-  test("renders Price card above Options, uses one price input per variant, and gives remove-value chips a tap-target button", async () => {
+  test("omits single Price card on New product, uses one price input per variant, and gives remove-value chips a tap-target button", async () => {
     vi.stubGlobal(
       "fetch",
       vi.fn((input: RequestInfo | URL) => {
@@ -1014,16 +978,9 @@ describe("CreateProductPage with options and variants", () => {
     });
     await flushUi();
 
-    // 1. Price card appears above Options card on New product.
-    const priceInput = container.querySelector("#product-price");
-    const optionsCard = container.querySelector("#product-options-card");
-    expect(priceInput).not.toBeNull();
-    expect(optionsCard).not.toBeNull();
-    if (priceInput && optionsCard) {
-      expect(
-        priceInput.compareDocumentPosition(optionsCard) & Node.DOCUMENT_POSITION_FOLLOWING,
-      ).toBeTruthy();
-    }
+    // 1. New product has no single-variant Price card; Options card is rendered directly.
+    expect(container.querySelector("#product-price")).toBeNull();
+    expect(container.querySelector("#product-options-card")).not.toBeNull();
 
     const setInput = (el: HTMLInputElement, val: string) => {
       const descriptor = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value");
@@ -1150,7 +1107,7 @@ describe("EditProductPage with options and variants", () => {
     ],
   };
 
-  test("loads existing variants with read-only stock, warns when removing a stocked value, and submits updated options/variants", async () => {
+  test("loads existing variants with read-only stock, blocks removing stocked options/values with reasons, and allows removing 0-stock values", async () => {
     let submittedBody: Record<string, unknown> | null = null;
 
     vi.stubGlobal(
@@ -1212,8 +1169,35 @@ describe("EditProductPage with options and variants", () => {
     // Saved options render their name as plain text, not an editable input.
     expect(container.querySelector("#product-option-name-0")).toBeNull();
     expect(container.querySelector("#product-option-name-1")).toBeNull();
-    expect(container.textContent).toContain("Color");
-    expect(container.textContent).toContain("Length");
+
+    // Options with stocked variants cannot be removed, and the form says why.
+    const removeColorOpt = container.querySelector<HTMLButtonElement>(
+      'button[aria-label="Remove option Color"]',
+    );
+    const removeLengthOpt = container.querySelector<HTMLButtonElement>(
+      'button[aria-label="Remove option Length"]',
+    );
+    expect(removeColorOpt?.disabled).toBe(true);
+    expect(removeLengthOpt?.disabled).toBe(true);
+    expect(container.textContent).toContain("Can't remove while variants have stock.");
+    expect(container.textContent).toContain("Values with stock on hand can't be removed.");
+
+    // Values with stock (Black, White, 1m) have disabled remove buttons.
+    expect(
+      container.querySelector<HTMLButtonElement>(
+        'button[aria-label="Black has stock and can\'t be removed"]',
+      )?.disabled,
+    ).toBe(true);
+    expect(
+      container.querySelector<HTMLButtonElement>(
+        'button[aria-label="White has stock and can\'t be removed"]',
+      )?.disabled,
+    ).toBe(true);
+    expect(
+      container.querySelector<HTMLButtonElement>(
+        'button[aria-label="1m has stock and can\'t be removed"]',
+      )?.disabled,
+    ).toBe(true);
 
     const price0 = container.querySelector<HTMLInputElement>("#product-variant-price-0");
     expect(price0?.value).toBe("4.00");
@@ -1228,18 +1212,18 @@ describe("EditProductPage with options and variants", () => {
       }
     });
 
-    // Remove White (White / 1m has 3 stock -> warning callout appears).
+    // Remove 2m (both Black / 2m and White / 2m have 0 stock -> allowed).
     await act(async () => {
-      const removeWhite = container.querySelector<HTMLButtonElement>(
-        'button[aria-label="Remove White from Color"]',
+      const remove2m = container.querySelector<HTMLButtonElement>(
+        'button[aria-label="Remove 2m from Length"]',
       );
-      expect(removeWhite).not.toBeNull();
-      removeWhite?.click();
+      expect(remove2m).not.toBeNull();
+      expect(remove2m?.disabled).toBe(false);
+      remove2m?.click();
     });
     await flushUi();
 
     expect(container.textContent).toContain("2 variants");
-    expect(container.textContent).toContain("1 existing variant with stock will be archived");
 
     await act(async () => {
       const form = container.querySelector("form");
@@ -1254,8 +1238,8 @@ describe("EditProductPage with options and variants", () => {
       flatDeliveryFee: "",
       description: "Braided cable",
       options: [
-        { name: "Color", values: ["Black"] },
-        { name: "Length", values: ["1m", "2m"] },
+        { name: "Color", values: ["Black", "White"] },
+        { name: "Length", values: ["1m"] },
       ],
       variants: [
         {
@@ -1267,10 +1251,10 @@ describe("EditProductPage with options and variants", () => {
         },
         {
           optionValues: [
-            { optionName: "Color", value: "Black" },
-            { optionName: "Length", value: "2m" },
+            { optionName: "Color", value: "White" },
+            { optionName: "Length", value: "1m" },
           ],
-          price: "6.00",
+          price: "4.25",
         },
       ],
     });
@@ -1280,12 +1264,15 @@ describe("EditProductPage with options and variants", () => {
     });
   });
 
-  test("removing all options shows the single Price card with archived-stock warning and submits options: []", async () => {
-    let submittedBody: Record<string, unknown> | null = null;
+  test("blocks removing a product's last option and allows removing a non-last option when all variants have 0 stock", async () => {
+    const zeroStockCable: ProductDetail = {
+      ...cableDetail,
+      variants: cableDetail.variants.map((v) => ({ ...v, stockOnHand: 0 })),
+    };
 
     vi.stubGlobal(
       "fetch",
-      vi.fn((input: RequestInfo | URL, init?: RequestInit) => {
+      vi.fn((input: RequestInfo | URL) => {
         const url =
           typeof input === "string" ? input : input instanceof URL ? input.href : input.url;
         if (url.endsWith("/api/v1/staff/session")) {
@@ -1294,20 +1281,8 @@ describe("EditProductPage with options and variants", () => {
         if (url.endsWith("/api/v1/staff/categories")) {
           return Promise.resolve(jsonResponse(sampleCategories));
         }
-        if (url.endsWith("/api/v1/staff/products/42") && init?.method === "PATCH") {
-          submittedBody = JSON.parse(typeof init.body === "string" ? init.body : "{}") as Record<
-            string,
-            unknown
-          >;
-          return Promise.resolve(jsonResponse({ ...cableDetail, options: [] }));
-        }
         if (url.endsWith("/api/v1/staff/products/42")) {
-          return Promise.resolve(jsonResponse(cableDetail));
-        }
-        if (url.includes("/api/v1/staff/products")) {
-          return Promise.resolve(
-            jsonResponse({ items: [], page: 0, size: 20, totalItems: 0, totalPages: 0 }),
-          );
+          return Promise.resolve(jsonResponse(zeroStockCable));
         }
         return Promise.resolve(jsonResponse({ code: "NOT_FOUND" }, 404));
       }),
@@ -1335,55 +1310,34 @@ describe("EditProductPage with options and variants", () => {
     });
     await flushUi();
 
-    // Remove both Color and Length options.
+    // With 0 stock and 2 options, removing Length is allowed.
+    const removeLength = container.querySelector<HTMLButtonElement>(
+      'button[aria-label="Remove option Length"]',
+    );
+    expect(removeLength?.disabled).toBe(false);
     await act(async () => {
-      container
-        .querySelector<HTMLButtonElement>('button[aria-label="Remove option Color"]')
-        ?.click();
-    });
-    await act(async () => {
-      container
-        .querySelector<HTMLButtonElement>('button[aria-label="Remove option Length"]')
-        ?.click();
+      removeLength?.click();
     });
     await flushUi();
 
-    expect(container.textContent).toContain("2 existing variants with stock will be archived");
-    const priceInput = container.querySelector<HTMLInputElement>("#product-price");
-    expect(priceInput).not.toBeNull();
-    expect(priceInput?.disabled).toBe(false);
-
-    await act(async () => {
-      if (priceInput) {
-        const descriptor = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value");
-        descriptor?.set?.call(priceInput, "5.50");
-        priceInput.dispatchEvent(new Event("input", { bubbles: true }));
-        priceInput.dispatchEvent(new Event("change", { bubbles: true }));
-      }
-    });
-
-    await act(async () => {
-      const form = container.querySelector("form");
-      form?.dispatchEvent(new Event("submit", { bubbles: true, cancelable: true }));
-    });
-    await flushUi();
-
-    expect(submittedBody).toEqual({
-      name: "Anker USB-C Cable",
-      categoryId: 1,
-      price: "5.50",
-      warrantyDays: 30,
-      flatDeliveryFee: "",
-      description: "Braided cable",
-      options: [],
-    });
+    // Now Color is the last option: Remove is disabled and the form explains why.
+    const removeColor = container.querySelector<HTMLButtonElement>(
+      'button[aria-label="Remove option Color"]',
+    );
+    expect(removeColor?.disabled).toBe(true);
+    expect(container.textContent).toContain("A product's last option can't be removed.");
 
     await act(async () => {
       root.unmount();
     });
   });
 
-  test("removing a saved option and adding it back by name restores saved prices, stock, and clears archive warning", async () => {
+  test("removing a zero-stock saved option and adding it back by name restores saved prices", async () => {
+    const zeroStockCable: ProductDetail = {
+      ...cableDetail,
+      variants: cableDetail.variants.map((v) => ({ ...v, stockOnHand: 0 })),
+    };
+
     vi.stubGlobal(
       "fetch",
       vi.fn((input: RequestInfo | URL) => {
@@ -1396,7 +1350,7 @@ describe("EditProductPage with options and variants", () => {
           return Promise.resolve(jsonResponse(sampleCategories));
         }
         if (url.endsWith("/api/v1/staff/products/42")) {
-          return Promise.resolve(jsonResponse(cableDetail));
+          return Promise.resolve(jsonResponse(zeroStockCable));
         }
         return Promise.resolve(jsonResponse({ code: "NOT_FOUND" }, 404));
       }),
@@ -1431,14 +1385,13 @@ describe("EditProductPage with options and variants", () => {
       el.dispatchEvent(new Event("change", { bubbles: true }));
     };
 
-    // 1. Remove saved option Length.
+    // 1. Remove zero-stock saved option Length.
     await act(async () => {
       container
         .querySelector<HTMLButtonElement>('button[aria-label="Remove option Length"]')
         ?.click();
     });
     await flushUi();
-    expect(container.textContent).toContain("2 existing variants with stock will be archived");
 
     // 2. Add a new option named " length " with 1m and 2m -> matches removed saved option Length.
     await act(async () => {
@@ -1466,7 +1419,7 @@ describe("EditProductPage with options and variants", () => {
     }
     await flushUi();
 
-    // All 4 saved prices and stock counts are restored, and the warning is gone.
+    // All 4 saved prices are restored.
     expect(container.querySelector<HTMLInputElement>("#product-variant-price-0")?.value).toBe(
       "4.00",
     );
@@ -1479,19 +1432,8 @@ describe("EditProductPage with options and variants", () => {
     expect(container.querySelector<HTMLInputElement>("#product-variant-price-3")?.value).toBe(
       "6.25",
     );
-    expect(container.textContent).toContain("8 on hand");
-    expect(container.textContent).toContain("3 on hand");
-    expect(container.textContent).not.toContain("will be archived");
 
-    // 3. Renaming it away to "Size" reverts to its draft id and brings the archive warning back.
-    await act(async () => {
-      const nameInput = container.querySelector<HTMLInputElement>("#product-option-name-1");
-      if (nameInput) setInput(nameInput, "Size");
-    });
-    await flushUi();
-    expect(container.textContent).toContain("2 existing variants with stock will be archived");
-
-    // 4. Typing a saved option name still in the list ("Color") still fails duplicate validation.
+    // 3. Typing a saved option name still in the list ("Color") fails duplicate validation.
     await act(async () => {
       const nameInput = container.querySelector<HTMLInputElement>("#product-option-name-1");
       if (nameInput) setInput(nameInput, "Color");
@@ -1502,6 +1444,320 @@ describe("EditProductPage with options and variants", () => {
     });
     await flushUi();
     expect(container.textContent).toContain('Option "Color" is already listed.');
+
+    await act(async () => {
+      root.unmount();
+    });
+  });
+
+  test("adding a new option to a stocked product asks which value holds the current stock and submits existingStockValue", async () => {
+    let submittedBody: Record<string, unknown> | null = null;
+    const micDetail: ProductDetail = {
+      id: 43,
+      categoryId: 1,
+      categoryName: "Mice",
+      name: "USB Microphone",
+      slug: "usb-microphone",
+      description: null,
+      warrantyDays: 180,
+      flatDeliveryFee: null,
+      isActive: true,
+      options: [
+        {
+          id: 11,
+          name: "Color",
+          position: 0,
+          values: [{ id: 101, value: "Black", position: 0 }],
+        },
+      ],
+      variants: [
+        {
+          id: 501,
+          price: "25.00",
+          stockOnHand: 5,
+          isActive: true,
+          optionValues: [{ optionId: 11, optionName: "Color", optionValueId: 101, value: "Black" }],
+        },
+      ],
+      photos: [],
+    };
+
+    vi.stubGlobal(
+      "fetch",
+      vi.fn((input: RequestInfo | URL, init?: RequestInit) => {
+        const url =
+          typeof input === "string" ? input : input instanceof URL ? input.href : input.url;
+        if (url.endsWith("/api/v1/staff/session")) {
+          return Promise.resolve(jsonResponse(adminSession));
+        }
+        if (url.endsWith("/api/v1/staff/categories")) {
+          return Promise.resolve(jsonResponse(sampleCategories));
+        }
+        if (url.endsWith("/api/v1/staff/products/43") && init?.method === "PATCH") {
+          submittedBody = JSON.parse(typeof init.body === "string" ? init.body : "{}") as Record<
+            string,
+            unknown
+          >;
+          return Promise.resolve(jsonResponse(micDetail));
+        }
+        if (url.endsWith("/api/v1/staff/products/43")) {
+          return Promise.resolve(jsonResponse(micDetail));
+        }
+        if (url.includes("/api/v1/staff/products")) {
+          return Promise.resolve(
+            jsonResponse({ items: [], page: 0, size: 20, totalItems: 0, totalPages: 0 }),
+          );
+        }
+        return Promise.resolve(jsonResponse({ code: "NOT_FOUND" }, 404));
+      }),
+    );
+
+    const queryClient = new QueryClient({
+      defaultOptions: { queries: { retry: false } },
+    });
+    const router = createRouter({
+      routeTree,
+      history: createMemoryHistory({ initialEntries: ["/products/43/edit"] }),
+      context: { queryClient },
+    });
+
+    const container = document.createElement("div");
+    document.body.appendChild(container);
+    const root = createRoot(container);
+
+    await act(async () => {
+      root.render(
+        <QueryClientProvider client={queryClient}>
+          <RouterProvider router={router} />
+        </QueryClientProvider>,
+      );
+    });
+    await flushUi();
+
+    const setEl = (el: HTMLInputElement | HTMLSelectElement, val: string) => {
+      const proto =
+        el instanceof HTMLSelectElement ? HTMLSelectElement.prototype : HTMLInputElement.prototype;
+      const descriptor = Object.getOwnPropertyDescriptor(proto, "value");
+      descriptor?.set?.call(el, val);
+      el.dispatchEvent(new Event("input", { bubbles: true }));
+      el.dispatchEvent(new Event("change", { bubbles: true }));
+    };
+
+    await act(async () => {
+      const addBtn = [...container.querySelectorAll("button")].find(
+        (b) => b.textContent?.trim() === "Add option",
+      );
+      addBtn?.click();
+    });
+    await act(async () => {
+      const nameInput = container.querySelector<HTMLInputElement>("#product-option-name-1");
+      if (nameInput) setEl(nameInput, "Length");
+    });
+    for (const val of ["1m", "2m"]) {
+      await act(async () => {
+        const valInput = container.querySelector<HTMLInputElement>("#product-option-value-1");
+        if (valInput) setEl(valInput, val);
+      });
+      await act(async () => {
+        const addValBtns = [...container.querySelectorAll("button")].filter(
+          (b) => b.textContent?.trim() === "Add value",
+        );
+        addValBtns[1]?.click();
+      });
+    }
+    await flushUi();
+
+    // Form asks which Length value holds the current stock and blocks submit until picked.
+    const stockSelect = container.querySelector<HTMLSelectElement>("#product-option-stock-value-1");
+    expect(stockSelect).not.toBeNull();
+    expect(container.textContent).toContain("Which Length is the current stock?");
+
+    await act(async () => {
+      const form = container.querySelector("form");
+      form?.dispatchEvent(new Event("submit", { bubbles: true, cancelable: true }));
+    });
+    await flushUi();
+    expect(submittedBody).toBeNull();
+    expect(container.textContent).toContain("Pick which Length value has the current stock.");
+
+    // Pick "1m": Black / 1m shows 5 on hand, Black / 2m shows 0 on hand, both inherit $25.00.
+    await act(async () => {
+      if (stockSelect) setEl(stockSelect, "1m");
+    });
+    await flushUi();
+
+    expect(container.textContent).toContain("5 on hand");
+    expect(container.textContent).toContain("0 on hand");
+    expect(container.querySelector<HTMLInputElement>("#product-variant-price-0")?.value).toBe(
+      "25.00",
+    );
+    expect(container.querySelector<HTMLInputElement>("#product-variant-price-1")?.value).toBe(
+      "25.00",
+    );
+
+    await act(async () => {
+      const form = container.querySelector("form");
+      form?.dispatchEvent(new Event("submit", { bubbles: true, cancelable: true }));
+    });
+    await flushUi();
+
+    expect(submittedBody).toMatchObject({
+      options: [
+        { name: "Color", values: ["Black"] },
+        { name: "Length", values: ["1m", "2m"], existingStockValue: "1m" },
+      ],
+      variants: [
+        {
+          optionValues: [
+            { optionName: "Color", value: "Black" },
+            { optionName: "Length", value: "1m" },
+          ],
+          price: "25.00",
+        },
+        {
+          optionValues: [
+            { optionName: "Color", value: "Black" },
+            { optionName: "Length", value: "2m" },
+          ],
+          price: "25.00",
+        },
+      ],
+    });
+
+    await act(async () => {
+      root.unmount();
+    });
+  });
+
+  test("editing a legacy optionless product with stock adds its first option the same way", async () => {
+    let submittedBody: Record<string, unknown> | null = null;
+
+    vi.stubGlobal(
+      "fetch",
+      vi.fn((input: RequestInfo | URL, init?: RequestInit) => {
+        const url =
+          typeof input === "string" ? input : input instanceof URL ? input.href : input.url;
+        if (url.endsWith("/api/v1/staff/session")) {
+          return Promise.resolve(jsonResponse(adminSession));
+        }
+        if (url.endsWith("/api/v1/staff/categories")) {
+          return Promise.resolve(jsonResponse(sampleCategories));
+        }
+        if (url.endsWith("/api/v1/staff/products/1") && init?.method === "PATCH") {
+          submittedBody = JSON.parse(typeof init.body === "string" ? init.body : "{}") as Record<
+            string,
+            unknown
+          >;
+          return Promise.resolve(jsonResponse(sampleProduct));
+        }
+        if (url.endsWith("/api/v1/staff/products/1")) {
+          return Promise.resolve(jsonResponse(sampleProduct));
+        }
+        if (url.includes("/api/v1/staff/products")) {
+          return Promise.resolve(
+            jsonResponse({ items: [], page: 0, size: 20, totalItems: 0, totalPages: 0 }),
+          );
+        }
+        return Promise.resolve(jsonResponse({ code: "NOT_FOUND" }, 404));
+      }),
+    );
+
+    const queryClient = new QueryClient({
+      defaultOptions: { queries: { retry: false } },
+    });
+    const router = createRouter({
+      routeTree,
+      history: createMemoryHistory({ initialEntries: ["/products/1/edit"] }),
+      context: { queryClient },
+    });
+
+    const container = document.createElement("div");
+    document.body.appendChild(container);
+    const root = createRoot(container);
+
+    await act(async () => {
+      root.render(
+        <QueryClientProvider client={queryClient}>
+          <RouterProvider router={router} />
+        </QueryClientProvider>,
+      );
+    });
+    await flushUi();
+
+    expect(container.querySelector("#product-price")).toBeNull();
+    expect(container.textContent).toContain("This product was saved without options.");
+
+    // Submitting before adding an option is refused.
+    await act(async () => {
+      const form = container.querySelector("form");
+      form?.dispatchEvent(new Event("submit", { bubbles: true, cancelable: true }));
+    });
+    await flushUi();
+    expect(submittedBody).toBeNull();
+    expect(container.textContent).toContain("Add at least one option.");
+
+    const setEl = (el: HTMLInputElement | HTMLSelectElement, val: string) => {
+      const proto =
+        el instanceof HTMLSelectElement ? HTMLSelectElement.prototype : HTMLInputElement.prototype;
+      const descriptor = Object.getOwnPropertyDescriptor(proto, "value");
+      descriptor?.set?.call(el, val);
+      el.dispatchEvent(new Event("input", { bubbles: true }));
+      el.dispatchEvent(new Event("change", { bubbles: true }));
+    };
+
+    await act(async () => {
+      const addBtn = [...container.querySelectorAll("button")].find(
+        (b) => b.textContent?.trim() === "Add option",
+      );
+      addBtn?.click();
+    });
+    await act(async () => {
+      const nameInput = container.querySelector<HTMLInputElement>("#product-option-name-0");
+      if (nameInput) setEl(nameInput, "Color");
+    });
+    for (const val of ["Black", "White"]) {
+      await act(async () => {
+        const valInput = container.querySelector<HTMLInputElement>("#product-option-value-0");
+        if (valInput) setEl(valInput, val);
+      });
+      await act(async () => {
+        const addValBtn = [...container.querySelectorAll("button")].find(
+          (b) => b.textContent?.trim() === "Add value",
+        );
+        addValBtn?.click();
+      });
+    }
+    await flushUi();
+
+    const stockSelect = container.querySelector<HTMLSelectElement>("#product-option-stock-value-0");
+    expect(stockSelect).not.toBeNull();
+    await act(async () => {
+      if (stockSelect) setEl(stockSelect, "Black");
+    });
+    await flushUi();
+
+    expect(container.textContent).toContain("4 on hand");
+    expect(container.textContent).toContain("0 on hand");
+    expect(container.querySelector<HTMLInputElement>("#product-variant-price-0")?.value).toBe(
+      "25.00",
+    );
+    expect(container.querySelector<HTMLInputElement>("#product-variant-price-1")?.value).toBe(
+      "25.00",
+    );
+
+    await act(async () => {
+      const form = container.querySelector("form");
+      form?.dispatchEvent(new Event("submit", { bubbles: true, cancelable: true }));
+    });
+    await flushUi();
+
+    expect(submittedBody).toMatchObject({
+      options: [{ name: "Color", values: ["Black", "White"], existingStockValue: "Black" }],
+      variants: [
+        { optionValues: [{ optionName: "Color", value: "Black" }], price: "25.00" },
+        { optionValues: [{ optionName: "Color", value: "White" }], price: "25.00" },
+      ],
+    });
 
     await act(async () => {
       root.unmount();

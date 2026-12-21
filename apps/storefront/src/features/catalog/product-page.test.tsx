@@ -98,8 +98,22 @@ const singleVariantProduct: PublicProductDetail = {
   warrantyDays: 7,
   flatDeliveryFee: "2.00",
   category: { id: 5, name: "Monitor Arms", slug: "monitor-arms" },
-  options: [],
-  variants: [{ id: 2001, price: "35.00", availableStock: 9, optionValues: [] }],
+  options: [
+    {
+      id: 10,
+      name: "Color",
+      position: 0,
+      values: [{ id: 1001, value: "Black", position: 0 }],
+    },
+  ],
+  variants: [
+    {
+      id: 2001,
+      price: "35.00",
+      availableStock: 9,
+      optionValues: [{ optionId: 10, optionName: "Color", optionValueId: 1001, value: "Black" }],
+    },
+  ],
   photos: [],
   thumbnailPhotoId: null,
 };
@@ -112,6 +126,8 @@ function jsonResponse(body: unknown, status = 200) {
     },
   });
 }
+
+let activeUnmount: (() => void) | null = null;
 
 async function openProductPage(slug: string, response: Response) {
   vi.stubGlobal("fetch", async () => response.clone());
@@ -126,6 +142,11 @@ async function openProductPage(slug: string, response: Response) {
   const container = document.createElement("div");
   document.body.appendChild(container);
   const root = createRoot(container);
+  activeUnmount = () => {
+    act(() => {
+      root.unmount();
+    });
+  };
   await act(async () => {
     root.render(
       <QueryClientProvider client={queryClient}>
@@ -154,6 +175,8 @@ describe("ProductPage (/p/$productSlug)", () => {
   });
 
   afterEach(() => {
+    activeUnmount?.();
+    activeUnmount = null;
     vi.restoreAllMocks();
     document.body.innerHTML = "";
   });
@@ -244,7 +267,7 @@ describe("ProductPage (/p/$productSlug)", () => {
     expect(limitButton.disabled).toBe(true);
   });
 
-  it("hides the variant picker for a single default variant and shows flat delivery fee and warranty", async () => {
+  it("hides the variant picker for a single active variant and shows flat delivery fee and warranty", async () => {
     const { container } = await openProductPage(
       singleVariantProduct.slug,
       jsonResponse(singleVariantProduct),
@@ -255,6 +278,12 @@ describe("ProductPage (/p/$productSlug)", () => {
     expect(container.querySelector('[data-testid="variant-stock"]')?.textContent).toBe("In stock");
     expect(container.textContent).toContain("Warranty 1 week from the day you buy");
     expect(container.textContent).toContain("Flat delivery fee $2 anywhere");
+
+    const addButton = findButtonByText(container, "Add to cart");
+    await act(async () => {
+      addButton.click();
+    });
+    expect(useCartStore.getState().items).toEqual([{ variantId: 2001, quantity: 1 }]);
   });
 
   it("shows a clean not-found page when the product is archived or missing", async () => {
@@ -263,7 +292,11 @@ describe("ProductPage (/p/$productSlug)", () => {
       jsonResponse({ title: "Not Found", status: 404, code: "NOT_FOUND" }, 404),
     );
 
-    expect(container.textContent).toContain("Product not found");
+    await act(async () => {
+      await vi.waitFor(() => {
+        expect(container.textContent).toContain("Product not found");
+      });
+    });
     expect(container.textContent).toContain("Back to store");
   });
 });

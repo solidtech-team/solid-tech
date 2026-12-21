@@ -21,7 +21,7 @@ export function VariantPicker({
   selectedValues: SelectedOptionValues;
   onSelectValue: (optionId: number, optionValueId: number) => void;
 }) {
-  if (options.length === 0) return null;
+  if (options.length === 0 || variants.length <= 1) return null;
 
   return (
     <div className="flex flex-col gap-4">

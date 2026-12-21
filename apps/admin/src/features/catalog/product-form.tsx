@@ -43,7 +43,7 @@ import { Select } from "@solid-tech/ui/components/select";
 import { Textarea } from "@solid-tech/ui/components/textarea";
 import { useQueryClient } from "@tanstack/react-query";
 import { Link, useNavigate } from "@tanstack/react-router";
-import { AlertTriangleIcon, ArrowLeftIcon, FolderIcon } from "lucide-react";
+import { ArrowLeftIcon, FolderIcon } from "lucide-react";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useForm } from "react-hook-form";
 import * as z from "zod";
@@ -73,10 +73,6 @@ const productFormSchema = CreateProductRequest.pick({ name: true, description: t
     .min(1, "Enter a product name.")
     .max(150, "Enter a product name of up to 150 characters."),
   categoryId: z.string().min(1, "Pick a category."),
-  price: z
-    .string()
-    .trim()
-    .refine((val) => val === "" || MoneyRegExp.test(val), moneyError),
   warrantyDays: z
     .string()
     .trim()
@@ -95,7 +91,6 @@ type ProductFormValues = z.infer<typeof productFormSchema>;
 const inputIds: Record<string, string> = {
   name: "product-name",
   categoryId: "product-category",
-  price: "product-price",
   warrantyDays: "product-warranty-days",
   flatDeliveryFee: "product-flat-delivery-fee",
   description: "product-description",
@@ -109,6 +104,8 @@ function resolveFieldInputId(fieldName: string): string | undefined {
   if (optionNameMatch) return `product-option-name-${optionNameMatch[1]}`;
   const optionValMatch = /^options\.(\d+)\.values/.exec(fieldName);
   if (optionValMatch) return `product-option-value-${optionValMatch[1]}`;
+  const optionStockMatch = /^options\.(\d+)\.existingStockValue$/.exec(fieldName);
+  if (optionStockMatch) return `product-option-stock-value-${optionStockMatch[1]}`;
   return undefined;
 }
 
@@ -213,28 +210,18 @@ export function CreateProductPage() {
       enableOptionsEditor
       isPending={createMutation.isPending}
       onSubmit={(payload, photoChanges, onError) => {
-        const hasOptions = payload.options.length > 0;
         // Not `mutate`'s own callbacks: they are dropped once this page has closed.
         createMutation
           .mutateAsync({
-            data: hasOptions
-              ? {
-                  name: payload.name,
-                  categoryId: payload.categoryId,
-                  warrantyDays: payload.warrantyDays,
-                  flatDeliveryFee: payload.flatDeliveryFee,
-                  description: payload.description,
-                  options: payload.options,
-                  variants: payload.variants,
-                }
-              : {
-                  name: payload.name,
-                  categoryId: payload.categoryId,
-                  price: payload.price,
-                  warrantyDays: payload.warrantyDays,
-                  flatDeliveryFee: payload.flatDeliveryFee,
-                  description: payload.description,
-                },
+            data: {
+              name: payload.name,
+              categoryId: payload.categoryId,
+              warrantyDays: payload.warrantyDays,
+              flatDeliveryFee: payload.flatDeliveryFee,
+              description: payload.description,
+              options: payload.options,
+              variants: payload.variants,
+            },
           })
           .then((created) => savePhotos(created.id, photoChanges), onError);
       }}
@@ -336,30 +323,18 @@ export function EditProductPage({ productId }: { productId: number }) {
       initialCategories={categoriesQuery.data}
       isPending={updateMutation.isPending}
       onSubmit={(payload, photoChanges, onError) => {
-        const hasOptions = payload.options.length > 0;
-        const hadOptions = productQuery.data.options.length > 0;
         updateMutation
           .mutateAsync({
             id: productId,
-            data: hasOptions
-              ? {
-                  name: payload.name,
-                  categoryId: payload.categoryId,
-                  warrantyDays: payload.warrantyDays,
-                  flatDeliveryFee: payload.flatDeliveryFee ?? "",
-                  description: payload.description ?? "",
-                  options: payload.options,
-                  variants: payload.variants,
-                }
-              : {
-                  name: payload.name,
-                  categoryId: payload.categoryId,
-                  price: payload.price,
-                  warrantyDays: payload.warrantyDays,
-                  flatDeliveryFee: payload.flatDeliveryFee ?? "",
-                  description: payload.description ?? "",
-                  ...(hadOptions ? { options: [] } : {}),
-                },
+            data: {
+              name: payload.name,
+              categoryId: payload.categoryId,
+              warrantyDays: payload.warrantyDays,
+              flatDeliveryFee: payload.flatDeliveryFee ?? "",
+              description: payload.description ?? "",
+              options: payload.options,
+              variants: payload.variants,
+            },
           })
           .then(() => savePhotos(productId, photoChanges), onError);
       }}
@@ -383,7 +358,6 @@ function selectProductDetails(product: ProductDetail): ProductDetails {
 interface ProductSubmitPayload {
   name: string;
   categoryId: number;
-  price: string;
   warrantyDays: number;
   flatDeliveryFee: string | null;
   description: string | null;
@@ -477,7 +451,9 @@ function ProductFormLayout({
   const [options, setOptions] = useState<OptionDraft[]>(() => hydrateOptions(product));
   const [variantRows, setVariantRows] = useState<VariantRowDraft[]>(() => hydrateVariants(product));
   const lastVariantRowsRef = useRef<VariantRowDraft[]>(variantRows);
+  const [optionsCardError, setOptionsCardError] = useState<string | undefined>(undefined);
   const [optionErrors, setOptionErrors] = useState<Record<number, string>>({});
+  const [stockValueErrors, setStockValueErrors] = useState<Record<number, string>>({});
   const [variantErrors, setVariantErrors] = useState<Record<number, string>>({});
   const [valueDrafts, setValueDrafts] = useState<Record<string, string>>({});
   const [valueDraftErrors, setValueDraftErrors] = useState<Record<string, string>>({});
@@ -496,16 +472,11 @@ function ProductFormLayout({
     [allCategories, isEditing, product],
   );
 
-  const singleDefaultVariant =
-    product != null && product.options.length === 0 && product.variants.length === 1;
-  const defaultPrice = product?.variants[0]?.price ?? "";
-
   const form = useForm<ProductFormValues>({
     resolver: zodResolver(productFormSchema),
     defaultValues: {
       name: product?.name ?? "",
       categoryId: product != null ? String(product.categoryId) : "",
-      price: defaultPrice,
       warrantyDays: product != null ? String(product.warrantyDays) : "7",
       flatDeliveryFee: product?.flatDeliveryFee ?? "",
       description: product?.description ?? "",
@@ -517,7 +488,6 @@ function ProductFormLayout({
       form.reset({
         name: product.name,
         categoryId: String(product.categoryId),
-        price: product.variants[0]?.price ?? "0.00",
         warrantyDays: String(product.warrantyDays),
         flatDeliveryFee: product.flatDeliveryFee ?? "",
         description: product.description ?? "",
@@ -526,7 +496,9 @@ function ProductFormLayout({
       const initialVariants = hydrateVariants(product);
       setVariantRows(initialVariants);
       lastVariantRowsRef.current = initialVariants;
+      setOptionsCardError(undefined);
       setOptionErrors({});
+      setStockValueErrors({});
       setVariantErrors({});
       setValueDrafts({});
       setValueDraftErrors({});
@@ -546,37 +518,47 @@ function ProductFormLayout({
     return isEditing && product.categoryId === selectedId;
   }, [allCategories, isEditing, product, watchedCategoryId]);
 
-  const archivedWithStockCount = useMemo(() => {
-    if (!isEditing) return 0;
-    if (options.length === 0) {
-      if (product.options.length === 0) return 0;
-      return product.variants.filter((v) => v.stockOnHand > 0).length;
+  const hasExistingStock = useMemo(
+    () => isEditing && product.variants.some((v) => v.stockOnHand > 0),
+    [isEditing, product],
+  );
+  const isLegacyOptionless = isEditing && product.options.length === 0;
+  const legacyDefaultVariant = useMemo(() => {
+    if (!isLegacyOptionless || product.variants.length === 0) return undefined;
+    const first = product.variants[0];
+    return { id: first.id, price: first.price, stockOnHand: first.stockOnHand };
+  }, [isLegacyOptionless, product]);
+
+  const { lockedOptionIds, lockedValuesByOptionId } = useMemo(() => {
+    const optionIds = new Set<string>();
+    const valuesByOption = new Map<string, Set<string>>();
+    if (!isEditing) {
+      return { lockedOptionIds: optionIds, lockedValuesByOptionId: valuesByOption };
     }
-    const nextKeys = new Set(variantRows.map((row) => row.key));
-    return product.variants.filter((v) => {
-      if (v.stockOnHand <= 0) return false;
-      if (v.optionValues.length === 0) return true;
-      const key = combinationKey(
-        v.optionValues.map((sel) => ({
-          optionId: `opt-${sel.optionId}`,
-          optionName: sel.optionName,
-          value: sel.value,
-        })),
-      );
-      return !nextKeys.has(key);
-    }).length;
-  }, [isEditing, options.length, product, variantRows]);
+    for (const variant of product.variants) {
+      if (!variant.isActive || variant.stockOnHand <= 0) continue;
+      for (const sel of variant.optionValues) {
+        const key = `opt-${sel.optionId}`;
+        optionIds.add(key);
+        let vals = valuesByOption.get(key);
+        if (!vals) {
+          vals = new Set<string>();
+          valuesByOption.set(key, vals);
+        }
+        vals.add(normalizeKey(sel.value));
+      }
+    }
+    return { lockedOptionIds: optionIds, lockedValuesByOptionId: valuesByOption };
+  }, [isEditing, product]);
 
   const hydratedProductVariants = useMemo(() => hydrateVariants(product), [product]);
 
   const syncVariants = (nextOptions: OptionDraft[], previousRows: VariantRowDraft[]) => {
-    const seedPrice = form.getValues("price").trim();
-    const fallback = MoneyRegExp.test(seedPrice) ? seedPrice : "";
     const resolvedOptions = attachRestoredOptionKeyIds(nextOptions, product?.options ?? []);
     const sourceRows = previousRows.length > 0 ? previousRows : lastVariantRowsRef.current;
     const nextRows = buildVariantRows(resolvedOptions, sourceRows, {
-      fallbackPrice: fallback,
       hydratedRows: hydratedProductVariants,
+      legacyDefaultVariant,
     });
     setVariantRows(nextRows);
     if (nextOptions.length === 0) {
@@ -584,19 +566,14 @@ function ProductFormLayout({
     } else if (nextRows.length > 0) {
       lastVariantRowsRef.current = nextRows;
     }
+    setOptionsCardError(undefined);
     setOptionErrors({});
+    setStockValueErrors({});
     setVariantErrors({});
   };
 
   const handleAddOption = () => {
     if (options.length >= MAX_PRODUCT_OPTIONS) return;
-    if (options.length === 0) {
-      const currentPrice = form.getValues("price").trim();
-      if (currentPrice !== "" && !MoneyRegExp.test(currentPrice)) {
-        form.setValue("price", "");
-      }
-      form.clearErrors("price");
-    }
     const id = `new-opt-${nextOptionId.current++}`;
     const next = [...options, { id, name: "", values: [] }];
     setOptions(next);
@@ -610,7 +587,9 @@ function ProductFormLayout({
   };
 
   const handleRemoveOption = (index: number) => {
+    if (options.length <= 1) return;
     const removed = options[index];
+    if (removed?.saved && lockedOptionIds.has(removed.id)) return;
     const next = options.filter((_, idx) => idx !== index);
     setOptions(next);
     if (removed) {
@@ -678,10 +657,33 @@ function ProductFormLayout({
   };
 
   const handleRemoveValue = (optionIndex: number, valueIndex: number) => {
+    const target = options[optionIndex];
+    const removedValue = target?.values[valueIndex];
+    if (
+      target?.saved &&
+      removedValue &&
+      lockedValuesByOptionId.get(target.id)?.has(normalizeKey(removedValue))
+    ) {
+      return;
+    }
+    const next = options.map((opt, idx) => {
+      if (idx !== optionIndex) return opt;
+      const nextValues = opt.values.filter((_, vIdx) => vIdx !== valueIndex);
+      const clearedStockValue =
+        opt.existingStockValue &&
+        removedValue &&
+        normalizeKey(opt.existingStockValue) === normalizeKey(removedValue)
+          ? undefined
+          : opt.existingStockValue;
+      return { ...opt, values: nextValues, existingStockValue: clearedStockValue };
+    });
+    setOptions(next);
+    syncVariants(next, variantRows);
+  };
+
+  const handleChangeExistingStockValue = (optionIndex: number, value: string) => {
     const next = options.map((opt, idx) =>
-      idx === optionIndex
-        ? { ...opt, values: opt.values.filter((_, vIdx) => vIdx !== valueIndex) }
-        : opt,
+      idx === optionIndex ? { ...opt, existingStockValue: value || undefined } : opt,
     );
     setOptions(next);
     syncVariants(next, variantRows);
@@ -705,14 +707,21 @@ function ProductFormLayout({
     const fields = applyFieldErrors(error, form.setError);
     if (fields.length > 0) {
       const nextOptErrors: Record<number, string> = {};
+      const nextStockValErrors: Record<number, string> = {};
       const nextVarErrors: Record<number, string> = {};
       for (const field of fields) {
         const varMatch = /^variants\.(\d+)\.price$/.exec(field.name);
         if (varMatch) nextVarErrors[Number(varMatch[1])] = field.message;
+        const stockMatch = /^options\.(\d+)\.existingStockValue$/.exec(field.name);
+        if (stockMatch) {
+          nextStockValErrors[Number(stockMatch[1])] = field.message;
+          continue;
+        }
         const optMatch = /^options\.(\d+)\./.exec(field.name);
         if (optMatch) nextOptErrors[Number(optMatch[1])] = field.message;
       }
       if (Object.keys(nextOptErrors).length > 0) setOptionErrors(nextOptErrors);
+      if (Object.keys(nextStockValErrors).length > 0) setStockValueErrors(nextStockValErrors);
       if (Object.keys(nextVarErrors).length > 0) setVariantErrors(nextVarErrors);
       setSummary({ items: toSummary(fields) });
       return;
@@ -722,35 +731,40 @@ function ProductFormLayout({
 
   const submitForm = form.handleSubmit((values) => {
     setSummary({});
-    const usingOptions = enableOptionsEditor && options.length > 0;
+    setOptionsCardError(undefined);
 
-    if (usingOptions) {
-      const uncommittedErrors: Record<string, string> = {};
-      const uncommittedSummary: ErrorSummaryItem[] = [];
-      for (let i = 0; i < options.length; i++) {
-        const pendingValue = (valueDrafts[options[i].id] ?? "").trim();
-        if (pendingValue.length > 0) {
-          const msg = `Press "Add value" to add "${pendingValue}", or clear the box.`;
-          uncommittedErrors[options[i].id] = msg;
-          uncommittedSummary.push({ id: `product-option-value-${i}`, message: msg });
-        }
-      }
-
-      const validation = validateOptionsAndVariants(options, variantRows);
-      const combinedSummary = [...uncommittedSummary, ...validation.summaryErrors];
-      if (combinedSummary.length > 0) {
-        setValueDraftErrors(uncommittedErrors);
-        setOptionErrors(validation.optionErrors);
-        setVariantErrors(validation.variantErrors);
-        setSummary({ items: combinedSummary });
-        return;
-      }
-      setValueDraftErrors({});
-    } else if (values.price.trim() === "") {
-      form.setError("price", { type: "manual", message: "Enter a price." });
-      setSummary({ items: [{ id: "product-price", message: "Enter a price." }] });
+    if (options.length === 0) {
+      const msg = "Add at least one option.";
+      setOptionsCardError(msg);
+      setSummary({ items: [{ id: "product-options-card", message: msg }] });
       return;
     }
+
+    const uncommittedErrors: Record<string, string> = {};
+    const uncommittedSummary: ErrorSummaryItem[] = [];
+    for (let i = 0; i < options.length; i++) {
+      const pendingValue = (valueDrafts[options[i].id] ?? "").trim();
+      if (pendingValue.length > 0) {
+        const msg = `Press "Add value" to add "${pendingValue}", or clear the box.`;
+        uncommittedErrors[options[i].id] = msg;
+        uncommittedSummary.push({ id: `product-option-value-${i}`, message: msg });
+      }
+    }
+
+    const validation = validateOptionsAndVariants(options, variantRows, {
+      requireExistingStockValue: hasExistingStock,
+    });
+    const combinedSummary = [...uncommittedSummary, ...validation.summaryErrors];
+    if (combinedSummary.length > 0) {
+      setValueDraftErrors(uncommittedErrors);
+      setOptionErrors(validation.optionErrors);
+      setStockValueErrors(validation.stockValueErrors);
+      setVariantErrors(validation.variantErrors);
+      setSummary({ items: combinedSummary });
+      return;
+    }
+    setValueDraftErrors({});
+    setStockValueErrors({});
 
     const trimmedDescription = values.description.trim();
     const trimmedFee = values.flatDeliveryFee.trim();
@@ -758,47 +772,42 @@ function ProductFormLayout({
       {
         name: values.name.trim(),
         categoryId: Number(values.categoryId),
-        price: values.price.trim(),
         warrantyDays: Number(values.warrantyDays.trim()),
         flatDeliveryFee: trimmedFee === "" ? null : trimmedFee,
         description: trimmedDescription === "" ? null : trimmedDescription,
-        options: usingOptions
-          ? options.map((opt) => ({
-              name: opt.name.trim(),
-              values: opt.values.map((val) => val.trim()),
-            }))
-          : [],
-        variants: usingOptions
-          ? variantRows.map((row) => ({
-              optionValues: row.optionValues.map((sel) => ({
-                optionName: sel.optionName,
-                value: sel.value,
-              })),
-              price: row.price.trim(),
-            }))
-          : [],
+        options: options.map((opt) => {
+          const trimmedValues = opt.values.map((val) => val.trim());
+          const stockVal =
+            isEditing && hasExistingStock && !opt.saved
+              ? opt.existingStockValue?.trim() ||
+                (trimmedValues.length === 1 ? trimmedValues[0] : undefined)
+              : undefined;
+          return {
+            name: opt.name.trim(),
+            values: trimmedValues,
+            ...(stockVal ? { existingStockValue: stockVal } : {}),
+          };
+        }),
+        variants: variantRows.map((row) => ({
+          optionValues: row.optionValues.map((sel) => ({
+            optionName: sel.optionName,
+            value: sel.value,
+          })),
+          price: row.price.trim(),
+        })),
       },
       photos.changes,
       handleSaveError,
     );
   });
 
-  const showSinglePriceCard = !enableOptionsEditor || options.length === 0;
-
   return (
     <div className="flex w-full max-w-3xl flex-col gap-4">
       <header className="flex flex-col gap-3">
         <BackToProducts />
-        <div className="flex flex-col gap-1">
-          <h1 className="type-page-title text-balance text-ink">
-            {isEditing ? `Edit ${product.name}` : "New product"}
-          </h1>
-          {!isEditing && (
-            <p className="type-body-sm text-pretty text-ink-muted">
-              Products without options start with one default variant at 0 stock.
-            </p>
-          )}
-        </div>
+        <h1 className="type-page-title text-balance text-ink">
+          {isEditing ? `Edit ${product.name}` : "New product"}
+        </h1>
       </header>
 
       {noActiveCategories && (
@@ -945,69 +954,28 @@ function ProductFormLayout({
 
         <ProductPhotosCard photos={photos} />
 
-        {showSinglePriceCard && (
-          <Card>
-            <CardHeader>
-              <CardTitle>Price</CardTitle>
-            </CardHeader>
-            <CardContent className="flex flex-col gap-4">
-              {isEditing && archivedWithStockCount > 0 && (
-                <Callout tone="warning">
-                  <AlertTriangleIcon strokeWidth={2} aria-hidden="true" />
-                  <CalloutTitle>
-                    {archivedWithStockCount === 1
-                      ? "1 existing variant with stock will be archived"
-                      : `${archivedWithStockCount} existing variants with stock will be archived`}
-                  </CalloutTitle>
-                  <CalloutDescription>
-                    Removed variants are archived, never deleted, so their stock and order history
-                    stay intact.
-                  </CalloutDescription>
-                </Callout>
-              )}
-              <FieldGroup>
-                <Field
-                  data-invalid={!!errors.price}
-                  data-disabled={!enableOptionsEditor && isEditing && !singleDefaultVariant}
-                >
-                  <FieldLabel htmlFor="product-price">Price (USD)</FieldLabel>
-                  <Input
-                    id="product-price"
-                    inputMode="decimal"
-                    placeholder="25.00"
-                    autoComplete="off"
-                    disabled={!enableOptionsEditor && isEditing && !singleDefaultVariant}
-                    aria-invalid={!!errors.price}
-                    {...form.register("price")}
-                  />
-                  <FieldDescription>
-                    {!enableOptionsEditor && isEditing && !singleDefaultVariant
-                      ? "Prices are managed per variant."
-                      : "Sale price for the default variant."}
-                  </FieldDescription>
-                  <FieldError errors={[errors.price]} />
-                </Field>
-              </FieldGroup>
-            </CardContent>
-          </Card>
-        )}
-
         {enableOptionsEditor && (
           <ProductOptionsEditor
             options={options}
             variants={variantRows}
+            optionsCardError={optionsCardError}
             optionErrors={optionErrors}
+            stockValueErrors={stockValueErrors}
             variantErrors={variantErrors}
             valueDrafts={valueDrafts}
             valueDraftErrors={valueDraftErrors}
-            archivedWithStockCount={archivedWithStockCount}
+            lockedOptionIds={lockedOptionIds}
+            lockedValuesByOptionId={lockedValuesByOptionId}
             isEditing={isEditing}
+            hasExistingStock={hasExistingStock}
+            isLegacyOptionless={isLegacyOptionless}
             onAddOption={handleAddOption}
             onRenameOption={handleRenameOption}
             onRemoveOption={handleRemoveOption}
             onChangeValueDraft={handleChangeValueDraft}
             onCommitValueDraft={handleCommitValueDraft}
             onRemoveValue={handleRemoveValue}
+            onChangeExistingStockValue={handleChangeExistingStockValue}
             onChangeVariantPrice={handleChangeVariantPrice}
           />
         )}

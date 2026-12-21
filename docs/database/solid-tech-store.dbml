@@ -328,7 +328,7 @@ Table product_variants {
   stock_on_hand int           [not null, default: 0, note: 'Cached; always = sum of stock_movements']
   is_active     boolean       [not null, default: true]
   created_at    timestamptz   [not null, default: `now()`]
-  Note: 'Every item we sell. Products with no options get one default variant. available = stock_on_hand - active reservations. No SKU or barcode: staff search by product name + variant.'
+  Note: 'Every item we sell. Every product has at least one option, so every variant belongs to a combination of option values. available = stock_on_hand - active reservations. No SKU or barcode: staff search by product name + variant.'
   checks {
     `price >= 0` [name: 'product_variants_price_check']
     `avg_cost >= 0` [name: 'product_variants_avg_cost_check']

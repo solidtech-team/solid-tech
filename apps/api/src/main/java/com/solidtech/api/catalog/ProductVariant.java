@@ -12,8 +12,8 @@ import java.time.Instant;
 import org.hibernate.annotations.DynamicUpdate;
 
 /**
- * A concrete sellable variant of a product. Products with no options still get one default variant.
- * Stock is never mutated here: only inventory stock movements change {@code stock_on_hand}.
+ * A concrete sellable variant of a product. Every product has at least one option, and stock is
+ * never mutated here: only inventory stock movements change {@code stock_on_hand}.
  */
 @Entity
 @DynamicUpdate // a price edit must never write stock_on_hand or avg_cost back
@@ -48,9 +48,13 @@ class ProductVariant {
     protected ProductVariant() {}
 
     ProductVariant(Long productId, BigDecimal price) {
+        this(productId, price, ZERO_COST);
+    }
+
+    ProductVariant(Long productId, BigDecimal price, BigDecimal avgCost) {
         this.productId = productId;
         this.price = price;
-        this.avgCost = ZERO_COST;
+        this.avgCost = avgCost == null ? ZERO_COST : avgCost.setScale(4, RoundingMode.UNNECESSARY);
         this.stockOnHand = 0;
         this.isActive = true;
     }
@@ -73,6 +77,13 @@ class ProductVariant {
 
     BigDecimal getAvgCost() {
         return avgCost;
+    }
+
+    /** Copies average cost from a source variant only when this variant has no stock of its own. */
+    void inheritAvgCostWhenEmpty(BigDecimal sourceAvgCost) {
+        if (this.stockOnHand == 0 && sourceAvgCost != null) {
+            this.avgCost = sourceAvgCost.setScale(4, RoundingMode.UNNECESSARY);
+        }
     }
 
     int getStockOnHand() {

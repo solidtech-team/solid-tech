@@ -139,8 +139,16 @@ class PublicProductApiTest {
                         "2.4G wireless and USB-C.\n4000 mAh battery.",
                         180,
                         new BigDecimal("2.00"),
-                        new BigDecimal("29.50"));
+                        List.of(new ProductService.OptionInput("Color", List.of("Black"))),
+                        List.of(
+                                new ProductService.VariantInput(
+                                        List.of(
+                                                new ProductService.VariantOptionSelectionInput(
+                                                        "Color", "Black")),
+                                        new BigDecimal("29.50"))));
         long variantId = created.variants().getFirst().id();
+        long colorOptionId = created.options().getFirst().id();
+        long blackValueId = created.options().getFirst().values().getFirst().id();
         setStockAndCost(variantId, 5, "14.2500", true);
 
         ProductPhotoService.PhotoView firstPhoto =
@@ -177,13 +185,27 @@ class PublicProductApiTest {
                             "name": "Gaming Mice",
                             "slug": "gaming-mice"
                           },
-                          "options": [],
+                          "options": [
+                            {
+                              "id": %d,
+                              "name": "Color",
+                              "position": 0,
+                              "values": [{ "id": %d, "value": "Black", "position": 0 }]
+                            }
+                          ],
                           "variants": [
                             {
                               "id": %d,
                               "price": "29.50",
                               "availableStock": 3,
-                              "optionValues": []
+                              "optionValues": [
+                                {
+                                  "optionId": %d,
+                                  "optionName": "Color",
+                                  "optionValueId": %d,
+                                  "value": "Black"
+                                }
+                              ]
                             }
                           ],
                           "photos": [
@@ -196,7 +218,11 @@ class PublicProductApiTest {
                                 .formatted(
                                         created.id(),
                                         category.id(),
+                                        colorOptionId,
+                                        blackValueId,
                                         variantId,
+                                        colorOptionId,
+                                        blackValueId,
                                         firstPhoto.id(),
                                         firstPhoto.url(),
                                         firstPhoto.smallUrl(),
@@ -220,8 +246,7 @@ class PublicProductApiTest {
     void availableStockClampsAtZeroWhenReservationsExceedOnHand() {
         long categoryId = categoryService.create("Cables", null).id();
         ProductService.ProductDetailView created =
-                productService.create(
-                        "Braided Cable", categoryId, null, 7, null, new BigDecimal("5.00"));
+                createSingleVariantProduct("Braided Cable", categoryId, 7, "5.00");
         long variantId = created.variants().getFirst().id();
         setStockAndCost(variantId, 1, "2.0000", true);
 
@@ -241,8 +266,7 @@ class PublicProductApiTest {
     void unknownOrArchivedProductReturnsNotFound() {
         long categoryId = categoryService.create("Keyboards", null).id();
         ProductService.ProductDetailView archived =
-                productService.create(
-                        "Retired Board", categoryId, null, 30, null, new BigDecimal("45.00"));
+                createSingleVariantProduct("Retired Board", categoryId, 30, "45.00");
         jdbc.sql("update products set is_active = false where id = :id")
                 .param("id", archived.id())
                 .update();
@@ -264,8 +288,7 @@ class PublicProductApiTest {
                 .isEqualTo("NOT_FOUND");
 
         ProductService.ProductDetailView inArchivedCategory =
-                productService.create(
-                        "Hidden Keyboard", categoryId, null, 30, null, new BigDecimal("50.00"));
+                createSingleVariantProduct("Hidden Keyboard", categoryId, 30, "50.00");
         jdbc.sql("update categories set is_active = false where id = :id")
                 .param("id", categoryId)
                 .update();
@@ -289,7 +312,6 @@ class PublicProductApiTest {
                         categoryId,
                         "100W braided charging cable.",
                         30,
-                        null,
                         null,
                         List.of(
                                 new ProductService.OptionInput("Color", List.of("Black", "White")),
@@ -374,6 +396,23 @@ class PublicProductApiTest {
                         """
                                 .formatted(black1mId, black2mId, white1mId));
         assertThat(answer).bodyJson().extractingPath("$.variants.length()").isEqualTo(3);
+    }
+
+    private ProductService.ProductDetailView createSingleVariantProduct(
+            String name, long categoryId, int warrantyDays, String price) {
+        return productService.create(
+                name,
+                categoryId,
+                null,
+                warrantyDays,
+                null,
+                List.of(new ProductService.OptionInput("Color", List.of("Black"))),
+                List.of(
+                        new ProductService.VariantInput(
+                                List.of(
+                                        new ProductService.VariantOptionSelectionInput(
+                                                "Color", "Black")),
+                                new BigDecimal(price))));
     }
 
     private static ProductService.VariantInput variantInput(

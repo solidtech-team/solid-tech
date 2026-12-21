@@ -79,6 +79,9 @@ class ProductLinkApiTest {
     @AfterEach
     void cleanUp() {
         jdbc.sql("delete from product_links").update();
+        jdbc.sql("delete from variant_option_values").update();
+        jdbc.sql("delete from option_values").update();
+        jdbc.sql("delete from product_options").update();
         jdbc.sql("delete from product_variants").update();
         jdbc.sql("delete from products").update();
         jdbc.sql("delete from categories").update();
@@ -1025,7 +1028,13 @@ class ProductLinkApiTest {
                                   "name": "%s",
                                   "categoryId": %d,
                                   "warrantyDays": 180,
-                                  "price": "%s"
+                                  "options": [{ "name": "Color", "values": ["Black"] }],
+                                  "variants": [
+                                    {
+                                      "optionValues": [{ "optionName": "Color", "value": "Black" }],
+                                      "price": "%s"
+                                    }
+                                  ]
                                 }
                                 """
                                         .formatted(name, categoryId, price))

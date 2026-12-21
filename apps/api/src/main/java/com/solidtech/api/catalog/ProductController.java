@@ -89,7 +89,6 @@ class ProductController implements ProductsApi {
                         request.getDescription(),
                         request.getWarrantyDays(),
                         parseMoney(request.getFlatDeliveryFee()),
-                        parseMoney(request.getPrice()),
                         toOptionInputs(request.getOptions()),
                         toVariantInputs(request.getVariants()));
         return ResponseEntity.status(HttpStatus.CREATED).body(toDetailModel(created));
@@ -111,7 +110,6 @@ class ProductController implements ProductsApi {
                         request.getDescription(),
                         request.getWarrantyDays(),
                         request.getFlatDeliveryFee(),
-                        parseMoney(request.getPrice()),
                         toOptionInputs(request.getOptions()),
                         toVariantInputs(request.getVariants()));
         return ResponseEntity.ok(toDetailModel(updated));
@@ -156,7 +154,9 @@ class ProductController implements ProductsApi {
                         option == null
                                 ? null
                                 : new ProductService.OptionInput(
-                                        option.getName(), option.getValues()))
+                                        option.getName(),
+                                        option.getValues(),
+                                        option.getExistingStockValue()))
                 .toList();
     }
 

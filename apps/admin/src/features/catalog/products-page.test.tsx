@@ -631,14 +631,23 @@ describe("ProductsPage variant search", () => {
             warrantyDays: 180,
             flatDeliveryFee: null,
             isActive: true,
-            options: [],
+            options: [
+              {
+                id: 1,
+                name: "Color",
+                position: 0,
+                values: [{ id: 101, value: "Black", position: 0 }],
+              },
+            ],
             variants: [
               {
                 id: 42,
                 price: currentPrice,
                 stockOnHand: 6,
                 isActive: true,
-                optionValues: [],
+                optionValues: [
+                  { optionId: 1, optionName: "Color", optionValueId: 101, value: "Black" },
+                ],
               },
             ],
             photos: [],
@@ -657,14 +666,23 @@ describe("ProductsPage variant search", () => {
             warrantyDays: 180,
             flatDeliveryFee: null,
             isActive: true,
-            options: [],
+            options: [
+              {
+                id: 1,
+                name: "Color",
+                position: 0,
+                values: [{ id: 101, value: "Black", position: 0 }],
+              },
+            ],
             variants: [
               {
                 id: 42,
                 price: currentPrice,
                 stockOnHand: 6,
                 isActive: true,
-                optionValues: [],
+                optionValues: [
+                  { optionId: 1, optionName: "Color", optionValueId: 101, value: "Black" },
+                ],
               },
             ],
             photos: [],
@@ -721,13 +739,13 @@ describe("ProductsPage variant search", () => {
     await act(() =>
       vi.waitFor(() => {
         const priceInput = container.querySelector(
-          'input[name="price"]',
+          "#product-variant-price-0",
         ) as HTMLInputElement | null;
         expect(priceInput?.value).toBe("29.00");
       }),
     );
 
-    const priceInput = container.querySelector('input[name="price"]') as HTMLInputElement;
+    const priceInput = container.querySelector("#product-variant-price-0") as HTMLInputElement;
     await act(async () => {
       setInputValue(priceInput, "34.00");
     });

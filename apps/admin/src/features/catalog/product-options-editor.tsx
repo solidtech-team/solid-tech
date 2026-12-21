@@ -5,6 +5,7 @@ import { Callout, CalloutDescription, CalloutTitle } from "@solid-tech/ui/compon
 import { Card, CardContent, CardHeader, CardTitle } from "@solid-tech/ui/components/card";
 import { Field, FieldDescription, FieldError, FieldLabel } from "@solid-tech/ui/components/field";
 import { Input } from "@solid-tech/ui/components/input";
+import { Select } from "@solid-tech/ui/components/select";
 import { AlertTriangleIcon, PlusIcon, Trash2Icon, XIcon } from "lucide-react";
 import type { KeyboardEvent } from "react";
 
@@ -19,6 +20,8 @@ export interface OptionDraft {
   name: string;
   values: string[];
   saved?: boolean;
+  /** Value of a newly added option that keeps existing stock when editing a stocked product. */
+  existingStockValue?: string;
 }
 
 export interface VariantSelectionDraft {
@@ -61,25 +64,27 @@ export function countCombinations(options: OptionDraft[]): number {
 export interface BuildVariantRowsOptions {
   fallbackPrice?: string;
   hydratedRows?: VariantRowDraft[];
+  legacyDefaultVariant?: { id: number; price: string; stockOnHand: number };
 }
 
 /**
  * Generates every Cartesian combination for the given options in option order, carrying over
- * previously typed prices and existing variant metadata (id, read-only stock) when keys match,
- * and applying the store's inheritance rules for newly generated rows.
+ * previously typed prices and existing variant metadata (id, read-only stock) when keys match
+ * or when a newly added option carries existing stock via `existingStockValue`.
  */
 export function buildVariantRows(
   options: OptionDraft[],
   previousRows: VariantRowDraft[],
   config: BuildVariantRowsOptions = {},
 ): VariantRowDraft[] {
-  const { fallbackPrice = "", hydratedRows = [] } = config;
+  const { fallbackPrice = "", hydratedRows = [], legacyDefaultVariant } = config;
   const readyOptions = options
     .map((opt) => ({
       id: opt.keyId ?? opt.id,
       name: opt.name.trim(),
       saved: Boolean(opt.saved),
       values: opt.values.map((v) => v.trim()).filter((v) => v.length > 0),
+      existingStockValue: opt.existingStockValue?.trim(),
     }))
     .filter((opt) => opt.name.length > 0 && opt.values.length > 0);
 
@@ -94,6 +99,64 @@ export function buildVariantRows(
 
   const prevByKey = new Map(previousRows.map((row) => [row.key, row]));
   const hydratedByKey = new Map(hydratedRows.map((row) => [row.key, row]));
+
+  const savedOptionIds = new Set(hydratedRows[0]?.optionValues.map((sel) => sel.optionId) ?? []);
+  const newlyAddedOptions = readyOptions.filter((opt) => !opt.saved && !savedOptionIds.has(opt.id));
+  const newOptionIdSet = new Set(newlyAddedOptions.map((opt) => opt.id));
+  const resolvedStockValueByNewOptionId = new Map<string, string>();
+  for (const opt of newlyAddedOptions) {
+    if (
+      opt.existingStockValue &&
+      opt.values.some((v) => normalizeKey(v) === normalizeKey(opt.existingStockValue!))
+    ) {
+      resolvedStockValueByNewOptionId.set(opt.id, normalizeKey(opt.existingStockValue));
+    } else if (opt.values.length === 1) {
+      resolvedStockValueByNewOptionId.set(opt.id, normalizeKey(opt.values[0]));
+    }
+  }
+  const canPromoteExistingVariants =
+    newlyAddedOptions.length > 0 &&
+    resolvedStockValueByNewOptionId.size === newlyAddedOptions.length &&
+    (hydratedRows.length > 0 || legacyDefaultVariant != null);
+
+  const findPromotedSource = (
+    optionValues: VariantSelectionDraft[],
+  ): { existingId?: number; price: string; stockOnHand: number } | undefined => {
+    if (!canPromoteExistingVariants) return undefined;
+    const matchesExistingStockValues = optionValues.every((sel) => {
+      if (!newOptionIdSet.has(sel.optionId)) return true;
+      return resolvedStockValueByNewOptionId.get(sel.optionId) === normalizeKey(sel.value);
+    });
+    if (!matchesExistingStockValues) return undefined;
+    if (hydratedRows.length > 0) {
+      const baseKey = combinationKey(
+        optionValues.filter((sel) => !newOptionIdSet.has(sel.optionId)),
+      );
+      const base = hydratedByKey.get(baseKey);
+      return base
+        ? { existingId: base.existingId, price: base.price, stockOnHand: base.stockOnHand }
+        : undefined;
+    }
+    if (legacyDefaultVariant != null) {
+      return {
+        existingId: legacyDefaultVariant.id,
+        price: legacyDefaultVariant.price,
+        stockOnHand: legacyDefaultVariant.stockOnHand,
+      };
+    }
+    return undefined;
+  };
+
+  const findBaseSourcePrice = (optionValues: VariantSelectionDraft[]): string | undefined => {
+    if (newlyAddedOptions.length === 0) return undefined;
+    if (hydratedRows.length > 0) {
+      const baseKey = combinationKey(
+        optionValues.filter((sel) => !newOptionIdSet.has(sel.optionId)),
+      );
+      return hydratedByKey.get(baseKey)?.price;
+    }
+    return legacyDefaultVariant?.price;
+  };
 
   const prevOptionIds = new Set(previousRows[0]?.optionValues.map((sel) => sel.optionId) ?? []);
   const nextOptionIds = new Set(readyOptions.map((opt) => opt.id));
@@ -184,35 +247,24 @@ export function buildVariantRows(
       const optionValues = [...acc];
       const key = combinationKey(optionValues);
       const prev = prevByKey.get(key);
-      if (prev) {
-        rows.push({
-          key,
-          label: optionValues.map((sel) => sel.value).join(" / "),
-          optionValues,
-          price: prev.price,
-          stockOnHand: prev.stockOnHand,
-          existingId: prev.existingId,
-        });
-        return;
-      }
       const hydrated = hydratedByKey.get(key);
-      if (hydrated) {
-        rows.push({
-          key,
-          label: optionValues.map((sel) => sel.value).join(" / "),
-          optionValues,
-          price: hydrated.price,
-          stockOnHand: hydrated.stockOnHand,
-          existingId: hydrated.existingId,
-        });
-        return;
-      }
+      const promoted = hydrated == null ? findPromotedSource(optionValues) : undefined;
+      const stockOnHand = hydrated?.stockOnHand ?? promoted?.stockOnHand ?? 0;
+      const existingId = hydrated?.existingId ?? promoted?.existingId;
+      const price =
+        prev?.price ??
+        hydrated?.price ??
+        promoted?.price ??
+        findBaseSourcePrice(optionValues) ??
+        resolveNewPrice(optionValues, key);
+
       rows.push({
         key,
         label: optionValues.map((sel) => sel.value).join(" / "),
         optionValues,
-        price: resolveNewPrice(optionValues, key),
-        stockOnHand: 0,
+        price,
+        stockOnHand,
+        ...(existingId != null ? { existingId } : {}),
       });
       return;
     }
@@ -230,6 +282,7 @@ export function buildVariantRows(
 
 export interface OptionsValidationResult {
   optionErrors: Record<number, string>;
+  stockValueErrors: Record<number, string>;
   variantErrors: Record<number, string>;
   summaryErrors: { id: string; message: string }[];
 }
@@ -237,13 +290,15 @@ export interface OptionsValidationResult {
 export function validateOptionsAndVariants(
   options: OptionDraft[],
   variants: VariantRowDraft[],
+  config: { requireExistingStockValue?: boolean } = {},
 ): OptionsValidationResult {
   const optionErrors: Record<number, string> = {};
+  const stockValueErrors: Record<number, string> = {};
   const variantErrors: Record<number, string> = {};
   const summaryErrors: { id: string; message: string }[] = [];
 
   if (options.length === 0) {
-    return { optionErrors, variantErrors, summaryErrors };
+    return { optionErrors, stockValueErrors, variantErrors, summaryErrors };
   }
 
   const seenOptionNames = new Set<string>();
@@ -275,6 +330,19 @@ export function validateOptionsAndVariants(
       const msg = `Add at least one value for ${trimmedName}.`;
       optionErrors[i] = msg;
       summaryErrors.push({ id: `product-option-value-${i}`, message: msg });
+      continue;
+    }
+
+    if (config.requireExistingStockValue && !options[i].saved && options[i].values.length >= 2) {
+      const chosen = options[i].existingStockValue?.trim() ?? "";
+      const validChoice =
+        chosen.length > 0 &&
+        options[i].values.some((val) => normalizeKey(val) === normalizeKey(chosen));
+      if (!validChoice) {
+        const msg = `Pick which ${trimmedName} value has the current stock.`;
+        stockValueErrors[i] = msg;
+        summaryErrors.push({ id: `product-option-stock-value-${i}`, message: msg });
+      }
     }
   }
 
@@ -284,7 +352,7 @@ export function validateOptionsAndVariants(
       id: "product-options-card",
       message: `Keep a product to ${MAX_PRODUCT_VARIANTS} variants or fewer.`,
     });
-    return { optionErrors, variantErrors, summaryErrors };
+    return { optionErrors, stockValueErrors, variantErrors, summaryErrors };
   }
 
   for (let i = 0; i < variants.length; i++) {
@@ -301,7 +369,7 @@ export function validateOptionsAndVariants(
     }
   }
 
-  return { optionErrors, variantErrors, summaryErrors };
+  return { optionErrors, stockValueErrors, variantErrors, summaryErrors };
 }
 
 function stockBadgeTone(stockOnHand: number): {
@@ -318,34 +386,46 @@ const OPTION_PLACEHOLDERS = ["Color", "Length", "Size", "Switch", "Edition"];
 export function ProductOptionsEditor({
   options,
   variants,
+  optionsCardError,
   optionErrors,
+  stockValueErrors,
   variantErrors,
   valueDrafts,
   valueDraftErrors,
-  archivedWithStockCount,
+  lockedOptionIds,
+  lockedValuesByOptionId,
   isEditing,
+  hasExistingStock,
+  isLegacyOptionless,
   onAddOption,
   onRenameOption,
   onRemoveOption,
   onChangeValueDraft,
   onCommitValueDraft,
   onRemoveValue,
+  onChangeExistingStockValue,
   onChangeVariantPrice,
 }: {
   options: OptionDraft[];
   variants: VariantRowDraft[];
+  optionsCardError?: string;
   optionErrors: Record<number, string>;
+  stockValueErrors: Record<number, string>;
   variantErrors: Record<number, string>;
   valueDrafts: Record<string, string>;
   valueDraftErrors: Record<string, string>;
-  archivedWithStockCount: number;
+  lockedOptionIds: Set<string>;
+  lockedValuesByOptionId: Map<string, Set<string>>;
   isEditing: boolean;
+  hasExistingStock: boolean;
+  isLegacyOptionless: boolean;
   onAddOption: () => void;
   onRenameOption: (index: number, name: string) => void;
   onRemoveOption: (index: number) => void;
   onChangeValueDraft: (optionId: string, value: string) => void;
   onCommitValueDraft: (optionIndex: number, optionId: string) => void;
   onRemoveValue: (optionIndex: number, valueIndex: number) => void;
+  onChangeExistingStockValue: (optionIndex: number, value: string) => void;
   onChangeVariantPrice: (variantIndex: number, price: string) => void;
 }) {
   const combinationTotal = countCombinations(options);
@@ -372,7 +452,7 @@ export function ProductOptionsEditor({
           <div className="flex flex-col gap-1">
             <CardTitle>Options</CardTitle>
             <p className="type-body-sm text-pretty text-ink-muted">
-              Add options like Color or Length when variants have their own price or stock.
+              Every product needs at least one option, such as Color or Length.
             </p>
           </div>
           <Button
@@ -387,6 +467,17 @@ export function ProductOptionsEditor({
           </Button>
         </CardHeader>
 
+        {options.length === 0 && (isLegacyOptionless || optionsCardError) && (
+          <CardContent className="flex flex-col gap-3">
+            {isLegacyOptionless && (
+              <p className="type-body-sm text-pretty text-ink-muted">
+                This product was saved without options. Add its first option before saving.
+              </p>
+            )}
+            {optionsCardError && <FieldError errors={[{ message: optionsCardError }]} />}
+          </CardContent>
+        )}
+
         {options.length > 0 && (
           <CardContent className="flex flex-col gap-5">
             {options.map((option, optionIndex) => {
@@ -394,6 +485,17 @@ export function ProductOptionsEditor({
               const draftError = valueDraftErrors[option.id];
               const optError = optionErrors[optionIndex];
               const placeholder = OPTION_PLACEHOLDERS[optionIndex] ?? "Option";
+              const isLastOption = options.length <= 1;
+              const isOptionLockedByStock = Boolean(option.saved && lockedOptionIds.has(option.id));
+              const optionRemoveReason = isLastOption
+                ? "A product's last option can't be removed."
+                : isOptionLockedByStock
+                  ? "Can't remove while variants have stock."
+                  : undefined;
+              const lockedValues = option.saved ? lockedValuesByOptionId.get(option.id) : undefined;
+              const hasLockedValues = Boolean(
+                lockedValues && option.values.some((v) => lockedValues.has(normalizeKey(v))),
+              );
               return (
                 <div
                   key={option.id}
@@ -412,6 +514,9 @@ export function ProductOptionsEditor({
                           Option {optionIndex + 1}
                         </span>
                         <p className="type-section-title text-ink">{option.name}</p>
+                        {optionRemoveReason && (
+                          <p className="type-caption text-ink-muted">{optionRemoveReason}</p>
+                        )}
                         {optError && <FieldError errors={[{ message: optError }]} />}
                       </div>
                     ) : (
@@ -427,6 +532,9 @@ export function ProductOptionsEditor({
                           aria-invalid={!!optError}
                           onChange={(event) => onRenameOption(optionIndex, event.target.value)}
                         />
+                        {optionRemoveReason && (
+                          <FieldDescription>{optionRemoveReason}</FieldDescription>
+                        )}
                         {optError && <FieldError errors={[{ message: optError }]} />}
                       </Field>
                     )}
@@ -434,6 +542,8 @@ export function ProductOptionsEditor({
                       type="button"
                       variant="ghost"
                       size="sm"
+                      disabled={optionRemoveReason != null}
+                      title={optionRemoveReason}
                       className={option.saved ? undefined : "mt-6"}
                       aria-label={`Remove option ${option.name || optionIndex + 1}`}
                       onClick={() => onRemoveOption(optionIndex)}
@@ -447,23 +557,41 @@ export function ProductOptionsEditor({
                     <FieldLabel htmlFor={`product-option-value-${optionIndex}`}>Values</FieldLabel>
                     {option.values.length > 0 && (
                       <div className="flex flex-wrap gap-2">
-                        {option.values.map((val, valueIndex) => (
-                          <span
-                            key={`${option.id}-${val}`}
-                            className="inline-flex min-h-tap-target items-center gap-1 rounded-md border border-line bg-surface pl-3 pr-0 type-label text-ink"
-                          >
-                            <span>{val}</span>
-                            <button
-                              type="button"
-                              onClick={() => onRemoveValue(optionIndex, valueIndex)}
-                              aria-label={`Remove ${val} from ${option.name || `option ${optionIndex + 1}`}`}
-                              className="inline-flex size-tap-target items-center justify-center rounded-md text-ink-muted transition-control hover:bg-surface-sunken hover:text-ink focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring"
+                        {option.values.map((val, valueIndex) => {
+                          const valueLockedByStock = Boolean(lockedValues?.has(normalizeKey(val)));
+                          return (
+                            <span
+                              key={`${option.id}-${val}`}
+                              className="inline-flex min-h-tap-target items-center gap-1 rounded-md border border-line bg-surface pl-3 pr-0 type-label text-ink"
                             >
-                              <XIcon className="size-4" strokeWidth={2} aria-hidden="true" />
-                            </button>
-                          </span>
-                        ))}
+                              <span>{val}</span>
+                              <button
+                                type="button"
+                                disabled={valueLockedByStock}
+                                title={
+                                  valueLockedByStock
+                                    ? `${val} has stock on hand and can't be removed.`
+                                    : undefined
+                                }
+                                onClick={() => onRemoveValue(optionIndex, valueIndex)}
+                                aria-label={
+                                  valueLockedByStock
+                                    ? `${val} has stock and can't be removed`
+                                    : `Remove ${val} from ${option.name || `option ${optionIndex + 1}`}`
+                                }
+                                className="inline-flex size-tap-target items-center justify-center rounded-md text-ink-muted transition-control hover:bg-surface-sunken hover:text-ink focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring disabled:cursor-not-allowed disabled:opacity-40 disabled:hover:bg-transparent disabled:hover:text-ink-muted"
+                              >
+                                <XIcon className="size-4" strokeWidth={2} aria-hidden="true" />
+                              </button>
+                            </span>
+                          );
+                        })}
                       </div>
+                    )}
+                    {hasLockedValues && (
+                      <p className="type-caption text-ink-muted">
+                        Values with stock on hand can&apos;t be removed.
+                      </p>
                     )}
                     <div className="flex flex-wrap gap-2">
                       <Input
@@ -490,6 +618,45 @@ export function ProductOptionsEditor({
                     </FieldDescription>
                     {draftError && <FieldError errors={[{ message: draftError }]} />}
                   </Field>
+
+                  {isEditing &&
+                    hasExistingStock &&
+                    !option.saved &&
+                    option.values.length > 0 &&
+                    (option.values.length === 1 ? (
+                      <p className="type-body-sm text-ink-muted">
+                        Current stock will stay on{" "}
+                        <span className="font-medium text-ink">{option.values[0]}</span>.
+                      </p>
+                    ) : (
+                      <Field data-invalid={!!stockValueErrors[optionIndex]}>
+                        <FieldLabel htmlFor={`product-option-stock-value-${optionIndex}`}>
+                          Which {option.name.trim() || "value"} is the current stock?
+                        </FieldLabel>
+                        <Select
+                          id={`product-option-stock-value-${optionIndex}`}
+                          value={option.existingStockValue ?? ""}
+                          aria-invalid={!!stockValueErrors[optionIndex]}
+                          onChange={(event) =>
+                            onChangeExistingStockValue(optionIndex, event.target.value)
+                          }
+                        >
+                          <option value="">Pick a value</option>
+                          {option.values.map((val) => (
+                            <option key={val} value={val}>
+                              {val}
+                            </option>
+                          ))}
+                        </Select>
+                        <FieldDescription>
+                          Existing variants keep their stock on this value. Other values start at 0
+                          stock.
+                        </FieldDescription>
+                        {stockValueErrors[optionIndex] && (
+                          <FieldError errors={[{ message: stockValueErrors[optionIndex] }]} />
+                        )}
+                      </Field>
+                    ))}
                 </div>
               );
             })}
@@ -515,21 +682,6 @@ export function ProductOptionsEditor({
           </CardHeader>
 
           <CardContent className="flex flex-col gap-4">
-            {isEditing && archivedWithStockCount > 0 && (
-              <Callout tone="warning">
-                <AlertTriangleIcon strokeWidth={2} aria-hidden="true" />
-                <CalloutTitle>
-                  {archivedWithStockCount === 1
-                    ? "1 existing variant with stock will be archived"
-                    : `${archivedWithStockCount} existing variants with stock will be archived`}
-                </CalloutTitle>
-                <CalloutDescription>
-                  Removed variants are archived, never deleted, so their stock and order history
-                  stay intact.
-                </CalloutDescription>
-              </Callout>
-            )}
-
             {tooManyVariants ? (
               <Callout tone="danger">
                 <AlertTriangleIcon strokeWidth={2} aria-hidden="true" />

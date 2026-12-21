@@ -56,7 +56,9 @@ Every item we sell is a **variant**. Price and stock live on the variant, not on
 | Option value | `option_values` | Black, White · 1m, 0.8m |
 | Variant | `product_variants` | Smallwolf Mouse / Black: price, stock |
 
-A product with no options still gets **one default variant**, so everything sold is always a variant.
+Every product has **at least one option** from the start (for example `Color: Black`), so adding another color, size or length later never means splitting stock. When a product has only one active variant, the storefront hides the option picker; staff screens still show the variant's name.
+
+When an admin adds another option to a product that already has stock (for example `Length` on top of `Color`), they pick which value of the new option holds the current stock. Those existing variants keep their id, stock, price and average cost, and the other new variants start at 0 stock with the source variant's price and average cost. An option or value whose variants have stock can't be removed, and neither can a product's last option.
 
 **Worked example:** a USB-C cable with Color (Black, White) × Length (1m, 2m) gives 4 variants. The 1m and 2m can have different prices. Black and White usually share a price, but each has its own stock.
 

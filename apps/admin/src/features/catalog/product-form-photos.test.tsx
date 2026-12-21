@@ -35,8 +35,23 @@ const savedProduct: ProductDetail = {
   warrantyDays: 7,
   flatDeliveryFee: null,
   isActive: true,
-  options: [],
-  variants: [{ id: 10, price: "25.00", stockOnHand: 0, isActive: true, optionValues: [] }],
+  options: [
+    {
+      id: 1,
+      name: "Color",
+      position: 0,
+      values: [{ id: 101, value: "Black", position: 0 }],
+    },
+  ],
+  variants: [
+    {
+      id: 10,
+      price: "25.00",
+      stockOnHand: 0,
+      isActive: true,
+      optionValues: [{ optionId: 1, optionName: "Color", optionValueId: 101, value: "Black" }],
+    },
+  ],
   photos: [{ id: 50, url: "/media/50.webp", smallUrl: "/media/50-640.webp" }],
   thumbnailPhotoId: 50,
 };
@@ -152,7 +167,11 @@ async function pickPhoto() {
 async function fillNewProduct() {
   await fill("product-name", "Smallwolf Mouse");
   await fill("product-category", "1");
-  await fill("product-price", "25.00");
+  await act(async () => button("Add option")!.click());
+  await fill("product-option-name-0", "Color");
+  await fill("product-option-value-0", "Black");
+  await act(async () => button("Add value")!.click());
+  await fill("product-variant-price-0", "25.00");
 }
 
 describe("photos in the product form", () => {
