@@ -175,17 +175,15 @@ export function StaffPage() {
                             key={account.id}
                             className={!account.isActive ? "text-ink-muted" : undefined}
                           >
-                            <TableCell className="py-3">
+                            <TableCell className="py-3 wrap-anywhere whitespace-normal">
                               <div className="flex items-start gap-3">
                                 <StaffAvatar
                                   fullName={account.fullName}
                                   active={account.isActive}
                                 />
                                 <div className="min-w-0">
-                                  <span className="block truncate type-label">
-                                    {account.fullName}
-                                  </span>
-                                  <span className="block truncate type-caption text-ink-muted">
+                                  <span className="block type-label">{account.fullName}</span>
+                                  <span className="block type-caption text-ink-muted">
                                     @{account.username}
                                   </span>
                                   <StaffAccountFlag account={account} />

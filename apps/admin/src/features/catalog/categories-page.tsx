@@ -32,6 +32,7 @@ import { useMemo, useState } from "react";
 import { AddAction } from "@/components/add-action";
 import { CategorySheet } from "@/features/catalog/category-sheet";
 import { ProductsHeader } from "@/features/catalog/products-header";
+import { cn } from "@/lib/utils";
 
 export type CategoryTab = "active" | "archived";
 
@@ -317,7 +318,12 @@ function CategoryRow({
 
   return (
     <TableRow className={!category.isActive ? "text-ink-muted" : undefined}>
-      <TableCell className={isSubCategory && category.isActive ? "py-2 pl-12" : "py-2"}>
+      <TableCell
+        className={cn(
+          "py-2 wrap-anywhere whitespace-normal",
+          isSubCategory && category.isActive && "pl-12",
+        )}
+      >
         <div className="flex items-start gap-2">
           {isSubCategory && category.isActive && (
             <span aria-hidden="true" className="type-body-sm text-ink-faint select-none">

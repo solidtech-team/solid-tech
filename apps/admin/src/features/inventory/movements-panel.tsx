@@ -1,5 +1,6 @@
 import { useListStockMovements, type StockMovement } from "@solid-tech/api-client";
 import { Badge } from "@solid-tech/ui/components/badge";
+import { Button } from "@solid-tech/ui/components/button";
 import { Card, CardDescription, CardHeader } from "@solid-tech/ui/components/card";
 import {
   Table,
@@ -30,6 +31,9 @@ export function MovementsPanel({ variantId, page }: { variantId: number; page: n
     { query: { placeholderData: keepPreviousData } },
   );
   const data = movementsQuery.data;
+  // `state` keeps the stock list's search for the way back.
+  const goToPage = (nextPage: number) =>
+    void navigate({ search: { page: nextPage || undefined }, state: true, replace: true });
 
   return (
     <Card>
@@ -51,18 +55,19 @@ export function MovementsPanel({ variantId, page }: { variantId: number; page: n
             <Movements items={data.items} />
           ) : (
             <PanelText>
-              {data.totalItems > 0 ? "Nothing on this page." : "No changes yet."}
+              {data.totalItems > 0 ? (
+                <span className="flex flex-col items-start gap-3">
+                  Nothing on this page.
+                  <Button variant="secondary" size="sm" onClick={() => goToPage(0)}>
+                    Go to first page
+                  </Button>
+                </span>
+              ) : (
+                "No changes yet."
+              )}
             </PanelText>
           )}
-          <Pager
-            page={page}
-            shown={data}
-            noun="movement"
-            onPageChange={(nextPage) =>
-              // `state` keeps the stock list's search for the way back.
-              void navigate({ search: { page: nextPage || undefined }, state: true, replace: true })
-            }
-          />
+          <Pager page={page} shown={data} noun="movement" onPageChange={goToPage} />
         </RefetchDim>
       ) : (
         !movementsQuery.isError && <PanelText>Loading movements…</PanelText>
@@ -104,7 +109,9 @@ function Movements({ items }: { items: StockMovement[] }) {
                 </TableCell>
                 <TableCell className="text-right tabular-nums">{movement.stockAfter}</TableCell>
                 <TableCell className="wrap-anywhere whitespace-normal">{movement.note}</TableCell>
-                <TableCell>{movement.createdByName ?? "System"}</TableCell>
+                <TableCell className="min-w-32 wrap-anywhere whitespace-normal">
+                  {movement.createdByName ?? "System"}
+                </TableCell>
               </TableRow>
             ))}
           </TableBody>

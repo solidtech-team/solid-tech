@@ -362,7 +362,7 @@ function StaffAvatar({ initials }: { initials: string }) {
   return (
     <span
       aria-hidden="true"
-      className="grid size-9 shrink-0 place-items-center rounded-md bg-primary-soft type-label text-primary"
+      className="grid size-9 shrink-0 place-items-center rounded-md bg-shelf type-label text-primary"
     >
       {initials}
     </span>

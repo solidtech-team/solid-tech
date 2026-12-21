@@ -74,6 +74,23 @@ describe("VariantStockPage", () => {
     expect(router.state.location.search).toEqual({ q: "mouse", show: "reserved", page: 1 });
   });
 
+  test("a page past the end of the movements links back to the first one", async () => {
+    const { container, router } = await openApp("/stock/42?page=9", ({ path, params }) =>
+      path.endsWith("/movements")
+        ? movementPage(params.get("page") === "9" ? [] : [correction], {
+            page: Number(params.get("page")),
+            totalItems: 1,
+          })
+        : mouse,
+    );
+    await waitForText(container, "Nothing on this page.");
+
+    await act(async () => button(container, "Go to first page").click());
+    await waitForText(container, "1 movement");
+
+    expect(router.state.location.search).toEqual({});
+  });
+
   test("an archived variant says so and has no available number", async () => {
     const { container } = await openApp("/stock/42", ({ path }) =>
       path.endsWith("/movements") ? movementPage([]) : { ...mouse, isActive: false },
