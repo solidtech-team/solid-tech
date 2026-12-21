@@ -65,7 +65,13 @@ import {
 import type { ReactNode } from "react";
 import tokens from "../../../../../docs/design/tokens.json";
 import { FormErrorsSample } from "./form-errors-sample";
-import { ChipSample, MenuSample, PhotoTileSample, SliderSample } from "./photo-menu-slider-samples";
+import {
+  ChipSample,
+  CountStepperSample,
+  MenuSample,
+  PhotoTileSample,
+  SliderSample,
+} from "./photo-menu-slider-samples";
 import { ToastSample } from "./toast-sample";
 
 // Every token and shared component in every state, to compare against the Design System
@@ -372,6 +378,10 @@ export function DesignSystemPage() {
 
       <Section title="Chip">
         <ChipSample />
+      </Section>
+
+      <Section title="Count stepper">
+        <CountStepperSample />
       </Section>
 
       <Section title="Photo tile">

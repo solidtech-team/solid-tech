@@ -49,7 +49,7 @@ Added so far: button, badge, input, label, field, card (the DESIGN.md "Panel"), 
 separator, dialog, sheet, callout (shadcn `alert`; tones warning, danger, success, quiet),
 error-summary (the callout at the top of a form: links to each wrong field and takes focus, or
 one notice), photo-tile (a square product photo, or the box outline), chip (`ChipGroup` with one `Chip`
-always selected), dropdown-menu, slider (one
+always selected), count-stepper (a whole number with One fewer / One more), dropdown-menu, slider (one
 value) and sonner (the `Toaster`, mounted once per app with its theme, `toast` and
 `toastNotice`). How
 screens show API errors: "Frontend state and validation" in the root `AGENTS.md`. Everything else

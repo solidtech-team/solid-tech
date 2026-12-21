@@ -2,11 +2,17 @@ package com.solidtech.api.inventory;
 
 import com.solidtech.api.catalog.ProductService;
 import com.solidtech.api.generated.api.StockApi;
+import com.solidtech.api.generated.model.CorrectStockCountRequest;
 import com.solidtech.api.generated.model.StockFilter;
 import com.solidtech.api.generated.model.StockItem;
+import com.solidtech.api.generated.model.StockMovement;
+import com.solidtech.api.generated.model.StockMovementReason;
 import com.solidtech.api.generated.model.StockPage;
 import com.solidtech.api.platform.security.CurrentStaff;
+import java.time.OffsetDateTime;
+import java.time.ZoneOffset;
 import org.springframework.data.domain.PageRequest;
+import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.RestController;
 
@@ -35,6 +41,20 @@ class StockController implements StockApi {
         return ResponseEntity.ok(toItemModel(service.get(variantId, currentStaff.isAdmin())));
     }
 
+    @Override
+    public ResponseEntity<StockMovement> correctStockCount(
+            Long variantId, CorrectStockCountRequest request) {
+        StockService.StockMovementView movement =
+                service.correctCount(
+                        variantId,
+                        request.getCountedQuantity(),
+                        request.getOnHandSeen(),
+                        request.getNote(),
+                        currentStaff.id(),
+                        currentStaff.isAdmin());
+        return ResponseEntity.status(HttpStatus.CREATED).body(toMovementModel(movement));
+    }
+
     private static ProductService.StockFilter toFilter(StockFilter show) {
         return show == null
                 ? ProductService.StockFilter.all
@@ -61,5 +81,16 @@ class StockController implements StockApi {
                         view.isActive())
                 .variantLabel(view.variantLabel())
                 .thumbnailUrl(view.thumbnailUrl());
+    }
+
+    private static StockMovement toMovementModel(StockService.StockMovementView view) {
+        return new StockMovement(
+                        view.id(),
+                        view.quantityChange(),
+                        view.stockAfter(),
+                        StockMovementReason.fromValue(view.reason().name()),
+                        OffsetDateTime.ofInstant(view.createdAt(), ZoneOffset.UTC))
+                .note(view.note())
+                .createdByName(view.createdByName());
     }
 }

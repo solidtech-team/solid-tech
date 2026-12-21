@@ -1002,6 +1002,60 @@ paths:
             application/problem+json:
               schema:
                 $ref: "#/components/schemas/ProblemDetail"
+  /api/v1/staff/stock/{variantId}/count-corrections:
+    parameters:
+      - name: variantId
+        in: path
+        required: true
+        schema:
+          type: integer
+          format: int64
+    post:
+      tags: [stock]
+      operationId: correctStockCount
+      summary: Set a variant's stock on hand to what was counted on the shelf
+      description: |
+        Saves a count_correction movement for the difference. Every staff member may do it, but only
+        an admin on an archived variant. It may cut into reserved units.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/CorrectStockCountRequest"
+      responses:
+        "201":
+          description: The movement that was saved.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/StockMovement"
+        "400":
+          description: Invalid count or blank note (code VALIDATION_FAILED).
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+        "401":
+          description: Not signed in.
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+        "404":
+          description: No such variant, or it is archived and the caller is an employee (code NOT_FOUND).
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+        "409":
+          description: |
+            Nothing was saved. The stock on hand is no longer onHandSeen (code STOCK_CHANGED), or
+            the count equals the stock on hand (code COUNT_UNCHANGED).
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
   /api/v1/staff/session:
     get:
       tags: [session]
@@ -1859,6 +1913,66 @@ components:
         totalPages:
           type: integer
           format: int32
+    CorrectStockCountRequest:
+      type: object
+      required: [countedQuantity, onHandSeen, note]
+      properties:
+        countedQuantity:
+          type: integer
+          format: int32
+          minimum: 0
+          description: Every unit on the shelf, reserved ones included.
+        onHandSeen:
+          type: integer
+          format: int32
+          minimum: 0
+          description: The stock on hand the person saw when they entered the count.
+        note:
+          type: string
+          minLength: 1
+          maxLength: 200
+          description: Why the count differs.
+          examples: ["1 missing after Sunday count"]
+    StockMovementReason:
+      type: string
+      description: Why the stock changed.
+      enum:
+        - received
+        - sale
+        - sale_cancelled
+        - return_restock
+        - warranty_replacement
+        - damaged
+        - gift
+        - count_correction
+    StockMovement:
+      type: object
+      description: One line of a variant's stock ledger. Never edited or deleted.
+      required: [id, quantityChange, stockAfter, reason, createdAt]
+      properties:
+        id:
+          type: integer
+          format: int64
+        quantityChange:
+          type: integer
+          format: int32
+          description: Units in (positive) or out (negative), never 0.
+        stockAfter:
+          type: integer
+          format: int32
+          description: Stock on hand after this change.
+        reason:
+          $ref: "#/components/schemas/StockMovementReason"
+        note:
+          type: [string, "null"]
+          description: Why, in the person's own words. Always there for a manual change.
+        createdByName:
+          type: [string, "null"]
+          description: Who made the change, or null when the system did (a website order).
+          examples: [Sokha Chan]
+        createdAt:
+          type: string
+          format: date-time
     AdminVariantSearchItem:
       type: object
       required:

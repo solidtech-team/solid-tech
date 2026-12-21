@@ -1,5 +1,5 @@
 import { problemOf, useGetVariantStock, type StockItem } from "@solid-tech/api-client";
-import { buttonVariants } from "@solid-tech/ui/components/button";
+import { Button, buttonVariants } from "@solid-tech/ui/components/button";
 import {
   Callout,
   CalloutActions,
@@ -9,10 +9,12 @@ import {
 } from "@solid-tech/ui/components/callout";
 import { Card, CardContent } from "@solid-tech/ui/components/card";
 import { PhotoTile } from "@solid-tech/ui/components/photo-tile";
+import { useQueryClient } from "@tanstack/react-query";
 import { Link, useLocation } from "@tanstack/react-router";
 import { ArrowLeftIcon } from "lucide-react";
-import type { ReactNode } from "react";
+import { useState, type ReactNode } from "react";
 import { LoadError } from "@/components/load-error";
+import { CountDialog } from "@/features/inventory/count-dialog";
 import { SaleState } from "@/features/inventory/stock-page";
 import { cn } from "@/lib/utils";
 
@@ -63,21 +65,42 @@ export function VariantStockPage({ variantId }: { variantId: number }) {
 }
 
 function VariantStock({ item }: { item: StockItem }) {
+  const queryClient = useQueryClient();
+  const [isCounting, setIsCounting] = useState(false);
+  const [savedMessage, setSavedMessage] = useState("");
+
   return (
     <>
-      <header className="flex items-center gap-4">
+      <header className="flex flex-wrap items-center gap-4">
         <PhotoTile
           src={item.thumbnailUrl}
           className={cn("size-16", !item.isActive && "opacity-50")}
         />
-        <div className="flex min-w-0 flex-col items-start gap-1">
+        <div className="flex min-w-0 flex-1 flex-col items-start gap-1">
           <h1 translate="no" className="type-headline text-balance wrap-anywhere text-ink">
             {item.productName}
           </h1>
           {item.variantLabel && <p className="type-body text-ink-muted">{item.variantLabel}</p>}
           <SaleState item={item} />
         </div>
+        <Button className="max-md:w-full" onClick={() => setIsCounting(true)}>
+          Correct count
+        </Button>
       </header>
+      <p role="status" className="sr-only">
+        {savedMessage}
+      </p>
+      <CountDialog
+        open={isCounting}
+        item={item}
+        onOpenChange={setIsCounting}
+        onSaved={(movement) => {
+          setIsCounting(false);
+          setSavedMessage(`Count saved. Stock on hand is now ${movement.stockAfter}.`);
+          // Products, searches and the stock pages all show stock, so none of them is fresh now.
+          void queryClient.invalidateQueries();
+        }}
+      />
 
       <dl className="grid grid-cols-2 gap-4 md:grid-cols-3">
         <StockTile label="On hand" value={item.onHand}>
