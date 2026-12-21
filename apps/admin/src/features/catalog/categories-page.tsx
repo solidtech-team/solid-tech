@@ -320,7 +320,7 @@ function CategoryRow({
     <TableRow className={!category.isActive ? "text-ink-muted" : undefined}>
       <TableCell
         className={cn(
-          "py-2 wrap-anywhere whitespace-normal",
+          "min-w-60 py-2 wrap-anywhere whitespace-normal",
           isSubCategory && category.isActive && "pl-12",
         )}
       >
@@ -342,7 +342,7 @@ function CategoryRow({
           </div>
         </div>
       </TableCell>
-      <TableCell className="py-2 text-right tabular-nums">
+      <TableCell className="py-2 text-right wrap-anywhere whitespace-normal tabular-nums">
         <span className="block">{category.activeProductCount}</span>
         {childSummary && <span className="block type-caption text-ink-muted">{childSummary}</span>}
       </TableCell>

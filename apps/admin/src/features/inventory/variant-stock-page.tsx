@@ -82,7 +82,9 @@ function VariantStock({ item, page }: { item: StockItem; page: number }) {
           <h1 translate="no" className="type-page-title text-balance wrap-anywhere text-ink">
             {item.productName}
           </h1>
-          {item.variantLabel && <p className="type-body text-ink-muted">{item.variantLabel}</p>}
+          {item.variantLabel && (
+            <p className="type-body wrap-anywhere text-ink-muted">{item.variantLabel}</p>
+          )}
           <SaleState item={item} />
         </div>
         <Button className="max-md:w-full" onClick={() => setIsCounting(true)}>

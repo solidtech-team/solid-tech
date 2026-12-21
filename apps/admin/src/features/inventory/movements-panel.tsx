@@ -108,8 +108,10 @@ function Movements({ items }: { items: StockMovement[] }) {
                   <Change movement={movement} />
                 </TableCell>
                 <TableCell className="text-right tabular-nums">{movement.stockAfter}</TableCell>
-                <TableCell className="wrap-anywhere whitespace-normal">{movement.note}</TableCell>
                 <TableCell className="min-w-32 wrap-anywhere whitespace-normal">
+                  {movement.note}
+                </TableCell>
+                <TableCell className="min-w-28 wrap-anywhere whitespace-normal">
                   {movement.createdByName ?? "System"}
                 </TableCell>
               </TableRow>
@@ -126,7 +128,7 @@ function Movements({ items }: { items: StockMovement[] }) {
             </div>
             {movement.note && <p className="wrap-anywhere text-ink">{movement.note}</p>}
             <div className="flex flex-wrap justify-between gap-x-3 gap-y-1">
-              <p>
+              <p className="min-w-0 wrap-anywhere">
                 <When movement={movement} /> · {movement.createdByName ?? "System"}
               </p>
               <p className="tabular-nums">
