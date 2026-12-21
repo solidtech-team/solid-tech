@@ -7,6 +7,7 @@ import jakarta.validation.constraints.NotNull;
 import java.math.BigDecimal;
 import java.math.RoundingMode;
 import java.util.ArrayList;
+import java.util.Collection;
 import java.util.Comparator;
 import java.util.HashMap;
 import java.util.HashSet;
@@ -18,6 +19,7 @@ import java.util.function.Function;
 import java.util.stream.Collectors;
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.data.domain.Page;
+import org.springframework.data.domain.PageRequest;
 import org.springframework.data.domain.Pageable;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
@@ -889,24 +891,40 @@ public class ProductService {
                 };
         ResolvedVariantPage resolved =
                 resolveVariantSearch(query, includeArchived, variantFilter, pageable);
+        return new VariantStockPageView(
+                toStockViews(resolved.rows()),
+                resolved.page(),
+                resolved.size(),
+                resolved.totalItems(),
+                resolved.totalPages());
+    }
 
+    /** The stock of these variants, archived ones included; ids that don't exist are left out. */
+    @Transactional(readOnly = true)
+    public List<VariantStockView> stockByIds(Collection<Long> variantIds) {
+        if (variantIds.isEmpty()) {
+            return List.of();
+        }
+        return toStockViews(
+                resolveVariantSearch(
+                                null,
+                                true,
+                                (cb, variant) -> variant.get("id").in(variantIds),
+                                PageRequest.of(0, variantIds.size()))
+                        .rows());
+    }
+
+    private List<VariantStockView> toStockViews(List<ResolvedVariantRow> rows) {
         List<Long> thumbnailIds =
-                resolved.rows().stream()
+                rows.stream()
                         .map(ResolvedVariantRow::thumbnailImageId)
                         .filter(Objects::nonNull)
                         .distinct()
                         .toList();
         Map<Long, String> thumbnailUrls = photoService.smallUrlsById(thumbnailIds);
-        List<VariantStockView> items =
-                resolved.rows().stream()
-                        .map(row -> toStockView(row, thumbnailUrls.get(row.thumbnailImageId())))
-                        .toList();
-        return new VariantStockPageView(
-                items,
-                resolved.page(),
-                resolved.size(),
-                resolved.totalItems(),
-                resolved.totalPages());
+        return rows.stream()
+                .map(row -> toStockView(row, thumbnailUrls.get(row.thumbnailImageId())))
+                .toList();
     }
 
     private ResolvedVariantPage resolveVariantSearch(

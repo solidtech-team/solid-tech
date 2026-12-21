@@ -144,7 +144,7 @@ export function ProductsPage({
       : "Loading products…";
 
   return (
-    <div className="flex max-w-content-max flex-col gap-6">
+    <div className="flex flex-col gap-6">
       <ProductsHeader
         subtitle={subtitle}
         productsCount={data ? totalItems : undefined}

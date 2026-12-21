@@ -10,7 +10,7 @@ import {
 } from "@solid-tech/ui/components/callout";
 
 /**
- * A list that couldn't load. With `isStale` the list from the last good load is still on screen,
+ * Data that couldn't load. With `isStale` what the last good load gave is still on screen,
  * so the message also says it may be out of date.
  */
 export function LoadError({
@@ -32,7 +32,7 @@ export function LoadError({
         <CalloutTitle>{notice.title}</CalloutTitle>
         <CalloutDescription>
           {notice.description}
-          {isStale && " This list may be out of date."}
+          {isStale && " What you see may be out of date."}
         </CalloutDescription>
         <CalloutActions>
           {/* Stays focusable while it retries, so a keyboard user keeps their place. */}

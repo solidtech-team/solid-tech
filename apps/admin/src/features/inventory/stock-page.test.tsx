@@ -1,12 +1,7 @@
 import type { StockItem, StockPage } from "@solid-tech/api-client";
-import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { createMemoryHistory, createRouter, RouterProvider } from "@tanstack/react-router";
 import { act } from "react";
-import { createRoot } from "react-dom/client";
 import { afterEach, describe, expect, test, vi } from "vite-plus/test";
-import { routeTree } from "@/routeTree.gen";
-
-(globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
+import { button, openApp, waitForText } from "@/features/inventory/test-app";
 
 const mouse: StockItem = {
   variantId: 42,
@@ -20,54 +15,15 @@ const mouse: StockItem = {
   isActive: true,
 };
 
-function jsonResponse(body: unknown) {
-  return new Response(JSON.stringify(body), { headers: { "Content-Type": "application/json" } });
-}
-
 function stockPage(items: StockItem[], more: Partial<StockPage> = {}): StockPage {
   return { items, page: 0, size: 20, totalItems: items.length, totalPages: 1, ...more };
 }
 
 /** Opens the app at `url`; `answer` gets each stock request's search parameters. */
-async function openStock(
+const openStock = (
   url: string,
   answer: (params: URLSearchParams) => StockPage | Promise<StockPage>,
-) {
-  vi.stubGlobal("fetch", async (input: RequestInfo | URL) => {
-    const requested = new URL(input instanceof Request ? input.url : String(input), "http://x");
-    return jsonResponse(
-      requested.pathname === "/api/v1/staff/session"
-        ? { id: 1, fullName: "Sok", username: "sok", role: "employee", mustChangePassword: false }
-        : await answer(requested.searchParams),
-    );
-  });
-  const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } });
-  const router = createRouter({
-    routeTree,
-    history: createMemoryHistory({ initialEntries: [url] }),
-    context: { queryClient },
-  });
-  await router.load();
-  const container = document.createElement("div");
-  document.body.appendChild(container);
-  await act(async () => {
-    createRoot(container).render(
-      <QueryClientProvider client={queryClient}>
-        <RouterProvider router={router} />
-      </QueryClientProvider>,
-    );
-  });
-  return { container, router, queryClient };
-}
-
-function button(container: HTMLElement, name: string): HTMLButtonElement {
-  const found = [...container.querySelectorAll("button")].find((el) => el.textContent === name);
-  if (!found) throw new Error(`No button "${name}"`);
-  return found;
-}
-
-const waitForText = (container: HTMLElement, text: string) =>
-  act(() => vi.waitFor(() => expect(container.textContent).toContain(text)));
+) => openApp(url, ({ params }) => answer(params));
 
 afterEach(() => {
   vi.unstubAllGlobals();
@@ -81,10 +37,33 @@ describe("StockPage", () => {
     await waitForText(container, "Smallwolf Mouse");
 
     const cells = [...container.querySelectorAll("tbody td")].map((cell) => cell.textContent);
-    expect(cells).toEqual(["Smallwolf MouseBlack", "14", "1 reserved", "13"]);
+    expect(cells).toEqual(["Smallwolf MouseBlack", "14", "1 reserved", "13", "None yet"]);
     const stackedRow = container.querySelector("main li")?.textContent;
     expect(stackedRow).toContain("On hand 14 · Available 13");
     expect(stackedRow).toContain("1 reserved");
+  });
+
+  test("shows the last change of a variant whose stock changed", async () => {
+    const { container } = await openStock("/stock", () =>
+      stockPage([
+        {
+          ...mouse,
+          lastChange: {
+            id: 9,
+            quantityChange: 20,
+            stockAfter: 14,
+            reason: "received",
+            createdAt: "2025-12-01T06:05:00Z",
+          },
+        },
+      ]),
+    );
+
+    await waitForText(container, "Smallwolf Mouse");
+
+    expect(container.querySelector("tbody td:last-child")?.textContent).toBe(
+      "Received+201 Dec 2025 13:05",
+    );
   });
 
   test("a fully reserved variant is out of stock and still shows what is reserved", async () => {
@@ -115,7 +94,7 @@ describe("StockPage", () => {
     expect(sections).toHaveLength(2);
     expect(sections[1]?.querySelector("th")?.textContent).toBe("Archived, not for sale");
     const cells = [...sections[1]!.querySelectorAll("td")].map((cell) => cell.textContent);
-    expect(cells).toEqual(["Smallwolf MouseBlack", "3", "0", "Archived"]);
+    expect(cells).toEqual(["Smallwolf MouseBlack", "3", "0", "Archived", "None yet"]);
     const archivedRow = container.querySelector("main section li")?.textContent;
     expect(archivedRow).toContain("On hand 3");
     expect(archivedRow).not.toContain("Available");
@@ -172,7 +151,7 @@ describe("StockPage", () => {
 
     online = false;
     await act(() => queryClient.refetchQueries());
-    await waitForText(container, "This list may be out of date.");
+    await waitForText(container, "What you see may be out of date.");
     expect(container.textContent).toContain("Smallwolf Mouse");
     expect(container.textContent).toContain("1 variant.");
 

@@ -89,7 +89,7 @@ export function StaffPage() {
   };
 
   return (
-    <div className="flex max-w-content-max flex-col gap-6">
+    <div className="flex flex-col gap-6">
       <SettingsHeader
         subtitle="Manage staff accounts, roles and password resets."
         staffCount={hasData ? activeCount : undefined}

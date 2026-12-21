@@ -55,6 +55,14 @@ export const problemMessages: Record<string, Message> = {
     title: "Not enough stock.",
     description: "Lower the quantity or take it off the sale.",
   },
+  STOCK_CHANGED: {
+    title: "The stock changed while you were counting.",
+    description: "Check the new number, then save again.",
+  },
+  COUNT_UNCHANGED: {
+    title: "Your count matches the system.",
+    description: "There's nothing to correct.",
+  },
   CATEGORY_PARENT_NOT_FOUND: {
     title: "That parent category doesn't exist.",
     description: "Refresh the page and pick another main category.",

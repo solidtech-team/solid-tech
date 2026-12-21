@@ -1,4 +1,9 @@
-import { useListStock, type StockFilter, type StockItem } from "@solid-tech/api-client";
+import {
+  useListStock,
+  type StockFilter,
+  type StockItem,
+  type StockMovement,
+} from "@solid-tech/api-client";
 import { Badge } from "@solid-tech/ui/components/badge";
 import { Button, buttonVariants } from "@solid-tech/ui/components/button";
 import { Card } from "@solid-tech/ui/components/card";
@@ -13,12 +18,14 @@ import {
   TableRow,
 } from "@solid-tech/ui/components/table";
 import { keepPreviousData } from "@tanstack/react-query";
-import { Link, useNavigate } from "@tanstack/react-router";
+import { Link, linkOptions, useNavigate, useSearch } from "@tanstack/react-router";
 import { PackageIcon, SearchIcon } from "lucide-react";
-import type { ReactNode } from "react";
+import type { MouseEvent, ReactNode } from "react";
 import { LoadError } from "@/components/load-error";
 import { Pager } from "@/components/pager";
 import { SearchBox } from "@/components/search-box";
+import { Change, ReasonBadge } from "@/features/inventory/movements-panel";
+import { formatShopDateTime } from "@/lib/phnom-penh-time";
 import { useStaffSession } from "@/lib/staff-session";
 import { cn } from "@/lib/utils";
 
@@ -57,7 +64,7 @@ export function StockPage({ q, show, page }: { q: string; show: StockFilter; pag
   const data = stockQuery.data;
 
   return (
-    <div className="flex max-w-content-max flex-col gap-6">
+    <div className="flex flex-col gap-6">
       <header className="flex flex-col gap-1">
         <h1 className="type-headline text-balance text-ink">Stock</h1>
         <p role="status" className="type-body-sm text-pretty text-ink-muted">
@@ -164,6 +171,23 @@ function summary(totalItems: number, show: StockFilter, query: string): string {
 
 const ARCHIVED_HEADING = "Archived, not for sale";
 
+declare module "@tanstack/react-router" {
+  interface HistoryState {
+    /** The stock list's search when a row was opened, so the way back restores it. */
+    stockSearch?: { q?: string; show?: StockFilter; page?: number };
+  }
+}
+
+/** The link to a variant's own stock page. */
+function useVariantLink(item: StockItem) {
+  const stockSearch = useSearch({ from: "/_app/stock/" });
+  return linkOptions({
+    to: "/stock/$variantId",
+    params: { variantId: String(item.variantId) },
+    state: { stockSearch },
+  });
+}
+
 /** Archived variants come last from the API; they get their own section so nobody sells them. */
 function StockRows({ items }: { items: StockItem[] }) {
   const active = items.filter((item) => item.isActive);
@@ -174,10 +198,11 @@ function StockRows({ items }: { items: StockItem[] }) {
         <Table>
           <TableHeader>
             <TableRow>
-              <TableHead className="w-1/2">Variant</TableHead>
+              <TableHead className="w-2/5">Variant</TableHead>
               <TableHead className="text-right">On hand</TableHead>
               <TableHead className="text-right">Reserved</TableHead>
               <TableHead className="text-right">Available</TableHead>
+              <TableHead className="pl-6">Last change</TableHead>
             </TableRow>
           </TableHeader>
           {active.length > 0 && (
@@ -190,7 +215,7 @@ function StockRows({ items }: { items: StockItem[] }) {
           {archived.length > 0 && (
             <TableBody className="border-t border-line bg-surface-sunken">
               <TableRow className="hover:bg-transparent">
-                <TableHead colSpan={4} scope="rowgroup">
+                <TableHead colSpan={5} scope="rowgroup">
                   {ARCHIVED_HEADING}
                 </TableHead>
               </TableRow>
@@ -215,10 +240,24 @@ function StockRows({ items }: { items: StockItem[] }) {
 }
 
 function StockTableRow({ item }: { item: StockItem }) {
+  const navigate = useNavigate();
+  const variantLink = useVariantLink(item);
+
+  const handleRowClick = (event: MouseEvent<HTMLTableRowElement>) => {
+    if ((event.target as HTMLElement).closest("a, button")) return;
+    if (window.getSelection()?.toString()) return;
+    void navigate(variantLink);
+  };
+
   return (
-    <TableRow className={cn(!item.isActive && "text-ink-muted")}>
+    <TableRow
+      onClick={handleRowClick}
+      className={cn("cursor-pointer", !item.isActive && "text-ink-muted")}
+    >
       <TableCell className="py-3 whitespace-normal">
-        <VariantName item={item} />
+        <Link {...variantLink} className="block no-underline">
+          <VariantName item={item} />
+        </Link>
       </TableCell>
       <TableCell className="py-3 text-right tabular-nums">{item.onHand}</TableCell>
       <TableCell className="py-3 text-right tabular-nums">
@@ -234,6 +273,13 @@ function StockTableRow({ item }: { item: StockItem }) {
           <span className="font-semibold">{item.available}</span>
         )}
       </TableCell>
+      <TableCell className="py-3 pl-6">
+        {item.lastChange ? (
+          <LastChange movement={item.lastChange} />
+        ) : (
+          <span className="text-ink-muted">None yet</span>
+        )}
+      </TableCell>
     </TableRow>
   );
 }
@@ -242,25 +288,36 @@ function StackedRows({ items }: { items: StockItem[] }) {
   return (
     <ul className="divide-y divide-line">
       {items.map((item) => (
-        <li key={item.variantId} className="flex flex-col gap-2 p-4">
-          <div className="flex items-start justify-between gap-3">
-            <VariantName item={item} />
-            <SaleState item={item} />
-          </div>
-          <div className="flex flex-wrap items-center justify-between gap-2">
-            <p className="type-body-sm text-ink-muted tabular-nums">
-              On hand <Figure item={item}>{item.onHand}</Figure>
-              {item.isActive && (
-                <>
-                  {" · "}Available <Figure item={item}>{item.available}</Figure>
-                </>
-              )}
-            </p>
-            {item.reserved > 0 && <ReservedBadge quantity={item.reserved} />}
-          </div>
-        </li>
+        <StackedRow key={item.variantId} item={item} />
       ))}
     </ul>
+  );
+}
+
+function StackedRow({ item }: { item: StockItem }) {
+  return (
+    <li>
+      <Link
+        {...useVariantLink(item)}
+        className="flex flex-col gap-2 p-4 no-underline transition-control hover:bg-shelf"
+      >
+        <div className="flex items-start justify-between gap-3">
+          <VariantName item={item} />
+          <SaleState item={item} />
+        </div>
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <p className="type-body-sm text-ink-muted tabular-nums">
+            On hand <Figure item={item}>{item.onHand}</Figure>
+            {item.isActive && (
+              <>
+                {" · "}Available <Figure item={item}>{item.available}</Figure>
+              </>
+            )}
+          </p>
+          {item.reserved > 0 && <ReservedBadge quantity={item.reserved} />}
+        </div>
+      </Link>
+    </li>
   );
 }
 
@@ -272,8 +329,22 @@ function ReservedBadge({ quantity }: { quantity: number }) {
   );
 }
 
+function LastChange({ movement }: { movement: StockMovement }) {
+  return (
+    <div className="flex flex-col gap-1">
+      <div className="flex items-center gap-2">
+        <ReasonBadge movement={movement} />
+        <Change movement={movement} />
+      </div>
+      <time dateTime={movement.createdAt} className="type-caption text-ink-muted tabular-nums">
+        {formatShopDateTime(movement.createdAt)}
+      </time>
+    </div>
+  );
+}
+
 /** Why a variant can't be sold; nothing when it can. */
-function SaleState({ item }: { item: StockItem }) {
+export function SaleState({ item }: { item: StockItem }) {
   // The archived section has the badge's own background, so the badge takes the raised one.
   if (!item.isActive) return <Badge className="bg-surface-raised">Archived</Badge>;
   return item.available === 0 && <Badge tone="danger">Out of stock</Badge>;

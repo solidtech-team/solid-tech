@@ -1,5 +1,6 @@
 import { Button } from "@solid-tech/ui/components/button";
 import { Chip, ChipGroup } from "@solid-tech/ui/components/chip";
+import { CountStepper } from "@solid-tech/ui/components/count-stepper";
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -39,6 +40,37 @@ export function ChipSample() {
         Not available
       </Chip>
     </ChipGroup>
+  );
+}
+
+export function CountStepperSample() {
+  const [count, setCount] = useState<number | null>(13);
+  return (
+    <div className="flex flex-wrap gap-4">
+      <CountStepper
+        id="sample-count"
+        aria-label="Count"
+        value={count}
+        onValueChange={setCount}
+        className="w-44"
+      />
+      <CountStepper
+        id="sample-count-invalid"
+        aria-label="Count with an error"
+        aria-invalid
+        value={null}
+        onValueChange={() => {}}
+        className="w-44"
+      />
+      <CountStepper
+        id="sample-count-disabled"
+        aria-label="Count, disabled"
+        disabled
+        value={13}
+        onValueChange={() => {}}
+        className="w-44"
+      />
+    </div>
   );
 }
 

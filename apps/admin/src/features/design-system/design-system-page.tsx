@@ -65,14 +65,20 @@ import {
 import type { ReactNode } from "react";
 import tokens from "../../../../../docs/design/tokens.json";
 import { FormErrorsSample } from "./form-errors-sample";
-import { ChipSample, MenuSample, PhotoTileSample, SliderSample } from "./photo-menu-slider-samples";
+import {
+  ChipSample,
+  CountStepperSample,
+  MenuSample,
+  PhotoTileSample,
+  SliderSample,
+} from "./photo-menu-slider-samples";
 import { ToastSample } from "./toast-sample";
 
 // Every token and shared component in every state, to compare against the Design System
 // (DESIGN.md). Tokens are read from docs/design/tokens.json, so this page never drifts.
 export function DesignSystemPage() {
   return (
-    <div className="flex max-w-content-max flex-col gap-12">
+    <div className="flex flex-col gap-12">
       <header className="flex flex-col gap-2">
         <h1 className="type-headline">Design system</h1>
         <p className="type-body-sm text-ink-muted">
@@ -372,6 +378,10 @@ export function DesignSystemPage() {
 
       <Section title="Chip">
         <ChipSample />
+      </Section>
+
+      <Section title="Count stepper">
+        <CountStepperSample />
       </Section>
 
       <Section title="Photo tile">
