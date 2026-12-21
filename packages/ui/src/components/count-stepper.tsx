@@ -12,6 +12,7 @@ function CountStepper({
   value,
   onValueChange,
   disabled,
+  readOnly,
   className,
   ...inputProps
 }: Omit<NumberField.Input.Props, "value" | "defaultValue" | "onChange"> & {
@@ -28,6 +29,7 @@ function CountStepper({
       value={value}
       onValueChange={(next) => onValueChange(next)}
       disabled={disabled}
+      readOnly={readOnly}
       className={className}
     >
       <NumberField.Group className="flex gap-1">

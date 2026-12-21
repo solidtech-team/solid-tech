@@ -196,7 +196,7 @@ function CountForm({
               value={countedQuantity}
               onValueChange={counted.onChange}
               onBlur={counted.onBlur}
-              disabled={isPending}
+              readOnly={isPending}
               aria-invalid={!!errors.countedQuantity}
               aria-describedby="stock-count-help"
             />
@@ -226,7 +226,7 @@ function CountForm({
           id={inputIds.note}
           rows={2}
           placeholder="Like 1 missing after Sunday count"
-          disabled={isPending}
+          readOnly={isPending}
           aria-invalid={!!errors.note}
           aria-describedby="stock-count-note-help"
           {...form.register("note")}
@@ -241,7 +241,14 @@ function CountForm({
         <Button type="button" variant="secondary" disabled={isPending} onClick={onCancel}>
           Cancel
         </Button>
-        <Button type="submit" disabled={isPending || isUnchanged} aria-busy={isPending}>
+        {/* Stays focusable while it saves, and the inputs above are read-only instead of disabled,
+            so a refused save leaves a keyboard user where they were. */}
+        <Button
+          type="submit"
+          disabled={isPending || isUnchanged}
+          focusableWhenDisabled
+          aria-busy={isPending}
+        >
           {isPending ? "Saving…" : "Save correction"}
         </Button>
       </DialogFooter>

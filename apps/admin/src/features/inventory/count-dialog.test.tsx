@@ -61,6 +61,10 @@ async function typeNote(value: string) {
 const press = (name: string) =>
   act(async () => dialog().querySelector<HTMLButtonElement>(`[aria-label="${name}"]`)!.click());
 
+/** Save stays focusable while it's off, so it says so with `aria-disabled`. */
+const isSaveOff = () =>
+  button(dialog(), "Save correction").getAttribute("aria-disabled") === "true";
+
 const save = () => act(async () => button(dialog(), "Save correction").click());
 
 afterEach(() => {
@@ -72,15 +76,49 @@ describe("CountDialog", () => {
   test("Save stays off until the count differs from the system", async () => {
     await openCountDialog(() => correction);
 
-    expect(button(dialog(), "Save correction").disabled).toBe(true);
+    expect(isSaveOff()).toBe(true);
     expect(result()).toBe("Same as the system, so there’s nothing to save.");
 
     await press("One fewer");
     expect(result()).toBe("Stock goes from 14 to 13−1");
-    expect(button(dialog(), "Save correction").disabled).toBe(false);
+    expect(isSaveOff()).toBe(false);
 
     await press("One more");
-    expect(button(dialog(), "Save correction").disabled).toBe(true);
+    expect(isSaveOff()).toBe(true);
+  });
+
+  test("pressing Save while it's off sends nothing", async () => {
+    const answer = vi.fn(() => correction);
+    await openCountDialog(answer);
+    await typeNote("Same count");
+
+    await save();
+
+    expect(answer).not.toHaveBeenCalled();
+  });
+
+  test("keeps the focus while it saves, and sends the count only once", async () => {
+    let refuse!: (answer: Response) => void;
+    const answer = vi.fn(() => new Promise<Response>((resolve) => (refuse = resolve)));
+    await openCountDialog(answer);
+    await press("One fewer");
+    await typeNote("1 missing");
+    const saveButton = button(dialog(), "Save correction");
+    saveButton.focus();
+
+    await save();
+    await act(async () => saveButton.click());
+
+    expect(saveButton.textContent).toBe("Saving…");
+    // A `disabled` control loses the focus in a real browser, so none of these may be.
+    const controls = [saveButton, note(), dialog().querySelector("input[inputmode]")!];
+    expect(controls.map((control) => control.matches(":disabled"))).toEqual([false, false, false]);
+    expect(note().readOnly).toBe(true);
+
+    await act(async () => refuse(problem(409, "STOCK_CHANGED")));
+    await waitForText(document.body, "The stock changed while you were counting.");
+    expect(document.activeElement).toBe(saveButton);
+    expect(answer).toHaveBeenCalledTimes(1);
   });
 
   test("saves the count, the number it was made against and the note", async () => {
@@ -152,6 +190,6 @@ describe("CountDialog", () => {
     await press("One fewer");
 
     expect(dialog().textContent).toContain("That’s fewer than the 2 reserved.");
-    expect(button(dialog(), "Save correction").disabled).toBe(false);
+    expect(isSaveOff()).toBe(false);
   });
 });
