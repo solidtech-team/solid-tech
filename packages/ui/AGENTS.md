@@ -45,8 +45,9 @@ steps outside the scale. shadcn role classes (`bg-muted`, `text-muted-foreground
    (`apps/admin/src/features/design-system/`).
 4. `pnpm check`, `pnpm lint:tokens`, `pnpm build:web`.
 
-Added so far: button, badge, input, label, field, card (the DESIGN.md "Panel"), table, tabs,
-separator, dialog, sheet, callout (shadcn `alert`; tones warning, danger, success, quiet),
+Added so far: button, badge, input, label, field, card (the DESIGN.md "Panel"), table (`numeric`
+on a number column's head and cells), price (every amount with "From" or an old price), skeleton,
+tabs, separator, dialog, sheet, callout (shadcn `alert`; tones warning, danger, success, quiet),
 error-summary (the callout at the top of a form: links to each wrong field and takes focus, or
 one notice), photo-tile (a square product photo, or the box outline), chip (`ChipGroup` with one `Chip`
 always selected), count-stepper (a whole number with One fewer / One more), dropdown-menu, slider (one

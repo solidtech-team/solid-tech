@@ -31,7 +31,8 @@ for (const t of tokens.color.tokens) {
   if (t.value.dark !== t.value.light || /^\{/.test(t.value.dark)) colorLines.push(`  dark-${t.name}: ${q(ref(t.value.dark, "dark-"))}`)
 }
 
-// Typography: every style in Manrope; "Tabular figures" in a style's usage means tnum.
+// Typography: every style in Manrope; "Tabular figures" in a style's usage means tnum. The format
+// has no word-spacing property, so `wordSpacing` only reaches tokens.css.
 const family = tokens.type.families.sans.split(",")[0].trim()
 const typeLines = []
 for (const group of tokens.type.groups) {
@@ -146,6 +147,7 @@ const typeUtilities = tokens.type.groups.flatMap((g) =>
       `  line-height: ${s.lineHeight};`,
       `  font-weight: ${s.fontWeight};`,
       `  letter-spacing: ${s.letterSpacing === "0" ? "0" : s.letterSpacing};`,
+      ...(s.wordSpacing ? [`  word-spacing: ${s.wordSpacing};`] : []),
       ...(/tabular figures/i.test(s.usage) ? ["  font-variant-numeric: tabular-nums;"] : []),
       ...(s.name === "overline" ? ["  text-transform: uppercase;"] : []),
       "}",
