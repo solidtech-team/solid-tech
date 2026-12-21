@@ -1,8 +1,9 @@
 # Storefront and POS redesign: the handoff
 
-Approved by Sothcheat on 2026-12-21, together with the [admin redesign](admin-redesign.md). Today
-both are placeholder pages, so nothing has to be migrated: each story builds its screen this way from
-the start. The rules and tokens are in [`DESIGN.md`](../../DESIGN.md); start with "Keeping things
+Approved by Sothcheat on 2026-12-21, together with the [admin redesign](admin-redesign.md). On
+`main` both are placeholder pages, so each story builds its screen this way from the start. The one
+exception is the product page: PR #155 (#51) built it to the older design before this one was approved,
+so it changes in a follow-up (gap 4). The rules and tokens are in [`DESIGN.md`](../../DESIGN.md); start with "Keeping things
 apart".
 
 Content, wording and flow still come from the Design canvas. This file replaces the canvas's widths,
@@ -250,13 +251,17 @@ These are gaps between the canvas and what the stories and database have. None b
 3. **"From"** needs the listing to say whether prices differ (STF-1 asks for it). The staff list needs the
    same; see slice 3 in the admin handoff.
 
-4. **Colour pictures need photos linked to variants** (CAT-5, #45), so #45 comes before the pictures. No
-   business rule, table or column changes: `docs/business-flow.md` (Photos) and `variant_images` already
-   say this. Until #45 is built, the product page works with text buttons. For the stories:
-   - **#51 (STF-2):** add #45 to "Depends on", and the criterion "Given colors with their own photos, when
-     the customer opens the product, then each color shows as its photo and name". The public product
-     response lists each variant's photos in order.
-   - **#45 (CAT-5):** the admin side is "Photos for each colour" in the
+4. **The product page changes in two follow-ups to #51.** PR #155 meets #51's criteria with the older
+   layout, so it doesn't wait for either of them.
+   - **The new layout,** after #155: the carousel in place of the photo with thumbnails under it (thumbnails
+     on the left from 1024), `page-max` in place of `content-max`, one stock line above Add to cart in place
+     of the badge beside the price, and "Added" on the button in place of the toast. Its API stays as it is.
+   - **Colour pictures and each variant's own photos,** after the new layout and CAT-5 (#45). No business
+     rule, table or column changes: `docs/business-flow.md` (Photos) and `variant_images` already say this.
+     The public product response gains each variant's photos in order. Criterion: "Given colors with their own
+     photos, when the customer opens the product, then each color shows as its photo and name, and picking
+     one shows that color's photos." Until then, colours stay text buttons.
+   - **#45 (CAT-5)** builds the API and the admin side: "Photos for each colour" in the
      [admin handoff](admin-redesign.md#new-and-edit-product).
    - **#74 (POS-1):** the variant search needs each variant's first photo, or the product's thumbnail.
 
@@ -269,8 +274,8 @@ because Price, the text fix and the skeleton are shared.
    the bar and the page share their edges.
 2. **Product card and category list** (STF-1, #50). *Check:* an 80-letter name, "From $1,234.50" and "Out of
    stock" on a 375px phone; nothing touches or gets cut off.
-3. **Product page** (STF-2, #51), with CAT-10's one-variant case (#141). Text buttons first; picture
-   options once #45 is in. *Check:* products with 0, 1, 2 and 10 photos at every width; the whole photo is in
+3. **Product page** (STF-2, #51), with CAT-10's one-variant case (#141). Two follow-ups to
+   PR #155, see gap 4: the new layout, then picture options once #45 is in. *Check:* products with 0, 1, 2 and 10 photos at every width; the whole photo is in
    view on a laptop; every photo and option reachable by keyboard; 8 colours on a 375px phone.
 4. **Cart** (STF-3, #52). *Check:* reload keeps the cart, with no flash of "empty".
 5. **Checkout and order page** (ORD-1, #64). *Check:* double tap makes one order; every state above.
