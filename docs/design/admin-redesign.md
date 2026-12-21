@@ -234,11 +234,12 @@ sheet.
 - **Columns:** Category (name, and the sub-category line it has today) · Products on sale (number) ·
   the row's one button: Sub-category on a main category in use, Unarchive on an archived one.
   Sub-categories indent 44px. The row opens the edit sheet, so there is no Edit button; the name is
-  the button a keyboard reaches.
+  the button a keyboard reaches. An archived row doesn't open, like a deactivated person's: its main
+  category may be archived too, and then a save is refused. It is unarchived first.
 - The table fills the card like every other; the name column takes the spare space.
 - **Sheet:** 520px, fields 16px apart, actions pinned at its bottom.
 - **States:** as today: Archive refused keeps its message in the sheet; a sub-category whose main
-  category is archived says "Unarchive Mice first." beside its disabled button.
+  category is archived says "Unarchive Mice first." under its name, and its Unarchive button is off.
 - **Below 768:** stacked rows: name, products on sale, and the row's button at the right.
 
 ### New and Edit product

@@ -196,7 +196,8 @@ export function CategorySheet({
             className="flex flex-1 flex-col overflow-hidden"
           >
             <div className="flex flex-1 flex-col gap-6 overflow-y-auto overscroll-contain p-6">
-              <ErrorSummary {...summary}>
+              {/* While it's empty it still takes a gap; the margin gives that back. */}
+              <ErrorSummary {...summary} className="not-has-data-[slot=error-summary]:-mb-6">
                 {summary.notice?.kind === "offline" && (
                   <Button
                     type="button"
@@ -209,7 +210,7 @@ export function CategorySheet({
                 )}
               </ErrorSummary>
 
-              <FieldGroup>
+              <FieldGroup className="gap-4">
                 <Field data-invalid={!!errors.name}>
                   <FieldLabel htmlFor="category-name">Name</FieldLabel>
                   <Input
