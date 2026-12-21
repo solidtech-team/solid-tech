@@ -163,8 +163,7 @@ function CountForm({
 
   return (
     <form noValidate onSubmit={submitForm} className="flex flex-col gap-5">
-      {/* While it's empty it still takes a gap; the margin gives that back. */}
-      <ErrorSummary {...summary} className="not-has-data-[slot=error-summary]:-mb-5">
+      <ErrorSummary {...summary}>
         {summary.notice?.kind === "offline" && (
           <Button type="button" variant="secondary" size="sm" onClick={() => void submitForm()}>
             Try again

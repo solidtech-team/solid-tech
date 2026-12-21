@@ -1,5 +1,4 @@
 import { createFileRoute } from "@tanstack/react-router";
-import { PlaceholderPage } from "@/components/placeholder-page";
 import { SettingsHeader } from "@/components/settings-header";
 
 // Thin route: store settings arrive with SET-2 (#90). The shared header gives admins a direct
@@ -7,8 +6,8 @@ import { SettingsHeader } from "@/components/settings-header";
 export const Route = createFileRoute("/_app/settings")({
   component: () => (
     <div className="flex flex-col gap-4">
-      <SettingsHeader subtitle="Store rules and staff accounts." />
-      <PlaceholderPage title="Store rules" note="Store settings arrive with SET-2." />
+      <SettingsHeader />
+      <p className="type-body-sm text-ink-muted">Store settings arrive with SET-2.</p>
     </div>
   ),
 });
