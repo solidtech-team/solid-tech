@@ -1,5 +1,4 @@
 import {
-  problemNotice,
   useListStaffCategories,
   useListStaffProducts,
   useSearchAdminVariants,
@@ -9,14 +8,6 @@ import {
 } from "@solid-tech/api-client";
 import { Badge } from "@solid-tech/ui/components/badge";
 import { Button, buttonVariants } from "@solid-tech/ui/components/button";
-import {
-  Callout,
-  CalloutActions,
-  CalloutDescription,
-  CalloutTitle,
-  NoticeIcon,
-  noticeTone,
-} from "@solid-tech/ui/components/callout";
 import { Card } from "@solid-tech/ui/components/card";
 import { PhotoTile } from "@solid-tech/ui/components/photo-tile";
 import { Select } from "@solid-tech/ui/components/select";
@@ -32,6 +23,7 @@ import { Link, useNavigate } from "@tanstack/react-router";
 import { PackageIcon, PlusIcon } from "lucide-react";
 import type { MouseEvent } from "react";
 import { AddAction } from "@/components/add-action";
+import { LoadError } from "@/components/load-error";
 import { Pager } from "@/components/pager";
 import { SearchBox } from "@/components/search-box";
 import { ProductsHeader } from "@/features/catalog/products-header";
@@ -112,12 +104,12 @@ export function ProductsPage({
     : undefined;
 
   const subtitle = isSearching
-    ? variantSearchQuery.isSuccess
+    ? searchData
       ? `${searchTotalItems} matching ${searchTotalItems === 1 ? "variant" : "variants"} for "${trimmedQuery}".`
       : isAdmin
         ? `Searching variants for "${trimmedQuery}"…`
         : `Searching active variants for "${trimmedQuery}"…`
-    : productsQuery.isSuccess
+    : data
       ? `${totalItems} ${totalItems === 1 ? "product" : "products"} in the catalog.`
       : "Browse products, prices and live stock.";
 
@@ -137,21 +129,15 @@ export function ProductsPage({
 
   const handleClearSearch = () => updateSearch({ q: "", page: 0 });
 
-  const activeError = isSearching
-    ? variantSearchQuery.isError
-      ? variantSearchQuery.error
-      : null
-    : productsQuery.isError
-      ? productsQuery.error
-      : null;
+  const activeQuery = isSearching ? variantSearchQuery : productsQuery;
 
   const toolbarSummary = isSearching
-    ? variantSearchQuery.isSuccess
+    ? searchData
       ? searchTotalItems === 0
         ? "No matching variants"
         : `Showing ${searchItems.length} of ${searchTotalItems} variants`
       : "Searching variants…"
-    : productsQuery.isSuccess
+    : data
       ? totalItems === 0
         ? "No products yet"
         : `Showing ${items.length} of ${totalItems}`
@@ -161,7 +147,7 @@ export function ProductsPage({
     <div className="flex max-w-content-max flex-col gap-6">
       <ProductsHeader
         subtitle={subtitle}
-        productsCount={productsQuery.isSuccess ? totalItems : undefined}
+        productsCount={data ? totalItems : undefined}
         categoriesCount={activeCategoriesCount}
         actions={isAdmin ? <AddAction label="New product" to="/products/new" /> : undefined}
       />
@@ -204,16 +190,15 @@ export function ProductsPage({
           </div>
         </div>
 
-        {activeError ? (
-          <div className="p-5">
-            <ProductsError
-              error={activeError}
-              onRetry={() =>
-                void (isSearching ? variantSearchQuery.refetch() : productsQuery.refetch())
-              }
-            />
-          </div>
-        ) : isSearching ? (
+        {activeQuery.isError && (
+          <LoadError
+            error={activeQuery.error}
+            isStale={activeQuery.data !== undefined}
+            isRetrying={activeQuery.isFetching}
+            onRetry={() => void activeQuery.refetch()}
+          />
+        )}
+        {activeQuery.isError && !activeQuery.data ? null : isSearching ? (
           <VariantSearchResults
             items={searchItems}
             isAdmin={isAdmin}
@@ -470,21 +455,5 @@ function EmptyProducts({ isAdmin }: { isAdmin: boolean }) {
         </Link>
       )}
     </div>
-  );
-}
-
-function ProductsError({ error, onRetry }: { error: unknown; onRetry: () => void }) {
-  const notice = problemNotice(error);
-  return (
-    <Callout tone={noticeTone(notice.kind)}>
-      <NoticeIcon kind={notice.kind} strokeWidth={2} />
-      <CalloutTitle>{notice.title}</CalloutTitle>
-      <CalloutDescription>{notice.description}</CalloutDescription>
-      <CalloutActions>
-        <Button type="button" variant="secondary" size="sm" onClick={onRetry}>
-          Try again
-        </Button>
-      </CalloutActions>
-    </Callout>
   );
 }

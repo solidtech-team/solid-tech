@@ -29,15 +29,16 @@ function stockPage(items: StockItem[], more: Partial<StockPage> = {}): StockPage
 }
 
 /** Opens the app at `url`; `answer` gets each stock request's search parameters. */
-async function openStock(url: string, answer: (params: URLSearchParams) => StockPage) {
-  vi.stubGlobal("fetch", (input: RequestInfo | URL) => {
+async function openStock(
+  url: string,
+  answer: (params: URLSearchParams) => StockPage | Promise<StockPage>,
+) {
+  vi.stubGlobal("fetch", async (input: RequestInfo | URL) => {
     const requested = new URL(input instanceof Request ? input.url : String(input), "http://x");
-    return Promise.resolve(
-      jsonResponse(
-        requested.pathname === "/api/v1/staff/session"
-          ? { id: 1, fullName: "Sok", username: "sok", role: "employee", mustChangePassword: false }
-          : answer(requested.searchParams),
-      ),
+    return jsonResponse(
+      requested.pathname === "/api/v1/staff/session"
+        ? { id: 1, fullName: "Sok", username: "sok", role: "employee", mustChangePassword: false }
+        : await answer(requested.searchParams),
     );
   });
   const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } });
@@ -56,7 +57,7 @@ async function openStock(url: string, answer: (params: URLSearchParams) => Stock
       </QueryClientProvider>,
     );
   });
-  return { container, router };
+  return { container, router, queryClient };
 }
 
 function button(container: HTMLElement, name: string): HTMLButtonElement {
@@ -136,6 +137,63 @@ describe("StockPage", () => {
     expect(router.state.location.search).toEqual({ q: "mouse", show: "out" });
     expect(button(container, "Out of stock").getAttribute("aria-pressed")).toBe("true");
     expect(button(container, "All").getAttribute("aria-pressed")).toBe("false");
+  });
+
+  test("while a filter loads, the old rows stay but not the old count", async () => {
+    const { container } = await openStock("/stock", (params) =>
+      params.get("show") === "out" ? new Promise(() => {}) : stockPage([mouse]),
+    );
+    await waitForText(container, "1 variant.");
+
+    await act(async () => button(container, "Out of stock").click());
+
+    expect(container.textContent).toContain("Smallwolf Mouse");
+    expect(container.querySelector("[role=status]")?.textContent).toBe("Loading stock…");
+  });
+
+  test("while a filter loads, an empty list doesn't claim the new filter is empty", async () => {
+    const { container } = await openStock("/stock?show=reserved", (params) =>
+      params.get("show") === "reserved" ? stockPage([]) : new Promise(() => {}),
+    );
+    await waitForText(container, "Nothing is reserved");
+
+    await act(async () => button(container, "Out of stock").click());
+
+    expect(container.textContent).not.toContain("Nothing is out of stock");
+    expect(container.textContent).toContain("Loading stock…");
+  });
+
+  test("a failed refresh keeps the list and says it may be out of date", async () => {
+    let online = true;
+    const { container, queryClient } = await openStock("/stock", () =>
+      online ? stockPage([mouse]) : Promise.reject(new TypeError("Failed to fetch")),
+    );
+    await waitForText(container, "Smallwolf Mouse");
+
+    online = false;
+    await act(() => queryClient.refetchQueries());
+    await waitForText(container, "This list may be out of date.");
+    expect(container.textContent).toContain("Smallwolf Mouse");
+    expect(container.textContent).toContain("1 variant.");
+
+    online = true;
+    await act(async () => button(container, "Try again").click());
+    await act(() =>
+      vi.waitFor(() => expect(container.textContent).not.toContain("may be out of date")),
+    );
+    expect(container.textContent).toContain("Smallwolf Mouse");
+  });
+
+  test("a first load that fails shows only the error", async () => {
+    const { container } = await openStock("/stock", () =>
+      Promise.reject(new TypeError("Failed to fetch")),
+    );
+
+    await waitForText(container, "Try again");
+
+    expect(container.textContent).not.toContain("may be out of date");
+    expect(container.textContent).not.toContain("Loading stock…");
+    expect(container.querySelector("table")).toBeNull();
   });
 
   test("pressing the selected filter again keeps it selected", async () => {

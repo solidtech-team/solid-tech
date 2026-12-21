@@ -1,19 +1,6 @@
-import {
-  problemNotice,
-  useListStock,
-  type StockFilter,
-  type StockItem,
-} from "@solid-tech/api-client";
+import { useListStock, type StockFilter, type StockItem } from "@solid-tech/api-client";
 import { Badge } from "@solid-tech/ui/components/badge";
 import { Button, buttonVariants } from "@solid-tech/ui/components/button";
-import {
-  Callout,
-  CalloutActions,
-  CalloutDescription,
-  CalloutTitle,
-  NoticeIcon,
-  noticeTone,
-} from "@solid-tech/ui/components/callout";
 import { Card } from "@solid-tech/ui/components/card";
 import { Chip, ChipGroup } from "@solid-tech/ui/components/chip";
 import { PhotoTile } from "@solid-tech/ui/components/photo-tile";
@@ -29,6 +16,7 @@ import { keepPreviousData } from "@tanstack/react-query";
 import { Link, useNavigate } from "@tanstack/react-router";
 import { PackageIcon, SearchIcon } from "lucide-react";
 import type { ReactNode } from "react";
+import { LoadError } from "@/components/load-error";
 import { Pager } from "@/components/pager";
 import { SearchBox } from "@/components/search-box";
 import { useStaffSession } from "@/lib/staff-session";
@@ -49,6 +37,7 @@ export function StockPage({ q, show, page }: { q: string; show: StockFilter; pag
   const stockQuery = useListStock(
     { q: query, show, page, size: PAGE_SIZE },
     // The old rows stay, dimmed, while a new search or filter loads, so the page doesn't jump.
+    // Their count and empty state don't: they would describe the new search wrongly.
     { query: { placeholderData: keepPreviousData } },
   );
 
@@ -72,10 +61,10 @@ export function StockPage({ q, show, page }: { q: string; show: StockFilter; pag
       <header className="flex flex-col gap-1">
         <h1 className="type-headline text-balance text-ink">Stock</h1>
         <p role="status" className="type-body-sm text-pretty text-ink-muted">
-          {stockQuery.isError
-            ? "On hand, reserved and available for every variant."
-            : data
-              ? summary(data.totalItems, show, query)
+          {data && !stockQuery.isPlaceholderData
+            ? summary(data.totalItems, show, query)
+            : stockQuery.isError
+              ? "On hand, reserved and available for every variant."
               : "Loading stock…"}
         </p>
       </header>
@@ -102,11 +91,16 @@ export function StockPage({ q, show, page }: { q: string; show: StockFilter; pag
           </ChipGroup>
         </div>
 
-        {stockQuery.isError ? (
-          <div className="p-5">
-            <StockError error={stockQuery.error} onRetry={() => void stockQuery.refetch()} />
-          </div>
-        ) : !data ? (
+        {stockQuery.isError && (
+          <LoadError
+            error={stockQuery.error}
+            isStale={data !== undefined}
+            isRetrying={stockQuery.isFetching}
+            onRetry={() => void stockQuery.refetch()}
+          />
+        )}
+        {stockQuery.isError && !data ? null : !data ||
+          (stockQuery.isPlaceholderData && data.items.length === 0) ? (
           <p className="px-5 py-8 type-body-sm text-ink-muted">Loading stock…</p>
         ) : (
           <div
@@ -378,21 +372,5 @@ function EmptyState({
       <p className="max-w-sm type-body-sm text-pretty text-ink-muted">{children}</p>
       {action}
     </div>
-  );
-}
-
-function StockError({ error, onRetry }: { error: unknown; onRetry: () => void }) {
-  const notice = problemNotice(error);
-  return (
-    <Callout tone={noticeTone(notice.kind)}>
-      <NoticeIcon kind={notice.kind} strokeWidth={2} />
-      <CalloutTitle>{notice.title}</CalloutTitle>
-      <CalloutDescription>{notice.description}</CalloutDescription>
-      <CalloutActions>
-        <Button variant="secondary" size="sm" onClick={onRetry}>
-          Try again
-        </Button>
-      </CalloutActions>
-    </Callout>
   );
 }

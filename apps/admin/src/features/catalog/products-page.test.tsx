@@ -73,6 +73,7 @@ async function renderProductsRoute({
   return {
     container,
     fetchSpy: spy,
+    queryClient,
     unmount: () => act(async () => root.unmount()),
   };
 }
@@ -214,6 +215,34 @@ describe("ProductsPage variant search", () => {
       vi.waitFor(() => expect(container.textContent).toContain("/p/smallwolf-mouse")),
     );
 
+    await unmount();
+  });
+
+  test.each([
+    { list: "products", initialEntry: "/products", count: "1 product in the catalog." },
+    { list: "search results", initialEntry: "/products?q=mouse", count: "1 matching variant" },
+  ])("a failed refresh keeps the $list and says so", async ({ initialEntry, count }) => {
+    let online = true;
+    const { container, queryClient, unmount } = await renderProductsRoute({
+      initialEntry,
+      fetchMock: (url) => {
+        if (!online) throw new TypeError("Failed to fetch");
+        const item = url.includes("/variants/search")
+          ? { variantId: 42, productId: 7, productName: "Smallwolf Mouse", price: "29.00" }
+          : { id: 7, name: "Smallwolf Mouse", isActive: true, defaultPrice: "29.00" };
+        return jsonResponse({ items: [item], page: 0, size: 20, totalItems: 1, totalPages: 1 });
+      },
+    });
+    await act(() => vi.waitFor(() => expect(container.textContent).toContain(count)));
+
+    online = false;
+    await act(() => queryClient.refetchQueries());
+
+    await act(() =>
+      vi.waitFor(() => expect(container.textContent).toContain("This list may be out of date.")),
+    );
+    expect(container.textContent).toContain("Smallwolf Mouse");
+    expect(container.textContent).toContain(count);
     await unmount();
   });
 

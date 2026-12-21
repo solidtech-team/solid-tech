@@ -191,7 +191,7 @@ class StockApiTest {
     @Test
     @WithMockUser(roles = "EMPLOYEE")
     void anEmployeeDoesNotSeeArchivedVariants() {
-        createArchivedVariant("Archived arm");
+        createArchivedVariant("Archived arm", 2);
         createVariant("Monitor arm", 3);
 
         assertProductNames(mvc.get().uri("/api/v1/staff/stock"), "Monitor arm");
@@ -200,13 +200,25 @@ class StockApiTest {
     @Test
     @WithMockUser(roles = "ADMIN")
     void anAdminSeesArchivedVariantsAfterTheActiveOnes() {
-        createArchivedVariant("Archived arm");
+        createArchivedVariant("Archived arm", 2);
         createVariant("Monitor arm", 3);
 
         var answer = mvc.get().uri("/api/v1/staff/stock");
 
         assertProductNames(answer, "Monitor arm", "Archived arm");
         assertThat(answer).bodyJson().extractingPath("$.items[1].isActive").isEqualTo(false);
+    }
+
+    @Test
+    @WithMockUser(roles = "ADMIN")
+    void anAdminsOutFilterListsArchivedVariantsAfterTheActiveOnes() {
+        createArchivedVariant("Archived arm", 0);
+        createArchivedVariant("Archived mouse", 2);
+        createVariant("Monitor arm", 0);
+
+        var answer = mvc.get().uri("/api/v1/staff/stock").param("show", "out");
+
+        assertProductNames(answer, "Monitor arm", "Archived arm");
     }
 
     @Test
@@ -246,8 +258,8 @@ class StockApiTest {
         return variantId;
     }
 
-    private void createArchivedVariant(String productName) {
-        long variantId = createVariant(productName, 2);
+    private void createArchivedVariant(String productName, int onHand) {
+        long variantId = createVariant(productName, onHand);
         jdbc.sql("update product_variants set is_active = false where id = :id")
                 .param("id", variantId)
                 .update();
