@@ -16,7 +16,7 @@
   --color-shelf: #f0f4fa;
   --color-shelf-deep: #e1e8f3;
   --color-line: #dde3ec;
-  --color-line-strong: #8a95a8;
+  --color-line-strong: #828da1;
   --color-ink: #1e2a3a;
   --color-ink-muted: #566173;
   --color-ink-faint: #647083;
@@ -48,6 +48,12 @@
   --spacing-control-lg: 52px;
   --spacing-topbar: 56px;
   --spacing-content-max: 1200px;
+  --spacing-control-md-dense: 40px;
+  --spacing-control-sm-dense: 32px;
+  --spacing-page-max: 1760px;
+  --spacing-side-panel: 384px;
+  --spacing-sidebar: 232px;
+  --spacing-rail: 80px;
 }
 
 @theme inline {
@@ -65,7 +71,7 @@
 }
 
 /* Always generate every type style, so pages can pick one by name (the design-system page). */
-@source inline("type-display type-headline type-title type-body-lg type-body type-body-sm type-label type-caption type-caption-strong type-overline type-price type-price-lg type-khr type-khr-lg type-number-md type-stat type-amount-xl");
+@source inline("type-hero type-display type-headline type-title type-page-title type-section-title type-body-lg type-body type-body-sm type-label type-caption type-caption-strong type-overline type-price type-price-lg type-khr type-khr-lg type-number-md type-stat type-amount-xl");
 
 /* Light values again, for a light island (the POS) inside the dark admin. */
 .light {
@@ -79,7 +85,7 @@
   --color-shelf: #f0f4fa;
   --color-shelf-deep: #e1e8f3;
   --color-line: #dde3ec;
-  --color-line-strong: #8a95a8;
+  --color-line-strong: #828da1;
   --color-ink: #1e2a3a;
   --color-ink-muted: #566173;
   --color-ink-faint: #647083;
@@ -149,6 +155,14 @@
   color-scheme: dark;
 }
 
+@utility type-hero {
+  font-family: var(--font-sans);
+  font-size: 64px;
+  line-height: 68px;
+  font-weight: 800;
+  letter-spacing: -0.03em;
+}
+
 @utility type-display {
   font-family: var(--font-sans);
   font-size: 40px;
@@ -168,6 +182,22 @@
 @utility type-title {
   font-family: var(--font-sans);
   font-size: 20px;
+  line-height: 26px;
+  font-weight: 700;
+  letter-spacing: -0.01em;
+}
+
+@utility type-page-title {
+  font-family: var(--font-sans);
+  font-size: 24px;
+  line-height: 32px;
+  font-weight: 700;
+  letter-spacing: -0.015em;
+}
+
+@utility type-section-title {
+  font-family: var(--font-sans);
+  font-size: 18px;
   line-height: 26px;
   font-weight: 700;
   letter-spacing: -0.01em;
@@ -277,8 +307,8 @@
 
 @utility type-stat {
   font-family: var(--font-sans);
-  font-size: 32px;
-  line-height: 38px;
+  font-size: 28px;
+  line-height: 36px;
   font-weight: 700;
   letter-spacing: -0.015em;
   font-variant-numeric: tabular-nums;

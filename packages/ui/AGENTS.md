@@ -18,15 +18,15 @@ Import from the apps: `import { Button } from "@solid-tech/ui/components/button"
 
 ## Tokens in code
 
-| DESIGN.md                                      | Tailwind class                                                                                                        |
-| ---------------------------------------------- | --------------------------------------------------------------------------------------------------------------------- |
-| Colour `surface`, `ink`, `primary`, ...        | `bg-surface`, `text-ink`, `border-line`, `bg-primary`, `text-on-primary`                                              |
-| Type style `label`, `body-sm`, `price-lg`, ... | `type-label`, `type-body-sm`, `type-price-lg` (sets size, line height, weight, tracking; numbers get tabular figures) |
-| Spacing `1`–`16`                               | `p-4`, `gap-3`, ... only these steps: 0, 1, 2, 3, 4, 5, 6, 8, 10, 12, 16                                              |
-| Sizes                                          | `h-control-md`, `h-control-sm`, `h-control-lg`, `size-tap-target`, `h-topbar`, `max-w-content-max`                    |
-| Radius                                         | `rounded-sm` 4px, `rounded-md` 6px, `rounded-lg` 10px, `rounded-full`                                                 |
-| Shadow                                         | `shadow-border`, `shadow-border-hover`, `shadow-pop`, `shadow-sheet`                                                  |
-| Dark theme (admin only)                        | `.dark` on `<html>`; a `.light` element inside it stays light (the POS)                                               |
+| DESIGN.md                                      | Tailwind class                                                                                                                                              |
+| ---------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Colour `surface`, `ink`, `primary`, ...        | `bg-surface`, `text-ink`, `border-line`, `bg-primary`, `text-on-primary`                                                                                    |
+| Type style `label`, `body-sm`, `price-lg`, ... | `type-label`, `type-body-sm`, `type-price-lg` (sets size, line height, weight, tracking; numbers get tabular figures)                                       |
+| Spacing `1`–`16`                               | `p-4`, `gap-3`, ... only these steps: 0, 1, 2, 3, 4, 5, 6, 8, 10, 12, 16                                                                                    |
+| Sizes                                          | `h-control-md`, `h-control-sm`, `h-control-lg`, `size-tap-target`, `h-topbar`, `max-w-page-max`, `max-w-content-max`, `w-side-panel`, `w-sidebar`, `w-rail` |
+| Radius                                         | `rounded-sm` 4px, `rounded-md` 6px, `rounded-lg` 10px, `rounded-full`                                                                                       |
+| Shadow                                         | `shadow-border`, `shadow-border-hover`, `shadow-pop`, `shadow-sheet`                                                                                        |
+| Dark theme (admin only)                        | `.dark` on `<html>`; a `.light` element inside it stays light (the POS)                                                                                     |
 
 Tailwind's own palette, radii, shadows and text sizes are switched off, and `pnpm lint:tokens`
 (CI) rejects arbitrary values (`p-[13px]`), colour literals, `text-sm`-style sizes and spacing

@@ -14,7 +14,7 @@ colors:
   shelf: "#f0f4fa"
   shelf-deep: "#e1e8f3"
   line: "#dde3ec"
-  line-strong: "#8a95a8"
+  line-strong: "#828da1"
   ink: "#1e2a3a"
   ink-muted: "#566173"
   ink-faint: "#647083"
@@ -63,6 +63,12 @@ colors:
   dark-scrim: "rgba(0,0,0,0.6)"
   dark-photo-edge: "rgba(255,255,255,0.1)"
 typography:
+  hero:
+    fontFamily: "Manrope"
+    fontSize: 64px
+    fontWeight: 800
+    lineHeight: 68px
+    letterSpacing: -0.03em
   display:
     fontFamily: "Manrope"
     fontSize: 40px
@@ -78,6 +84,18 @@ typography:
   title:
     fontFamily: "Manrope"
     fontSize: 20px
+    fontWeight: 700
+    lineHeight: 26px
+    letterSpacing: -0.01em
+  page-title:
+    fontFamily: "Manrope"
+    fontSize: 24px
+    fontWeight: 700
+    lineHeight: 32px
+    letterSpacing: -0.015em
+  section-title:
+    fontFamily: "Manrope"
+    fontSize: 18px
     fontWeight: 700
     lineHeight: 26px
     letterSpacing: -0.01em
@@ -160,9 +178,9 @@ typography:
     fontFeature: "\"tnum\" 1"
   stat:
     fontFamily: "Manrope"
-    fontSize: 32px
+    fontSize: 28px
     fontWeight: 700
-    lineHeight: 38px
+    lineHeight: 36px
     letterSpacing: -0.015em
     fontFeature: "\"tnum\" 1"
   amount-xl:
@@ -194,6 +212,12 @@ spacing:
   control-lg: 52px
   topbar: 56px
   content-max: 1200px
+  control-md-dense: 40px
+  control-sm-dense: 32px
+  page-max: 1760px
+  side-panel: 384px
+  sidebar: 232px
+  rail: 80px
 components:
   button-primary:
     backgroundColor: "{colors.primary}"
@@ -330,9 +354,17 @@ The rules every screen follows: storefront, POS and admin. This file is the repo
 (direction C, Manrope), in Google's [DESIGN.md format](https://github.com/google-labs-code/design.md).
 The screens are drawn on the Design canvas; build to the artboard for your screen and to this file.
 
+**Redesigned on 2026-12-21** (admin, storefront and POS). The layout of every screen is in
+[`docs/design/admin-redesign.md`](docs/design/admin-redesign.md) and
+[`docs/design/storefront-pos-redesign.md`](docs/design/storefront-pos-redesign.md). The canvas
+still shows the older sizes, widths and column orders. For those, this file and the two handoffs
+win; use the artboard for content, wording and flow, and ask about anything else that disagrees.
+
 - **Tokens** (the block at the top) are generated from `docs/design/tokens.json`, the Design
   System's own export. To change one, change it in the Design System, copy its `tokens.json`
   over `docs/design/tokens.json`, and run `pnpm design:tokens`. Never type a value into a screen.
+  Since the redesign, the repo's `tokens.json` is ahead of the Design System: don't copy the
+  export over it until the Design System has the same values.
 - **`docs/design/components.css`** is the Design System's reference CSS for its components
   (`st-btn`, `st-chip`, ...). It shows the exact values and states; the apps build the same
   components with shadcn in `packages/ui`, not with these classes.
@@ -360,8 +392,8 @@ warm kraft note for deals.
 | Admin | Admins | Laptops and phones | Light and dark |
 | Social posts (Canva) | Anyone on Facebook and Telegram | 1080 × 1080, 1080 × 1350, 1080 × 1920 | Light |
 
-Design mobile first: the phone layout, then `min-width` breakpoints at 768px and 1024px
-(Tailwind's `md` and `lg`); Responsive, under Layout, has the rules. English only in the apps; Khmer appears only in the Khmer logo
+Design mobile first: the phone layout, then `min-width` breakpoints at 768, 1024, 1280 and 1536px
+(Tailwind's `md`, `lg`, `xl` and `2xl`); Responsive, under Layout, has the rules. English only in the apps; Khmer appears only in the Khmer logo
 lockup.
 
 ### Voice
@@ -397,13 +429,18 @@ Write like the person at the counter who knows every product: plain, specific an
 
 - Every amount on screen comes from the API. The browser never calculates a price, total, fee,
   discount or riel amount, and never holds the exchange rate.
-- USD everywhere: whole dollars without decimals (`$45`), anything else with two (`$5.50`, never
-  `$5.5`).
+- USD everywhere. A price on its own (a product card, the product page) drops empty
+  decimals: `$45`, but `$5.50`, never `$5.5`. Amounts that line up under each other (table
+  columns, cart and order lines, totals, receipts) always have two: `$45.00`.
+- Counts and amounts from 1,000 up have a thousands comma: `1,234`.
+- **"From" means the variants' prices differ**, and the price is the lowest one. When every variant
+  costs the same, show the price alone. How to set it: Price, under Components.
 - Riel is a second line under the USD total, in the `khr` style (`khr-lg` under a `price-lg`
   total) and `ink-muted`: thousands commas and `៛` after the number, `328,000៛`. It appears on
   totals at checkout (storefront and POS) and on admin payments. Show the server's value as it is
   (the server suggests riel rounded up to 100).
-- Prices use `price` or `price-lg`, with tabular figures. A discounted line shows the old price
+- Prices use `price` or `price-lg` on the storefront and the POS, and `label` in admin tables,
+  with tabular figures. A discounted line shows the old price
   (struck through, `body-sm` weight 500, `ink-muted`) above the new one, only for a real price
   change or a bundle the API reports.
 - Payment methods are cash, ABA and exchange credit (`docs/business-flow.md`). No ACLEDA, Wing
@@ -429,6 +466,8 @@ Write like the person at the counter who knows every product: plain, specific an
   tag in posts, always with `on-kraft` text, never white. `kraft-strong` is kraft as text, for a
   deal named in a line ("Bundle price applied"). Kraft never fills a button, link, background or
   heading.
+- **Amber means "act on this", blue means "act here" or "selected".** A plain fact is `neutral`: a
+  staff role, a count correction, a sale.
 - **Status colours mean state, and always come with a word.** `success`: in stock, paid,
   completed, arrived. `warning`: low stock, waiting for payment, needs costs. `danger`: out of
   stock, cancelled, failed, expired. Badges also take `primary` (brand) for something held or on
@@ -437,6 +476,8 @@ Write like the person at the counter who knows every product: plain, specific an
   mark and the box motif only, never interface elements.
 - **Overlays.** `scrim` behind sheets and dialogs. `photo-edge` is a 1px inset outline on product
   photo tiles, so the pale shelf keeps its edge on a white page.
+- **Hover** on a white ground (a table row, a sidebar item, a menu item) is `shelf`.
+  `surface-sunken` on white is too faint to see.
 - **Dark theme is the admin's only.** The `dark-*` tokens are the dark values of the token with
   the same name (`dark-surface` is `surface` in dark); a token with no `dark-*` twin is the same in
   both themes. The storefront and the POS are always light: they set `color-scheme: light` and
@@ -448,17 +489,32 @@ Write like the person at the counter who knows every product: plain, specific an
 
 - One family: **Manrope** (Google Fonts, also in Canva), weights 400 to 800. No second typeface
   anywhere, posts included.
-- Use the styles by name: `display` 40, `headline` 28, `title` 20, `body-lg` 18, `body` 16,
-  `body-sm` 14, `label` 14 semibold, `caption` 12, `caption-strong` 12 semibold (short labels on
-  a coloured fill), `overline` 12 bold uppercase; numbers in `price`, `price-lg`, `khr`,
-  `khr-lg`, `stat`, `number-md` (stepper counts, report totals) and `amount-xl` (POS amount due
-  and change only). No style changes size with the screen width, `display` included.
+- **The apps set two things for Manrope** in `packages/ui/src/styles/globals.css`. No
+  `ascent-override` or `descent-override`: the font's own metrics centre capital letters beside
+  an icon, and the overrides lifted them 1px. And wider word spacing, because Manrope's space is
+  narrow (0.20em) and small text runs together: `0.05em` on the page, `0.1em` on the 12px styles.
+- Use the styles by name:
+
+  | Use | Admin | Storefront and POS |
+  | --- | --- | --- |
+  | Page title | `page-title` 24 | `headline` 28 (the POS top bar: `title` 20) |
+  | Card, sheet, dialog or section title | `section-title` 18 | `title` 20 |
+  | Hero headline | none | `display` 40; `hero` 64 from `xl`. One per screen |
+  | Text | `body-sm` 14 | `body` 16; `body-lg` 18 for descriptions |
+  | Buttons, labels, chips, tabs, product names | `label` 14 semibold | the same |
+  | Metadata, help, badges | `caption` 12, `caption-strong` 12 on a fill | the same |
+  | Price | `label`, tabular | `price` 18, `price-lg` 28 |
+  | Big figure | `stat` 28 | `price-lg` 28, `amount-xl` 48 (POS amount due and change) |
+
+  `khr` and `khr-lg` are the riel lines, and `number-md` is a stepper count or a report total.
+  No style changes size with the screen width. The storefront's highlight is the one place that
+  swaps style: `display`, then `hero` from `xl`.
 - Every size on a screen is one of these styles. A size that isn't: ask, don't type the value.
-- `display`: one per screen (storefront highlight). `headline`: page titles. `title`: section,
-  card and sheet titles. `label`: buttons, form labels, chips, tabs, product names in cards.
-- Inputs use `body` (16px), so iPhones don't zoom into the field.
-- Every number that changes or lines up uses tabular figures (`font-variant-numeric:
-  tabular-nums`): prices, stock counts, stats, table columns.
+- Input text is 16px (`body`) on every touch screen, so iPhones don't zoom into the field, and
+  14px (`body-sm`) in the admin with a mouse from `lg` up.
+- Numbers that line up in a column, or change in place, use tabular figures
+  (`font-variant-numeric: tabular-nums`): prices, stock counts, stats, totals. Numbers inside a
+  sentence, a date or a time don't: tabular figures leave gaps there ("Today 2 1:1 4").
 - Running text stays under 65 characters per line. Headings use `text-wrap: balance`;
   descriptions, captions and card text use `text-wrap: pretty`.
 - `overline` belongs to social posts. In the apps, never put a small label above a heading.
@@ -468,57 +524,125 @@ Write like the person at the counter who knows every product: plain, specific an
 - Spacing runs on a 4px grid, the `spacing` tokens `1` to `16` (4px to 64px). They are the same
   steps as Tailwind's spacing scale (`p-4` is 16px); steps that aren't tokens (`7`, `9`, `11`,
   `14`) and arbitrary values (`p-[13px]`) are not used.
-- Page gutter: `4` (16px) on phones, `8` (32px) on laptops. Content is at most `content-max`
-  (1200px) wide.
-- Anything tappable is at least `tap-target` (44px) in both directions, on every surface. A
-  control drawn smaller (chips and small buttons at 36px) extends its hit area to 44px with an
-  invisible pseudo-element; two hit areas never overlap.
-- Controls: `control-md` (44px) for buttons, inputs and selects; `control-sm` (36px) for chips and
-  compact buttons in tables; `control-lg` (52px) for the one big action (Add to cart on the product
-  page, Charge on the POS). The storefront top bar and the admin header are `topbar` (56px).
+- **Page gutter:** `4` (16px) below `md`, `8` (32px) from `md` up.
+- **Page width.** A page fills the screen between its gutters, up to `page-max` (1760px), and is
+  centred only beyond that. Every admin page starts at the same left edge. Three things are
+  narrower: the storefront's cart, checkout and order pages (`content-max`, 1200px), sign-in
+  cards (440px), and dialogs and sheets. The POS sale has no maximum.
+- **Between blocks:** `4` (16px) between admin cards and between the parts of a page header, `6`
+  (24px) above the first one from `md` up; `10` (40px) between storefront sections, `12` (48px)
+  from `lg` up.
+- **Control heights:**
+
+  | | Touch, storefront, POS | Admin, mouse, from `lg` |
+  | --- | --- | --- |
+  | Button, input, select, menu item | 44px `control-md` | 40px `control-md-dense` |
+  | Chip, small button | 36px `control-sm` | 32px `control-sm-dense` |
+  | The one big action | 52px `control-lg` | the sign-in button and the count stepper only |
+
+  Components always use `h-control-md` and `h-control-sm`. The admin's stylesheet points those
+  two sizes at the dense ones inside `@media (min-width: 64rem) and (pointer: fine)`, except in
+  the POS. No component gets a "dense" option.
+- **Tap targets:** at least `tap-target` (44px) in both directions on touch, 40px for a mouse in
+  the admin. A control drawn smaller extends its hit area with an invisible pseudo-element; two
+  hit areas never overlap. The storefront top bar is `topbar` (56px), 64px from `lg` up.
 - Anything pinned to the bottom (the POS charge bar, Add to cart, the admin tab bar, sheets) pads
   its bottom edge with `env(safe-area-inset-bottom)`.
 
+### Keeping things apart (every surface)
+
+Text that belongs apart must look apart. Measure from the edge of the letters to the edge of the
+letters, not between boxes.
+
+1. **A word next to a number in another style gets 8px.** "From" beside a price sits on the
+   price's baseline, 8px from it (`gap-2`), in `ink-muted` at weight 400 and 14px, never smaller.
+   A typed space is not a gap: beside a bigger number it leaves 2px. A typed space is fine only
+   when the word and the number share one style ("$35 each" in a caption).
+2. **32px between table columns.** Every cell has 16px of padding on each side, 20px at the card's
+   edges.
+3. **Text columns first, number columns last.** Text is left-aligned; numbers are right-aligned
+   and grouped at the right end of the table. A left-aligned text column never comes right after
+   a right-aligned number column: the two run into each other even when their neighbours are far
+   apart. A column that is mostly words ("By method", "180 days") counts as text.
+4. **A header is aligned like its cells**, with the same padding, on one line. A column is never
+   narrower than its header.
+5. **A badge beside a number in one cell gets 12px**, and sits on its left, so the numbers still
+   line up.
+6. **A name and its amount on one line get at least 24px.** The name wraps, two lines at most; the
+   amount never wraps, shrinks or gets cut.
+7. **On a product card the price has its own line,** with the stock state on the line below, on
+   the storefront and at the POS.
+8. **Two facts in one line of text** are joined by a middle dot with a space on each side
+   ("Blue · $35 each").
+9. **An icon and its word get 8px**, 12px in navigation and menus.
+
+**Check it before a PR** at 375, 1024 and 1440px, with a product name of 80 letters, a "From"
+price, the number 1,234, the longest badge ("Out of stock") and the longest note. If you have to
+look twice to see where one thing ends, it fails.
+
 ### Storefront (phones first, light only)
 
-- Top bar on `shelf-deep`: menu on the left, the mark in the centre (32px tall, links home), search
-  and cart on the right. It sticks to the top and never hides or shrinks.
-- Home, in this order and nothing else: one highlight (photo, `display` headline, one button);
-  Best sellers (category chips above a scroll-snap row of 160px product cards); categories as a
-  2 × 2 grid of photo tiles; the footer.
-- Product lists: 2 columns on phones, 3 at 768px, 4 at 1024px, `3` (12px) gaps.
-- Product page: the gallery on `shelf`, then name, price, stock badge and variant picker. On
-  phones, Add to cart is pinned at the bottom (`control-lg`). Specs and warranty come after.
-- Checkout: lines in USD, the total in USD with the riel line under it, then the Telegram hand-off.
+- **Top bar** on `shelf-deep`: menu and mark on the left, search and cart on the right. From `lg`
+  up, the name, the main categories and a search field show in it. It sticks to the top and never
+  hides or shrinks. Its content lines up with the page's.
+- **Home,** in this order and nothing else: one highlight; a line of three facts (stock, payment,
+  delivery); Best sellers; the categories as photo tiles; the footer.
+- **The highlight sells one product by what it does for the buyer.** The headline says that in ten
+  words or fewer and doesn't name the product: "One keyboard for your laptop, tablet and phone".
+  The product and what's new sit under it with the real price, then one primary button that names
+  the product ("Shop the Aula F75") and a quiet link to its category. The photo shows the headline
+  happening, runs to the edge of the screen, and carries no text.
+- **Product grids:** 2 columns, 3 from `md`, 4 from `lg`, 5 from `xl`, 6 from `2xl`. Column gaps
+  12, 16 and 24px; row gaps 24, 32 and 40px.
+- **Product page:** a photo carousel, then name, price, options, stock and Add to cart, warranty
+  and delivery, and the description. From `lg` up, the carousel is on the left, never taller than
+  the window, and the rest is a column of 400 to 640px on the right. On phones, the price, the
+  stock and Add to cart are pinned at the bottom.
+- **A colour is picked by its photo.** An option whose values have their own photos shows picture
+  options; every other option shows text buttons. Never a colour circle, and never a price or a
+  stock count on the option.
+- **Checkout:** the form, with the order and its total in a side column from `lg` up, then the
+  Telegram hand-off.
 
 ### POS (phones and laptops, light only)
 
 - Find products by searching the name, filtering with category chips, or scrolling. No barcode or
   SKU scanning.
-- Phone: one column (search, chips, product list) with the charge bar pinned at the bottom;
-  tapping the bar opens the cart. Laptop: products on the left, the cart fixed at 380px on the
-  right with Charge at its bottom.
+- **Product cards like the storefront's,** so staff find a product by its photo: a square photo, the
+  name (two lines at most), the price and the stock line. The whole card adds the product. Two per
+  row on phones, then as many 168px cards as fit: 3 at 1024, 5 at 1440, 8 at 1920.
+- Phone: one column with the charge bar pinned at the bottom; tapping the bar opens the cart.
+  From `lg` up: products on the left, the cart fixed at 380px on the right with Charge at its
+  bottom, always in view.
+- Controls keep the touch sizes (44, 36 and 52px) on laptops too: at the counter, big targets are
+  faster than small ones.
 - The employee sees their own sales total, never cost or profit.
 
 ### Admin (laptops and phones, light and dark)
 
-- A sidebar from 1024px up; a bottom tab bar below (see Responsive).
-- Summary before detail: stat cards first, then tables. Profit appears only for admins.
-- Tables: 48px rows, `line` dividers, right-aligned numbers, `surface-sunken` header row. Below
-  768px they become stacked rows (see Responsive).
+- A sidebar from 1280px, a rail from 1024px, a bottom tab bar below (see Responsive).
+- **Lists:** page header, then one card holding the toolbar, the table and its footer.
+- **Forms and details:** a main column and a `side-panel` (384px) column from `xl` up; one column
+  below.
+- Summary before detail: figures first, then tables. Profit appears only for admins.
+- **Tables** fill the card and never scroll sideways or get cut off. The name takes about 40% and
+  wraps; the least important columns drop out on narrower screens, and what they showed is on the
+  detail page. Rows are 56px, headers 40px, with `line` dividers and a `surface-sunken` header row.
+  Below 768px they become stacked rows (see Responsive).
 
 ### Responsive (every surface)
 
-Phones first everywhere: write the layout for a 360 to 390px phone, then add `md` (768px) and
-`lg` (1024px). Above `lg` only the width changes: content stops at `content-max` (1200px),
-centred, and the admin sidebar stays 220px. There are no `xl` or `2xl` layouts.
+Phones first everywhere: write the layout for a 360 to 390px phone, then add `md` (768px), `lg`
+(1024px), `xl` (1280px) and, for storefront grids, `2xl` (1536px).
 
-- **Check widths.** Every screen at 375, 768, 1024, 1280, 1440 and 1920px. At 375px nothing scrolls
-  sideways except chip rows and tab strips.
-- **Admin navigation.** The 220px sidebar from `lg` up. Below `lg`, a bottom tab bar with
+- **Check widths.** Every screen at 375, 768, 1024, 1280, 1440, 1920 and 2560px. At 375px nothing
+  scrolls sideways except chip rows, tab strips, the product page's photos and
+  picture options. No table scrolls sideways at any width.
+- **Admin navigation.** From `xl` up, a 232px sidebar. From `lg` to `xl`, an 80px rail: each item
+  is a 20px icon over a `caption` label. Below `lg`, a bottom tab bar with
   Overview, Sell, Orders, Stock and More, the same for both roles: 56px plus
-  `env(safe-area-inset-bottom)`, on `surface` with a `line` top border, each tab a 24px icon over
-  a `caption` label, the active tab in `primary` with its filled icon. More opens a sheet over
+  `env(safe-area-inset-bottom)`, on `surface` with a `line` top border, each tab a 20px icon over
+  a `caption` label, the active tab in `primary`. More opens a sheet over
   the page, above the tab bar (More stays selected), with the rest of the role's menu (Products, Buying, Customers, Warranty, Reports and
   Settings for an admin; Products, Customers and Warranty for an employee) and, at its end, who
   is signed in and Sign out.
@@ -531,18 +655,20 @@ centred, and the admin sidebar stays 220px. There are no `xl` or `2xl` layouts.
   its column name as a label ("On hand 14 · Available 13"). Columns that don't fit live on the
   detail page. A row with an input keeps the input full width under its name. Totals stay in a
   row of their own under the list.
-- **Main column and side panel** (New China order, Cost a batch, Receive a batch, Order
-  detail): below `lg` the panel stacks under the main column. The page's one primary action
-  leaves the panel and is pinned to the bottom like the POS charge bar (`surface-raised`,
+- **Main column and side panel** (product form, a variant's stock, New China order, Cost a batch, Receive a batch, Order
+  detail): side by side from `xl` up; below that the panel stacks under the main column. From
+  `lg` up the page's actions sit in its sticky header. Below `lg` the one primary action is
+  pinned to the bottom like the POS charge bar (`surface-raised`,
   `shadow-sheet`, safe-area padding), with the total or the reason it's off beside it. The page
   sets `scroll-padding-bottom` to the bar's height, so a focused field is never under it.
-- **Fields.** Two fields side by side from `md` up; one column below.
+- **Fields.** Two short fields side by side from `md` up; one column below. A field is never wider
+  than 640px.
 - **Page header.** Title and description first; below `md` the actions wrap under them, the
   primary first. More than two secondary actions go into an overflow menu. A list page's add
   action ("New product", "Add category", "Add staff member") leaves the header below `md` and
   becomes the floating add button: bottom right, 16px from the edge and 16px above the tab bar.
   The page leaves room under its last row so the button never covers it.
-- **Stat cards.** Two per row below `md`, three at `md`, up to five from `lg`.
+- **Stat cards.** Two per row below `md`, three at `md`, up to five from `xl`.
 - **Tabs.** One row that scrolls sideways below `md`, with the selected tab scrolled into view.
   Never two lines.
 - **Sheets and dialogs.** Below `md` a side sheet fills the screen: header with close, a
@@ -592,7 +718,8 @@ components in `packages/ui`.
 - **Button.** One `primary` per screen or sheet; everything else `secondary` (1px `line-strong`
   border) or `ghost`; `danger` only for actions that destroy or cancel, always with a confirmation
   step. Sizes: default 44px, `sm` 36px (hit area 44px) in table rows, `lg` 52px for the one big
-  action. Leading icons take about 2px less padding on the icon side. Disabled buttons say why
+  action (40 and 32px for the first two in the admin with a mouse, see Layout). A full-width button presses to
+  0.98. Leading icons take about 2px less padding on the icon side. Disabled buttons say why
   when they can ("Out of stock"). Icon-only buttons are 44 × 44 with an `aria-label`. The
   floating add button (admin phones only, one per list page) is a 56px `primary` circle with
   `shadow-pop`, a 24px plus and the action's name as its `aria-label`.
@@ -601,16 +728,18 @@ components in `packages/ui`.
   Tones: `success` (In stock, Paid, Completed, Arrived, Costed, Matched, Current), `warning`
   (3 left, Low stock, Waiting for payment, Needs costs, Partly paid), `danger` (Out of stock,
   Cancelled, Failed, Expired), `brand` (Reserved, Acknowledged, Ordered, Sent, On the way),
-  `neutral` (Archived, Pickup, Collecting, Not matched, Not current), `deal` (Bundle deal, Set
+  `neutral` (Archived, Pickup, Collecting, Not matched, Not current, Admin, Employee), `deal` (Bundle deal, Set
   price: only for a deal the API reports, never urgency). A status not listed here: ask before
   picking a tone.
 - **Receiving statuses** (admin only, except On the way): a China order is Ordered, Arrived or
   Cancelled; a batch is Collecting, Sent, Needs costs or Costed; a received box is Matched or Not
   matched to its China order; a product link is Current or Not current. In a stock history the
-  movement's reason is a plain label: Sale and Gift `neutral`, Received `brand`, Count correction
-  `warning`, Damaged `danger`.
+  movement's reason is a plain label: Received `brand`, Damaged `danger`, every other reason
+  (Sale, Gift, Count correction, returns) `neutral`.
 - **Stock badge** (storefront and POS) shows *available* stock: "In stock" from 6 up, "N left"
-  for 1 to 5, "Out of stock" at 0.
+  for 1 to 5, "Out of stock" at 0. On a product card (storefront and POS) it is a **stock line**: a 6px
+  dot and the words in `caption`, no fill, in the tone's colour. The product page shows it once,
+  right above Add to cart, in `label`, naming the choice: "3 left in Ice Blue, Reaper". Admin tables show the number, and a badge only when stock is low or out.
 - **On the way** (`brand`) sits next to Low stock or Out of stock on staff screens (POS cards,
   the employee's stock list) while the variant is on an open China order. Never a quantity, a
   date or a status with it, and never on the storefront. Admins see the quantity still to come
@@ -618,24 +747,42 @@ components in `packages/ui`.
 - **Chip.** A filter toggle; one is always selected and "All" comes first. 36px tall (hit area
   44px), 1px `line` border; selected is `primary-soft` with a `primary` border and text. An
   optional count (POS and admin) in `ink-muted`. Rows scroll sideways on phones.
-- **Field.** Label above the input (`label` style), never only a placeholder. Inputs are 44px,
+- **Field.** Label above the input (`label` style), never only a placeholder. Inputs are 44px (40px and
+  14px text in the admin with a mouse),
   1px `line-strong` border, `body` text; the border turns `primary` on focus and `danger` when
   invalid (`aria-invalid="true"`). Help text and errors in `caption` under the input; an error
   starts with a 16px alert icon (gap 4) and says what to do ("Enter a price above 0."). Optional fields say "Optional" in the label; required is the
   default. Use the right keyboard: `inputmode="tel"`, `numeric`, `decimal` (admin money only).
-- **Price.** USD in `price` / `price-lg`; the old price above, the riel line below, per Money.
+- **Price.** One shared component draws every price, so its spacing is decided once. In order, on
+  one baseline with 8px between: the word "From" when the prices differ (`body-sm` weight 400,
+  `ink-muted`), the amount (`price`, `price-lg`, or `label` in admin tables), and the old price
+  (`body-sm` weight 500, struck through, `ink-muted`). In a table it is right-aligned, so the
+  amounts line up and "From" hangs to their left. The riel line goes below, per Money.
 - **Product card.** Photo tile (square, filled by the photo, `md` corners, `photo-edge` outline) with the
   quick-add button (44px, `shadow-pop`) in its corner; then the name (`label`, two lines max) as a
-  link stretched over the whole card, one line of meta (`caption`, `ink-muted`), and a row with
-  the price and the stock badge. Quick add is its own button, never inside the link. Sold out: no
+  link stretched over the whole card, one line of meta (`caption`, `ink-muted`), the price on its
+  own line, and the stock line under it. Quick add is its own button, never inside the link. Sold out: no
   quick add, the badge says "Out of stock".
-- **Quick-add sheet.** A bottom sheet over the scrim: handle, product, options (colour swatches as
-  a radio group, other options as chips), then one `lg` primary button that repeats the price.
+- **Photo carousel** (product page). One square photo at a time, `md` corners from `md` up, edge to
+  edge on phones. From `md`: 44px previous and next buttons (`surface-raised`, `shadow-pop`) 12px
+  inside its edges, and 80px thumbnails 12px apart, under it, or in a strip on its left from `lg`;
+  the current one has a 2px `primary` ring, 2px away. On phones: swipe, with a row under it holding
+  previous, a dot per photo (the current one a 20px `primary` bar) and next. It never moves by
+  itself, and stops at the first and last photo. Built with CSS scroll snapping: no new library.
+- **Picture option.** An 88px card with 4px padding, `md` corners and a `line` border: the value's
+  photo, and its name under it in `caption-strong`, centred, two lines at most. Selected: 2px
+  `primary` ring, `primary-soft` fill, `primary` name. Sold out with the other choices: the photo at
+  0.4 with a diagonal `ink-muted` line, the name in `ink-muted`, still pickable. A value without a
+  photo shows the box outline on `shelf`. 8px apart, wrapping from `md`, one sideways row on phones.
+  Together they are one radio group; each is read as "Gray Orange, out of stock".
+- **Quick-add sheet.** A bottom sheet over the scrim: handle, product, options (picture options and
+  text buttons, as on the product page), then one `lg` primary button that repeats the price.
   Pre-select the first available variant; sold-out variants stay visible, dimmed and disabled.
   Closes by button, scrim, swipe down or Escape; focus moves in and back.
 - **Stat card.** Label (`body-sm` weight 500, `ink-muted`), value (`stat`), and a one-line
   footnote that gives it meaning ("+12% vs. last Wednesday": rises `success`, falls `danger`,
-  always with the sign). Two per row on phones; five in a row on the laptop overview.
+  always with the sign). Two per row on phones; five in a row on the laptop overview. A detail page with two to four plain
+  figures uses the **figure strip** instead: one card split by `line` dividers.
 - **Charge bar** (POS, phones). Item count, the USD total and the riel total from the API, and
   Charge. Hidden when the ticket is empty; no animation when items are added.
 - **Top bar.** See Storefront. The cart count is a `primary` dot with the number, hidden at 0.
@@ -650,13 +797,15 @@ Every size in these patterns is a type style; the social posts use the post temp
 
 | Pattern | Build it with | Drawn on |
 | --- | --- | --- |
-| Admin shell | Sidebar 220px on `surface`, `line` right border, padding 16/12. Items 44px min, `md` radius, 24px icon, gap 12; active item `primary-soft` + `primary` text with `aria-current`. Logo tile 40px on `shelf-deep`. The employee's menu has no Reports or Settings. Account block at the bottom: `line` top border, 36px avatar, name, role, sign-out icon button. Phones: bottom tab bar, five items at most | Every admin board |
-| Page header | `headline` title, `body-sm` `ink-muted` subtitle, actions on the right, wraps; a list page's add action floats on phones (see Responsive). Optional back link: `label` + 16px chevron, 44px min height | Admin pages |
-| Panel | `surface-raised`, `shadow-border`, `lg` radius. Header 56px min, padding 0 20, `title`. Body padding 0 20 20. Footer: `line` top border, padding 12/20, `ink-muted` note on the left, actions on the right | Most admin boards |
-| Data table | Header row 40px, `surface-sunken`, `label` in `ink-muted`. Rows 48px (56px with a second line in `caption` `ink-muted`), `line` dividers, 20px padding on the first and last cells, numbers right-aligned and tabular. Thumbnails 40 or 48px, `sm` radius; the box outline on `shelf` without a photo. Row hover `shelf` (pointer only); archived rows in `ink-muted`; whole-row links. Admin-only columns carry a 16px lock icon. Sub-categories indent 44px | Most admin boards |
+| Admin shell | Sidebar 232px on `surface`, `line` right border, padding 16/12. Items 40px, `md` radius, 20px icon, gap 12, hover `shelf`; groups set apart by 16px of space, with no labels: Overview, Sell, Orders · Products, Stock, Buying · Customers, Warranty · Reports, Settings. Rail (1024 to 1279px): 80px, items 56px, 20px icon over a `caption` label. Active item `primary-soft` + `primary` text with `aria-current`. Logo tile 40px on `shelf-deep`. The employee's menu has no Buying, Reports or Settings. Account block at the bottom: `line` top border, 36px avatar, name and role, which open a menu with the theme and Sign out. Phones: bottom tab bar, five items at most | Every admin board |
+| Page header | `page-title`; a `body-sm` `ink-muted` subtitle only when it says something the page doesn't already show (never a count that is in the tab or the footer); actions on the right, wraps; a list page's add action floats on phones (see Responsive). Optional back link: `label` + 16px chevron, 44px min height | Admin pages |
+| Panel | `surface-raised`, `shadow-border`, `lg` radius. Header 56px min, padding 0 20, `section-title`. Body padding 0 20 20. Footer: `line` top border, padding 12/20, `ink-muted` note on the left, actions on the right | Most admin boards |
+| Data table | Header row 40px, `surface-sunken`, `label` in `ink-muted`, sticky under the page's top edge. Rows 56px, 72px when the name wraps with a second line; `line` dividers. Spacing and column order: Keeping things apart. Name in `label`, at most two lines, about 40% of the width; second line in `caption` `ink-muted` only when it adds something (never a slug). Thumbnail 40px, `sm` radius, 12px from the name; the box outline on `shelf` without a photo. The whole row opens the detail page and the name is the link: no Edit column. Row hover `shelf` (pointer only), instant; archived rows in `ink-muted`. Admin-only columns carry a 16px lock icon. Sub-categories indent 44px. Footer: "1–20 of 25" on the left, Previous and Next on the right. Loading: skeleton rows of the real height | Most admin boards |
+| Figure strip | One panel split by `line` dividers, each part padding 16/20: label `body-sm` `ink-muted`, value `stat`, one-line footnote in `caption`. The parts share the width; 2 per row below `md` | Variant stock |
+| Skeleton | Blocks in `shelf`, `sm` radius, the size of what replaces them. Shown only after 200ms. No shimmer | Every loading page |
 | Tabs | 44px, `label` in `ink-muted`; selected `ink` with a 2px `primary` underline; counts weight 500 `ink-muted`. Page tabs look the same and use links with `aria-current` | Settings, Products, order boards |
-| Side sheet | From the right, 520px, `surface-raised`, `shadow-pop`, over `scrim`. Header 64px with a `line` bottom border and a close button; body padding 24, gap 24; footer `line` top border, padding 16/24, actions right. In 250ms, out 200ms | Bundles, staff, category, forwarder edits; adding China orders to a batch |
-| Dialog | Max 480px (520 over a page), `surface-raised`, `lg` radius, `shadow-pop`. Header padding 12 12 0 24 (title + close); body padding 20 24 24, gap 20; footer `line` top border, actions right. Destructive: `danger` button and `role="alertdialog"`. Fade + scale from 0.96, in 200ms, out 150ms | Stock count/damage, claim, POS discount and release, courier return, deactivate staff |
+| Side sheet | From the right, 520px, `surface-raised`, `shadow-pop`, over `scrim`. Header 56px with a `line` bottom border, `section-title` and a close button; body padding 24, gap 16; footer `line` top border, padding 16/24, actions right. In 250ms, out 200ms | Bundles, staff, category, forwarder edits; adding China orders to a batch |
+| Dialog | Max 480px (520 over a page), `surface-raised`, `lg` radius, `shadow-pop`. Header padding 12 12 0 24 (`section-title` + close); body padding 20 24 24, gap 20; footer `line` top border, actions right. Destructive: `danger` button and `role="alertdialog"`. Fade + scale from 0.96, in 200ms, out 150ms | Stock count/damage, claim, POS discount and release, courier return, deactivate staff |
 | Callout | `lg` radius, padding 16/20, gap 12, 20px icon. Tones: warning (`warning-soft`/`warning`), danger, success, quiet (`surface-sunken`/`ink-muted`). Optional small buttons; `role="alert"` or `status`. Error summary: danger tone with links to the fields, and it takes focus; any other failure shows one notice (bold what happened, then what to do), in the warning tone with a Wi-Fi icon when the API can't be reached | Expired/released orders, form errors, sign-in |
 | Toast | Top centre, `surface-raised`, `lg` radius, `shadow-pop`, padding 16/20, gap 12, 20px icon in the tone's colour, `label` title and `body-sm` `ink-muted` description, optional small text button beside the text; with two, both go under it, right-aligned. One that stays until it is dismissed has a 36px close button. In a polite live region. Only for an action with no form to show its result in; a form shows a Callout | Failed row and menu actions, "Box 2 saved" while receiving a batch |
 | Progress steps | A 4px bar per step (`full` radius), `line` turning `primary` when done or current, label under it. Order status (staff screens only, 4 steps: Pending, Acknowledged, Confirmed, Completed; never "Paid", payment is its own badge): labels `caption`; the current step is a filled pill (`primary`/`on-primary`, `caption-strong`, 6px dot) with a 3px `primary-soft` ring on its bar; a stopped order keeps the step's name in an `ink-muted` pill on `surface-raised`, and its status badge says Expired or Cancelled. Flow steps (3): labels `body-sm` weight 500, current weight 600 `ink` | Order detail boards, Checkout, claims |
@@ -671,29 +820,30 @@ Every size in these patterns is a type style; the social posts use the post temp
 | Order-code chip | A `brand` badge that is a link, 28px, 14px icon; hover `primary` fill with `on-primary` text | Stock, claims, customers, batches |
 | Activity log | 6px `line-strong` dot, padding-left 16, gap 12; time `ink-muted`, tabular | Order and claim boards |
 | Fact list | 20px `ink-muted` icon + `body-sm` text, gap 10 | Courier return, POS release |
-| POS product card | Product card states: in ticket = inset 2px `primary`; disabled opacity 0.55; reserved = inset 1px `warning`, content at 0.7, a footer with the hold text and "Ask to release" | POS |
+| POS product card | A button on `surface-raised`, `lg` radius, `shadow-border`: a square photo to the card's edges, then with 12px padding the name (`label`, two lines), the price 8px under it and the stock line 4px under that. At least 168px wide, 8px apart on phones and 12px from `md`. Cards in a row share a height, and price and stock sit at the bottom so they line up. In the cart: inset 2px `primary` ring and "2 in cart" on `primary` in the photo's top right corner. Out of stock: disabled, the photo at 0.45, name and price in `ink-muted`. Reserved: inset 1px `warning`, "Reserved" and a footer with the hold text and "Ask to release" | POS |
 | Copy line | Text in a `surface-sunken` box + a Copy button that reads "Copied" for 2s (`aria-live`) | POS release, released order, temporary password |
 | Password checklist | Grid of rules, `body-sm` weight 500; unmet `ink-muted` circle, met `success` check (fade 150ms), announced politely | Add staff, choose password |
 | Auth card | Max 440px, padding 32, `lg` radius, `shadow-border`, centred on `surface-sunken`; password field with a Show toggle | Sign in, choose password |
 | Avatar | 36px initials, `md` radius, `shelf` ground, `primary` `label`; deactivated `surface-sunken` + `ink-muted` | Staff boards |
 | Settings row | A sentence in `body` weight 500 with inline inputs (96px, 700, tabular; time 112px); why-text `body-sm` `ink-muted`; who-set-it line `caption`. Unsaved: `primary-soft`, `primary` input border, "Not saved" badge. Sticky table of contents 184px, 44px items | Settings |
-| Menu | `surface-raised`, `lg` radius, `shadow-pop`, padding 4, at least 176px wide. Items 44px, `md` radius, `label` with a 20px icon (gap 12), highlighted on `shelf`; a destructive item in `danger`, last. Grows from its trigger, 200ms in, 150ms out | A photo's options |
+| Menu | `surface-raised`, `lg` radius, `shadow-pop`, padding 4, at least 176px wide. Items 44px (40px in the admin with a mouse), `md` radius, `label` with a 20px icon (gap 12), highlighted on `shelf`; a destructive item in `danger`, last. Grows from its trigger, 200ms in, 150ms out | A photo's options |
 | Slider | 4px track in `line-strong`, filled part `primary`, 20px round thumb on `surface-raised` with a 2px `primary` border, 44px hit area | Photo zoom |
-| Photo tiles | Two per row on a phone, up to five, gap 16. Options menu in a 36px `secondary` icon button, 8px from the top right corner. Thumbnail tile: 2px `primary` outline + "Thumbnail" tag in `caption-strong`, 8px from the bottom left. Removed tile: the photo under 90% `surface-raised`, "Removed when you save" in `caption` and a small Undo button. Preparing: a spinner on `shelf`. Add tile: dashed `line-strong`. Option value pill: 32px, `line` border, `md` radius, 24px remove button. Empty drop zone: dashed, at least 160px | Product new/edit |
+| Product photos (admin) | One large square photo, `md` radius, and under it a row for that photo: "Use as thumbnail" (`secondary`, small, star icon) on the left, Remove (trash icon button, `danger`) on the right. The thumbnail has a "Thumbnail" tag, 8px from the photo's bottom left corner, and says "This one is shown in lists" in place of the button. An unsaved photo has Adjust, 8px from the bottom right corner. Below: every photo as a small tile, four per row, gap 8, `sm` radius; the open one has a 2px `primary` ring, the thumbnail a 20px star tag. Add tile last: dashed `line-strong`, `primary` icon. Removed: the tile at 0.4, and the large photo under 90% `surface-raised` with "Removed when you save" and Undo. Preparing: a spinner on `shelf`. Empty: a dashed 4:3 drop zone | Product new/edit |
+| Option value pill | 32px, `line` border, `md` radius, 24px remove button | Product new/edit |
 | Empty state | 56px round `shelf` mark with an `ink-muted` icon, padding 56/24, centred | Customers |
 | Report parts | Legend swatches 12px, `sm` radius; tooltip `shadow-border` + `shadow-pop`, `md` radius; share bar 8px `shelf-deep` track with a `primary` fill, `full` radius; rank badge 28px round on `shelf`, `caption-strong`; totals and their signs in `number-md` (signs `ink-muted`); profit cell `primary-soft` | Reports, discounts |
 | Receipt | Max 400px, padding 24, `shadow-border` + `shadow-pop`, a `shelf` header band, dashed `line-strong` separators, tabular rows | POS done |
 | POS sales row | 64px rows, 44px time column in `body-sm` weight 500 `ink-muted`, press shows `shelf` | POS my sales |
 
 Large POS amounts: the amount due and the change to give in `amount-xl`, the my-sales total in
-`display`. The storefront hero is `display` 40/44 at every width.
+`display`. The storefront hero is `display` 40/44, and `hero` 64/68 from `xl`.
 
 ### Iconography
 
 [Lucide](https://lucide.dev) outline icons (shadcn's default): 20px in the interface, 16px inline
-with text. Stroke 2px for icons in buttons, chips, tabs, navigation and the top bar; 1.5px for
+with text. The admin's sidebar, rail and tab bar use 20px too. Stroke 2px for icons in buttons, chips, tabs, navigation and the top bar; 1.5px for
 16px icons inside running text. Drawn in `currentColor`; states change the colour, never the
-icon. A filled icon marks only the active tab. Pair an icon with a word unless it is universal
+icon. Pair an icon with a word unless it is universal
 (menu, search, cart, close, plus). No emoji.
 
 ### Motion
@@ -702,7 +852,14 @@ Motion explains a change; it never decorates.
 
 - 150ms for hover and press, 200ms for menus and chips, 250ms for sheets and drawers. Ease out
   with `cubic-bezier(0.2, 0, 0, 1)`; exits about 20% faster than entrances.
-- Press: buttons, chips and quick add scale to 0.96 for 100ms. Nothing below 0.95.
+- Press: buttons, chips and quick add scale to 0.96 for 100ms; anything wider than 320px (a
+  full-width button) and POS cards to 0.98. Nothing below 0.95.
+- **Instant, on purpose:** changing page, tab or filter, table row hover, sorting, typing in a
+  search, adding an item at the POS, and anything started from the keyboard.
+- **Loading.** Show nothing for the first 200ms, then the skeleton, with no fade. When a list is
+  refetched, the old rows stay, dimmed to 60% over 150ms, until the new ones arrive.
+- The photo carousel slides 250ms from its buttons and thumbnails, and follows the finger on a swipe.
+  From the keyboard, and after picking a colour, the photo changes at once.
 - Menus and popovers grow from their trigger (from 0.95 scale and 0 opacity). Sheets slide up;
   dialogs stay anchored. Exits are a short fade with a small drop (about 8px).
 - CSS transitions on named properties (`background-color`, `transform`, `box-shadow`), never
@@ -710,7 +867,8 @@ Motion explains a change; it never decorates.
 - Not allowed: scroll-triggered entrances, parallax, bouncing, autoplaying carousels, counting-up
   numbers, animation on first page load, and animating anything repeated many times a day
   (adding the twentieth item at the POS is instant).
-- Under `prefers-reduced-motion`, replace movement with a short fade or nothing.
+- Under `prefers-reduced-motion`, drop every scale and slide, and keep the fades and colour
+  changes (150ms).
 
 ### Logo
 
@@ -737,7 +895,10 @@ the apps.
 - Do use `primary` for the one main action per screen; don't use it for headings, backgrounds or
   decoration.
 - Do pair every status colour with a word; don't rely on colour alone.
-- Do keep tap targets at 44px or more; don't shrink a control's hit area to fit a layout.
+- Do keep tap targets at 44px or more on touch; don't shrink a control's hit area to fit a layout.
+- Do keep words and numbers apart: 8px after "From", 32px between columns, number columns last.
+  Don't use a typed space as a gap.
+- Don't let a table scroll sideways or cut off a column; drop a column instead.
 - Do show money exactly as the API sends it; don't calculate totals, discounts or riel in the
   browser.
 - Do keep the storefront and the POS light; don't add a dark theme there.

@@ -15,7 +15,9 @@ Read before changing anything:
   and the story that migrates it.
 - UI work: `DESIGN.md` (tokens, components and rules for every screen) and the artboard for
   your screen on the [Design canvas](https://claude.ai/code/artifact/bb41dc4c-70cd-4f0d-9a54-917e88ee938c). Every colour, size and space comes from a
-  token; when the artboard and `DESIGN.md` disagree, ask. Shared components and the theme are
+  token; for sizes, page widths and column order, `DESIGN.md` and the redesign handoffs
+  (`docs/design/admin-redesign.md`, `docs/design/storefront-pos-redesign.md`) win over the artboard;
+  ask about any other disagreement. Shared components and the theme are
   in `packages/ui` (read its `AGENTS.md`).
 - Skills for specific work (API code, SQL and migrations, UI): `.agents/skills/README.md` says
   which skill to load for which job. Any change to Java in `apps/api` starts by loading
