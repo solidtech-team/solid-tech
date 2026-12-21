@@ -79,6 +79,25 @@ public class ProductService {
             List<ProductPhotoService.PhotoView> photos,
             Long thumbnailPhotoId) {}
 
+    public record PublicProductVariantView(
+            Long id,
+            BigDecimal price,
+            int availableStock,
+            List<VariantOptionSelectionView> optionValues) {}
+
+    public record PublicProductDetailView(
+            Long id,
+            String name,
+            String slug,
+            String description,
+            int warrantyDays,
+            BigDecimal flatDeliveryFee,
+            CategoryService.PublicCategoryRefView category,
+            List<ProductOptionView> options,
+            List<PublicProductVariantView> variants,
+            List<ProductPhotoService.PhotoView> photos,
+            Long thumbnailPhotoId) {}
+
     public record ProductPageView(
             List<ProductSummaryView> items, int page, int size, long totalItems, int totalPages) {}
 
@@ -152,6 +171,9 @@ public class ProductService {
 
     private record ResolvedVariantPage(
             List<ResolvedVariantRow> rows, int page, int size, long totalItems, int totalPages) {}
+
+    private record ActiveOptionsAndVariants(
+            List<ProductOptionView> options, List<ProductVariantView> variants) {}
 
     private static final int MAX_SLUG_LENGTH = 170;
     private static final int MAX_SLUG_ATTEMPTS = 10;
@@ -355,6 +377,63 @@ public class ProductService {
     @Transactional(readOnly = true)
     public ProductDetailView getById(Long id) {
         return loadDetail(findProduct(id));
+    }
+
+    /**
+     * Loads one active product by slug for the storefront with its active variants, live available
+     * stock (on hand minus active unexpired reservations, clamped at 0) and photos (business-flow,
+     * Catalog and Reservations). Never exposes cost, profit or stock on hand.
+     */
+    @Transactional(readOnly = true)
+    public PublicProductDetailView getPublicBySlug(String slug) {
+        String normalizedSlug = slug == null ? "" : slug.trim();
+        Product product =
+                productRepository
+                        .findBySlugAndIsActiveTrue(normalizedSlug)
+                        .orElseThrow(() ->
+                                new ApiException(
+                                        HttpStatus.NOT_FOUND,
+                                        "NOT_FOUND",
+                                        "Product " + normalizedSlug + " not found"));
+        CategoryService.PublicCategoryRefView category =
+                categoryService
+                        .findActiveRefById(product.getCategoryId())
+                        .orElseThrow(() ->
+                                new ApiException(
+                                        HttpStatus.NOT_FOUND,
+                                        "NOT_FOUND",
+                                        "Product " + normalizedSlug + " not found"));
+
+        ActiveOptionsAndVariants active = loadActiveOptionsAndVariants(product.getId());
+        List<Long> variantIds = active.variants().stream().map(ProductVariantView::id).toList();
+        Map<Long, Integer> reservedByVariantId =
+                variantIds.isEmpty() ? Map.of() : reservedStock.quantitiesByVariantIds(variantIds);
+
+        List<PublicProductVariantView> publicVariants =
+                active.variants().stream()
+                        .map(variant -> {
+                            int reserved = reservedByVariantId.getOrDefault(variant.id(), 0);
+                            int available = Math.max(0, variant.stockOnHand() - reserved);
+                            return new PublicProductVariantView(
+                                    variant.id(),
+                                    variant.price(),
+                                    available,
+                                    variant.optionValues());
+                        })
+                        .toList();
+
+        return new PublicProductDetailView(
+                product.getId(),
+                product.getName(),
+                product.getSlug(),
+                product.getDescription(),
+                product.getWarrantyDays(),
+                product.getFlatDeliveryFee(),
+                category,
+                active.options(),
+                publicVariants,
+                photoService.listByProduct(product.getId()),
+                product.getThumbnailImageId());
     }
 
     /**
@@ -689,12 +768,16 @@ public class ProductService {
     }
 
     private ProductDetailView loadDetailView(Product product, String categoryName) {
-        List<ProductVariant> allVariants =
-                variantRepository.findByProductIdOrderByIdAsc(product.getId());
+        ActiveOptionsAndVariants active = loadActiveOptionsAndVariants(product.getId());
+        return toDetailView(product, categoryName, active.options(), active.variants());
+    }
+
+    private ActiveOptionsAndVariants loadActiveOptionsAndVariants(Long productId) {
+        List<ProductVariant> allVariants = variantRepository.findByProductIdOrderByIdAsc(productId);
         List<ProductVariant> activeVariants =
                 allVariants.stream().filter(ProductVariant::isActive).toList();
         if (activeVariants.isEmpty()) {
-            return toDetailView(product, categoryName, List.of(), List.of());
+            return new ActiveOptionsAndVariants(List.of(), List.of());
         }
 
         List<Long> activeVariantIds = activeVariants.stream().map(ProductVariant::getId).toList();
@@ -705,7 +788,7 @@ public class ProductService {
                     activeVariants.stream()
                             .map(variant -> toVariantView(variant, List.of()))
                             .toList();
-            return toDetailView(product, categoryName, List.of(), views);
+            return new ActiveOptionsAndVariants(List.of(), views);
         }
 
         Set<Long> usedOptionIds = new HashSet<>();
@@ -720,7 +803,7 @@ public class ProductService {
         }
 
         List<ProductOption> productOptions =
-                optionRepository.findByProductIdOrderByPositionAscIdAsc(product.getId()).stream()
+                optionRepository.findByProductIdOrderByPositionAscIdAsc(productId).stream()
                         .filter(option -> usedOptionIds.contains(option.getId()))
                         .toList();
         List<Long> activeOptionIds = productOptions.stream().map(ProductOption::getId).toList();
@@ -815,7 +898,7 @@ public class ProductService {
 
         List<ProductVariantView> variantViews =
                 sortable.stream().map(SortableVariant::view).toList();
-        return toDetailView(product, categoryName, optionViews, variantViews);
+        return new ActiveOptionsAndVariants(optionViews, variantViews);
     }
 
     /**

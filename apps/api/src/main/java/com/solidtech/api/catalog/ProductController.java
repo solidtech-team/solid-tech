@@ -12,6 +12,9 @@ import com.solidtech.api.generated.model.ProductPage;
 import com.solidtech.api.generated.model.ProductSummary;
 import com.solidtech.api.generated.model.ProductVariantInput;
 import com.solidtech.api.generated.model.ProductVariantSummary;
+import com.solidtech.api.generated.model.PublicCategoryRef;
+import com.solidtech.api.generated.model.PublicProductDetail;
+import com.solidtech.api.generated.model.PublicProductVariant;
 import com.solidtech.api.generated.model.UpdateProductRequest;
 import com.solidtech.api.generated.model.VariantOptionSelection;
 import com.solidtech.api.generated.model.VariantSearchItem;
@@ -28,7 +31,8 @@ import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.web.bind.annotation.RestController;
 
 /**
- * Every staff member reads products; only an admin creates or edits them (business-flow, Catalog).
+ * Storefront customers read active products via /api/v1/public/products/{slug}; every staff member
+ * reads staff product endpoints; only an admin creates or edits products (business-flow, Catalog).
  */
 @RestController
 class ProductController implements ProductsApi {
@@ -37,6 +41,11 @@ class ProductController implements ProductsApi {
 
     ProductController(ProductService service) {
         this.service = service;
+    }
+
+    @Override
+    public ResponseEntity<PublicProductDetail> getPublicProduct(String slug) {
+        return ResponseEntity.ok(toPublicDetailModel(service.getPublicBySlug(slug)));
     }
 
     @Override
@@ -255,6 +264,51 @@ class ProductController implements ProductsApi {
                 .variantLabel(view.variantLabel());
     }
 
+    private static PublicProductDetail toPublicDetailModel(
+            ProductService.PublicProductDetailView view) {
+        return new PublicProductDetail(
+                        view.id(),
+                        view.name(),
+                        view.slug(),
+                        view.warrantyDays(),
+                        new PublicCategoryRef(
+                                view.category().id(),
+                                view.category().name(),
+                                view.category().slug()),
+                        view.options().stream().map(ProductController::toOptionModel).toList(),
+                        view.variants().stream()
+                                .map(variant ->
+                                        new PublicProductVariant(
+                                                variant.id(),
+                                                formatMoney(variant.price()),
+                                                variant.availableStock(),
+                                                variant.optionValues().stream()
+                                                        .map(ProductController::toSelectionModel)
+                                                        .toList()))
+                                .toList(),
+                        view.photos().stream().map(ProductPhotoController::toModel).toList())
+                .description(view.description())
+                .flatDeliveryFee(formatMoney(view.flatDeliveryFee()))
+                .thumbnailPhotoId(view.thumbnailPhotoId());
+    }
+
+    private static ProductOption toOptionModel(ProductService.ProductOptionView option) {
+        return new ProductOption(
+                option.id(),
+                option.name(),
+                option.position(),
+                option.values().stream()
+                        .map(value ->
+                                new ProductOptionValue(value.id(), value.value(), value.position()))
+                        .toList());
+    }
+
+    private static VariantOptionSelection toSelectionModel(
+            ProductService.VariantOptionSelectionView sel) {
+        return new VariantOptionSelection(
+                sel.optionId(), sel.optionName(), sel.optionValueId(), sel.value());
+    }
+
     private static ProductDetail toDetailModel(ProductService.ProductDetailView view) {
         return new ProductDetail(
                         view.id(),
@@ -264,20 +318,7 @@ class ProductController implements ProductsApi {
                         view.slug(),
                         view.warrantyDays(),
                         view.isActive(),
-                        view.options().stream()
-                                .map(option ->
-                                        new ProductOption(
-                                                option.id(),
-                                                option.name(),
-                                                option.position(),
-                                                option.values().stream()
-                                                        .map(value ->
-                                                                new ProductOptionValue(
-                                                                        value.id(),
-                                                                        value.value(),
-                                                                        value.position()))
-                                                        .toList()))
-                                .toList(),
+                        view.options().stream().map(ProductController::toOptionModel).toList(),
                         view.variants().stream()
                                 .map(variant ->
                                         new ProductVariantSummary(
@@ -286,12 +327,7 @@ class ProductController implements ProductsApi {
                                                 variant.stockOnHand(),
                                                 variant.isActive(),
                                                 variant.optionValues().stream()
-                                                        .map(sel ->
-                                                                new VariantOptionSelection(
-                                                                        sel.optionId(),
-                                                                        sel.optionName(),
-                                                                        sel.optionValueId(),
-                                                                        sel.value()))
+                                                        .map(ProductController::toSelectionModel)
                                                         .toList()))
                                 .toList(),
                         view.photos().stream().map(ProductPhotoController::toModel).toList())

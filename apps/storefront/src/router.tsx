@@ -1,4 +1,10 @@
-import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import {
+  QueryClient,
+  QueryClientProvider,
+  dehydrate,
+  hydrate,
+  type DehydratedState,
+} from "@tanstack/react-query";
 import { createRouter } from "@tanstack/react-router";
 import { routeTree } from "./routeTree.gen";
 
@@ -12,8 +18,15 @@ export function getRouter() {
   return createRouter({
     routeTree,
     context: { queryClient },
+    defaultPreloadStaleTime: 0,
     scrollRestoration: true,
     defaultPreload: "intent",
+    dehydrate: () => ({ queryClientJson: JSON.stringify(dehydrate(queryClient)) }),
+    hydrate: (dehydrated: { queryClientJson?: string }) => {
+      if (dehydrated.queryClientJson) {
+        hydrate(queryClient, JSON.parse(dehydrated.queryClientJson) as DehydratedState);
+      }
+    },
     Wrap: ({ children }) => (
       <QueryClientProvider client={queryClient}>{children}</QueryClientProvider>
     ),
