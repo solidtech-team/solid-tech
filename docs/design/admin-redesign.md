@@ -303,7 +303,8 @@ sheet.
 `stock-page.tsx`
 
 - **Header:** "Stock". The subtitle stays only while a filter or search is on, because it then says
-  what is shown ("3 variants out of stock").
+  what is shown ("3 variants out of stock"). It sits beside the title, so the list doesn't move when a
+  filter turns on.
 - **Columns:** Variant (40%: 40px photo, product name, variant) · Last change (badge and change, then
   the date in `caption`; from 1024) · Reserved · On hand · **Available** (semibold). Out of stock
   shows its badge left of the 0.
@@ -321,7 +322,7 @@ sheet.
   One card, about 96px high. Two per row below `md`, Available across both. Reserved above 0 is in
   `primary`; no coloured ground.
 - **Movements:** When (176px) · What happened (200px) · Note (takes the rest, wraps) · By (200px) ·
-  Change · Stock after.
+  Change · Stock after. Below 1280 the name moves under the date in `caption`, so a long note keeps its room.
 
   Today Note comes right after Stock after, 24px away. With the numbers last, the smallest gap is 61px.
 - Count correction is a `neutral` badge.

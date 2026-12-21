@@ -89,6 +89,7 @@ describe("VariantStockPage", () => {
     await waitForText(container, "1 movement");
 
     expect(router.state.location.search).toEqual({});
+    expect(document.activeElement?.textContent).toBe("Movements");
   });
 
   test("an archived variant says so and has no available number", async () => {
@@ -121,12 +122,13 @@ describe("VariantStockPage", () => {
     );
     await waitForText(container, "Count correction");
 
+    // The name is there twice: under the date up to 1279px, in its own column from there.
     const rows = [...container.querySelectorAll("tbody tr")].map((row) =>
       [...row.querySelectorAll("td")].map((cell) => cell.textContent),
     );
     expect(rows).toEqual([
-      ["1 Dec 2025 13:05", "Count correction", "−1", "13", "1 missing", "Sok"],
-      ["1 Dec 2025 13:05", "Received", "+14", "14", "", "System"],
+      ["1 Dec 2025 13:05Sok", "Count correction", "1 missing", "Sok", "−1", "13"],
+      ["1 Dec 2025 13:05System", "Received", "", "System", "+14", "14"],
     ]);
   });
 
