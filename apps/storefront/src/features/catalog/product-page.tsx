@@ -280,7 +280,7 @@ function ProductDetailContent({
   );
 }
 
-function ProductNotFound() {
+export function ProductNotFound() {
   return (
     <div className="mx-auto flex max-w-content-max flex-col items-start gap-4 px-4 py-12 md:px-8">
       <h1 className="type-headline text-ink">Product not found</h1>
