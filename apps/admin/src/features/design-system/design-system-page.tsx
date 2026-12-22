@@ -72,7 +72,7 @@ import {
   PhotoTileSample,
   SliderSample,
 } from "./photo-menu-slider-samples";
-import { NumberTableSample, PriceSample, SkeletonSample } from "./price-table-samples";
+import { NumberTableSample, PhoneNote, PriceSample, SkeletonSample } from "./price-table-samples";
 import { ToastSample } from "./toast-sample";
 
 // Every token and shared component in every state, to compare against the Design System
@@ -331,7 +331,10 @@ export function DesignSystemPage() {
             <CardTitle>Low stock</CardTitle>
             <CardDescription>Variants with 5 or fewer available.</CardDescription>
           </CardHeader>
-          <Table>
+          <div className="px-6 pb-4 md:hidden">
+            <PhoneNote />
+          </div>
+          <Table className="max-md:hidden">
             <TableHeader>
               <TableRow>
                 <TableHead>Variant</TableHead>

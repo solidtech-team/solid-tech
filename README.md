@@ -42,6 +42,7 @@ that adds AI co-author lines or "Generated with" footers to commits and PRs.
 | JDK | 25 LTS (Eclipse Temurin 25.0.5) | For `apps/api`; Maven comes with the wrapper |
 | Node.js | 26 LTS (26.14.0) | |
 | pnpm | 12.25.1 | Pinned in `package.json`; any pnpm 12 switches to it automatically |
+| Chrome | any current release | Only for `pnpm design:check`; `CHROME_PATH` points it at another Chromium browser |
 
 Windows: use Git Bash or WSL for the commands below. Line endings are handled by
 `.gitattributes`, so leave `core.autocrlf` at its default.

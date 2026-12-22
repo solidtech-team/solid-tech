@@ -431,3 +431,5 @@ In this order. Each one works on its own and is one small PR. "Look" means: at 3
     than 32px apart; a word and an amount in a Price are less than 8px apart; a text column follows a number
     column; a table is wider than its container; a header and its cells are aligned differently.
     *Check:* it fails on a copy of today's movements table and passes on the new one.
+    Built as `pnpm design:check` (`scripts/design-check.mjs`), with no new package: it drives the
+    installed Chrome. It covers the admin; the token and tap-size checks of #106 come later.

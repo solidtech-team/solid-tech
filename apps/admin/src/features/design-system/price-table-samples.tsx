@@ -47,7 +47,8 @@ const LONG_NAME =
 export function NumberTableSample() {
   return (
     <>
-      <Card>
+      <PhoneNote />
+      <Card className="max-md:hidden">
         <Table>
           <TableHeader>
             <TableRow>
@@ -97,7 +98,8 @@ export function NumberTableSample() {
         The wrong order on purpose: a text column after a number column gets 48px, so it stays
         readable. Real tables put number columns last.
       </p>
-      <Card>
+      {/* Wrong on purpose, so `pnpm design:check` leaves it alone. */}
+      <Card data-design-check-ignore className="max-md:hidden">
         <Table>
           <TableHeader>
             <TableRow>
@@ -116,6 +118,15 @@ export function NumberTableSample() {
         </Table>
       </Card>
     </>
+  );
+}
+
+/** Real screens show a table from 768px and stacked rows below it, so the samples do too. */
+export function PhoneNote() {
+  return (
+    <p className="type-body-sm text-ink-muted md:hidden">
+      Tables show from 768px. Below it, each screen has stacked rows.
+    </p>
   );
 }
 
