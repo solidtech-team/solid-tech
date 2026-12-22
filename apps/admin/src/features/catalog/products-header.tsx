@@ -1,16 +1,18 @@
 import { Link } from "@tanstack/react-router";
-import type { ReactNode } from "react";
+import type { ReactNode, Ref } from "react";
 import { useStaffSession } from "@/lib/staff-session";
+import { formatCount } from "@/lib/format";
 import { cn } from "@/lib/utils";
 
 // Shared Products / Categories header + underline page tabs (Key Screens #22 & #59).
 export function ProductsHeader({
-  subtitle,
+  titleRef,
   productsCount,
   categoriesCount,
   actions,
 }: {
-  subtitle?: string;
+  /** For moving the focus here when what had it goes away. */
+  titleRef?: Ref<HTMLHeadingElement>;
   productsCount?: number;
   categoriesCount?: number;
   actions?: ReactNode;
@@ -20,11 +22,14 @@ export function ProductsHeader({
 
   return (
     <header className="flex flex-col gap-4">
-      <div className="flex flex-wrap items-center justify-between gap-4">
-        <div className="flex min-w-0 flex-col gap-1">
-          <h1 className="type-page-title text-balance text-ink">Products</h1>
-          {subtitle && <p className="type-body-sm text-pretty text-ink-muted">{subtitle}</p>}
-        </div>
+      <div className="flex flex-wrap items-center justify-between gap-4 md:min-h-control-md">
+        <h1
+          ref={titleRef}
+          tabIndex={-1}
+          className="type-page-title text-balance text-ink outline-none"
+        >
+          Products
+        </h1>
         {/* `contents` on phones, where the action floats: an empty box would still take a gap. */}
         {actions && <div className="contents md:flex md:flex-wrap md:gap-2">{actions}</div>}
       </div>
@@ -71,7 +76,7 @@ function PageTab({
     >
       <span>{label}</span>
       {count !== undefined && (
-        <span className="font-medium text-ink-muted tabular-nums">{count}</span>
+        <span className="font-medium text-ink-muted tabular-nums">{formatCount(count)}</span>
       )}
     </Link>
   );
