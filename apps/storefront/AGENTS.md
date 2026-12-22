@@ -51,9 +51,10 @@ Read the root `AGENTS.md` "Libraries" rule first. Versions are exact in `package
 libraries (React, TanStack Router and Query, Zod, React Hook Form, Tailwind, Base UI) are the
 same versions as the admin app: see the "Libraries" table in `apps/admin/AGENTS.md`. Only here:
 
-| Library        | Major | What changed from what most examples show                                                                                                                        |
-| -------------- | ----- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| TanStack Start | 1     | Server functions with `createServerFn`; one router and QueryClient per request on the server (`src/router.tsx`). Its skills ship in the package (`react-start`). |
+| Library                            | Major | What changed from what most examples show                                                                                                                                           |
+| ---------------------------------- | ----- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| TanStack Start                     | 1     | Server functions with `createServerFn`; one router and QueryClient per request on the server (`src/router.tsx`). Its skills ship in the package (`react-start`).                    |
+| `@tanstack/react-router-ssr-query` | 1     | Dehydrates and hydrates the Query cache for SSR (`setupRouterSsrQueryIntegration({ router, queryClient })` in `src/router.tsx`, which also wraps the app in `QueryClientProvider`). |
 
 Official docs: [TanStack Start](https://tanstack.com/start/latest/docs/framework/react/overview).
 

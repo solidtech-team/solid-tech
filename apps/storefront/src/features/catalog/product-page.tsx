@@ -14,7 +14,9 @@ import {
   NoticeIcon,
   noticeTone,
 } from "@solid-tech/ui/components/callout";
+import { Price } from "@solid-tech/ui/components/price";
 import { Separator } from "@solid-tech/ui/components/separator";
+import { Skeleton } from "@solid-tech/ui/components/skeleton";
 import { toast } from "@solid-tech/ui/components/sonner";
 import { Link, useNavigate } from "@tanstack/react-router";
 import { ChevronLeftIcon, ShieldCheckIcon, TruckIcon } from "lucide-react";
@@ -174,8 +176,8 @@ function ProductDetailContent({
 
             {activeVariant ? (
               <div className="flex flex-wrap items-center gap-3" aria-live="polite">
-                <span data-testid="variant-price" className="type-price-lg text-ink">
-                  {formatUsd(activeVariant.price)}
+                <span data-testid="variant-price" className="text-ink">
+                  <Price size="large" amount={formatUsd(activeVariant.price)} />
                 </span>
                 <Badge data-testid="variant-stock" tone={stock.tone}>
                   {stock.label}
@@ -258,7 +260,7 @@ function ProductDetailContent({
         <div className="flex items-center gap-4 pb-3">
           {activeVariant ? (
             <div className="flex flex-col">
-              <span className="type-price text-ink">{formatUsd(activeVariant.price)}</span>
+              <Price size="card" amount={formatUsd(activeVariant.price)} className="text-ink" />
               <span className="type-caption text-ink-muted">{stock.label}</span>
             </div>
           ) : null}
@@ -296,16 +298,17 @@ function ProductPageSkeleton() {
   return (
     <div
       className="mx-auto max-w-content-max px-4 py-4 md:px-8 md:py-8"
+      role="status"
       aria-busy="true"
-      aria-label="Loading product"
     >
-      <div className="mb-4 h-6 w-32 rounded-sm bg-surface-sunken" />
+      <span className="sr-only">Loading product</span>
+      <Skeleton className="mb-4 h-6 w-32" />
       <div className="grid grid-cols-1 gap-6 md:grid-cols-2 md:gap-8 lg:gap-12">
-        <div className="aspect-square w-full rounded-md bg-shelf" />
+        <Skeleton className="aspect-square w-full" />
         <div className="flex flex-col gap-4">
-          <div className="h-8 w-3/4 rounded-sm bg-surface-sunken" />
-          <div className="h-8 w-32 rounded-sm bg-surface-sunken" />
-          <div className="h-24 w-full rounded-md bg-surface-sunken" />
+          <Skeleton className="h-8 w-3/4" />
+          <Skeleton className="h-8 w-32" />
+          <Skeleton className="h-24 w-full" />
         </div>
       </div>
     </div>

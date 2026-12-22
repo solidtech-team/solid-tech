@@ -1,4 +1,4 @@
-import { ApiError, getGetPublicProductQueryOptions } from "@solid-tech/api-client";
+import { getGetPublicProductQueryOptions } from "@solid-tech/api-client";
 import { createFileRoute } from "@tanstack/react-router";
 import { selectVariantQuantity, useCartStore } from "@/features/cart/cart-store";
 import { ProductPage } from "@/features/catalog/product-page";
@@ -8,14 +8,12 @@ import { ProductPage } from "@/features/catalog/product-page";
 export const Route = createFileRoute("/p/$productSlug")({
   loader: async ({ context, params }) => {
     try {
-      const product = await context.queryClient.ensureQueryData(
-        getGetPublicProductQueryOptions(params.productSlug),
-      );
+      const product = await context.queryClient.query({
+        ...getGetPublicProductQueryOptions(params.productSlug),
+        staleTime: "static",
+      });
       return { product };
-    } catch (error) {
-      if (error instanceof ApiError && error.status === 404) {
-        return { product: null };
-      }
+    } catch {
       return { product: null };
     }
   },
