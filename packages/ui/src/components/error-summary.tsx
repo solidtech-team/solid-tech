@@ -1,6 +1,7 @@
 import * as React from "react";
 import { CircleAlertIcon } from "lucide-react";
 
+import { cn } from "cn";
 import {
   Callout,
   CalloutActions,
@@ -50,7 +51,8 @@ function ErrorSummary({
   }, [items]);
 
   return (
-    <div className={className}>
+    // Empty, it only holds the live region: out of the flow, so the form leaves no gap for it.
+    <div className={cn("not-has-data-[slot=error-summary]:absolute", className)}>
       {items.length > 0 && (
         <Callout
           ref={summary}

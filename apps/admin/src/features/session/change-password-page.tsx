@@ -112,12 +112,12 @@ export function ChangePasswordPage({
   const isPending = changePassword.isPending || signOut.isPending;
 
   return (
-    <main className="flex min-h-dvh items-center justify-center bg-surface-sunken px-6 py-12 text-ink">
+    <main className="flex min-h-dvh items-center justify-center bg-surface-sunken px-4 py-8 text-ink">
       <form
         noValidate
         aria-labelledby={headingId}
         onSubmit={onSubmit}
-        className="flex w-full max-w-110 flex-col gap-6 rounded-lg bg-surface-raised p-8 shadow-border"
+        className="flex w-full max-w-110 flex-col gap-6 rounded-lg bg-surface-raised p-6 shadow-border md:p-8"
       >
         <input
           type="text"
@@ -143,7 +143,7 @@ export function ChangePasswordPage({
         </div>
 
         <div>
-          <h1 id={headingId} className="type-headline text-balance text-ink">
+          <h1 id={headingId} className="type-page-title text-balance text-ink">
             Choose a new password
           </h1>
           <p className="mt-2 type-body-sm text-pretty text-ink-muted">
@@ -163,7 +163,7 @@ export function ChangePasswordPage({
           </ErrorSummary>
         </div>
 
-        <FieldGroup className="gap-4">
+        <FieldGroup>
           <Field data-invalid={!!errors.newPassword}>
             <FieldLabel htmlFor={inputIds.newPassword}>New password</FieldLabel>
             <div className="relative">
@@ -228,8 +228,9 @@ export function ChangePasswordPage({
           <Button
             type="submit"
             size="lg"
-            className="w-full"
+            className="w-full active:not-disabled:not-aria-disabled:scale-98"
             disabled={isPending}
+            focusableWhenDisabled
             aria-busy={changePassword.isPending}
           >
             {changePassword.isPending ? "Saving…" : "Save and continue"}
@@ -237,7 +238,7 @@ export function ChangePasswordPage({
           <Button
             type="button"
             variant="ghost"
-            className="w-full"
+            className="w-full active:not-disabled:not-aria-disabled:scale-98"
             disabled={isPending}
             onClick={() => signOut.mutate()}
           >

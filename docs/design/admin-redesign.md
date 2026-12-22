@@ -160,7 +160,7 @@ sheet.
 - **Sidebar items** are 40px with a 20px icon. Groups have 16px between them and no labels.
 - **The person's name** gets a tooltip when it is cut off, and shows in full in the avatar menu. The
   sidebar uses the same avatar menu (theme, Sign out), which frees the 44px the sign-out button
-  took from the name.
+  took from the name. In the sidebar a 16px chevron at the right of the row shows that it opens a menu.
 - The orders count stays: a number at the end of the Orders row, a dot-badge on the icon in the rail
   and tab bar.
 - **States:** hover `shelf`; active `primary-soft` with `primary` text; focus ring inside the
@@ -190,6 +190,9 @@ sheet.
 
 - **Header:** "Products", New product on the right, then the tabs Products and Categories with their
   counts. The subtitle goes: the tab has the count.
+- **Active and Archived** (admins only, from #154): chips at the left of the toolbar, Active selected
+  by default and kept out of the URL (`?status=archived` for the other), as on Categories. No All
+  chip: the two lists never mix.
 - **Columns, in this order:**
 
 | Column | Shows | Align | From |
@@ -207,7 +210,7 @@ sheet.
 - **Rows:** the whole row opens the product (admins). For an employee the row isn't a link and has no
   hover.
 - **Low stock** keeps today's rule (5 or fewer) until RCV-7 (#129) brings the threshold. The badge says
-  "Low stock"; the number beside it says how many.
+  "Low stock"; the number beside it says how many. Setting it: "Low stock at" under New and Edit product.
 - **"From":** today it shows for any product with several variants, even when they all cost the same.
   It should show only when prices differ. The list response has only the lowest price, so this needs a
   small contract change (slice 3).
@@ -233,12 +236,14 @@ sheet.
   a second row of tabs.
 - **Columns:** Category (name, and the sub-category line it has today) · Products on sale (number) ·
   the row's one button: Sub-category on a main category in use, Unarchive on an archived one.
-  Sub-categories indent 44px. The row opens the edit sheet, so there is no Edit button; the name is
-  the button a keyboard reaches.
+  Sub-categories indent 24px, as today. The row opens the edit sheet, so there is no Edit button;
+  the name is the button a keyboard reaches. An archived row doesn't open, like a deactivated
+  person's: its main category may be archived too, and then a save is refused. It is unarchived
+  first.
 - The table fills the card like every other; the name column takes the spare space.
 - **Sheet:** 520px, fields 16px apart, actions pinned at its bottom.
 - **States:** as today: Archive refused keeps its message in the sheet; a sub-category whose main
-  category is archived says "Unarchive Mice first." beside its disabled button.
+  category is archived says "Unarchive Mice first." under its name, and its Unarchive button is off.
 - **Below 768:** stacked rows: name, products on sale, and the row's button at the right.
 
 ### New and Edit product
@@ -252,6 +257,14 @@ sheet.
 
 - **Details:** two columns from `xl`. Left: Name, Category, and Warranty beside Flat delivery fee.
   Right: Web address, Description. One column below, with the two short fields side by side from `md`.
+- **Low stock at** (RCV-7, #129, so not in slice 9). In Details, under Warranty and Flat delivery fee: a
+  segmented control with **Store default (3)**, **5**, **10** and **Other**. The 3 is the store setting, so
+  it changes with it.
+  - It is optional. Store default is selected at first, and nothing is stored for it (`null`), so the
+    product follows the setting when that changes.
+  - Other opens a number field beside it, with the focus in it: a whole number, 0 or more. Left empty, it
+    means the store default. A saved number that isn't 5 or 10 shows as Other with its number.
+  - Help text: "Staff see Low stock when this many or fewer are left."
 - **Photos** ([picture](redesign/admin-product-photos.png); sizes under "Product photos" in `DESIGN.md`).
   Tiles of 150px with a menu each don't fit a 384px column. Instead, one large photo and small tiles:
   - **The large photo** is the open one: the thumbnail at first, then the tile that was tapped. What can be
@@ -295,7 +308,8 @@ sheet.
 `stock-page.tsx`
 
 - **Header:** "Stock". The subtitle stays only while a filter or search is on, because it then says
-  what is shown ("3 variants out of stock").
+  what is shown ("3 variants out of stock"). It sits beside the title, so the list doesn't move when a
+  filter turns on.
 - **Columns:** Variant (40%: 40px photo, product name, variant) · Last change (badge and change, then
   the date in `caption`; from 1024) · Reserved · On hand · **Available** (semibold). Out of stock
   shows its badge left of the 0.
@@ -313,7 +327,7 @@ sheet.
   One card, about 96px high. Two per row below `md`, Available across both. Reserved above 0 is in
   `primary`; no coloured ground.
 - **Movements:** When (176px) · What happened (200px) · Note (takes the rest, wraps) · By (200px) ·
-  Change · Stock after.
+  Change · Stock after. Below 1280 the name moves under the date in `caption`, so a long note keeps its room.
 
   Today Note comes right after Stock after, 24px away. With the numbers last, the smallest gap is 61px.
 - Count correction is a `neutral` badge.
@@ -335,8 +349,8 @@ sheet.
 
 - **Header:** "Settings", tabs, and **Add staff member on the right of the header**, not inside the card.
 - **Columns:** Staff member (36px avatar, name, username in `caption`) · Role (`neutral` badge) ·
-  Status (blank when active; "Temporary password" `warning`, "Deactivated" `neutral`; from 1024, else
-  under the name). The row opens the edit sheet, which already holds Reset password and Deactivate, so
+  Status (blank when active; "Temporary password" `warning`, "Deactivated" `neutral`, with the Reactivate button at the
+  right of the column; under the name below 768). The row opens the edit sheet, which already holds Reset password and Deactivate, so
   there is no Edit button; the name is the button a keyboard reaches. A deactivated person's row keeps
   its Reactivate button and doesn't open.
 - **Below 768:** the same in a stacked row. The
@@ -417,3 +431,5 @@ In this order. Each one works on its own and is one small PR. "Look" means: at 3
     than 32px apart; a word and an amount in a Price are less than 8px apart; a text column follows a number
     column; a table is wider than its container; a header and its cells are aligned differently.
     *Check:* it fails on a copy of today's movements table and passes on the new one.
+    Built as `pnpm design:check` (`scripts/design-check.mjs`), with no new package: it drives the
+    installed Chrome. It covers the admin; the token and tap-size checks of #106 come later.

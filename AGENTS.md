@@ -197,6 +197,7 @@ pnpm check                           # format + lint + type check: ui, admin, st
 pnpm design:tokens                   # after copying a new docs/design/tokens.json
 pnpm lint:design                     # DESIGN.md and the theme are current; DESIGN.md linter
 pnpm lint:tokens                     # UI code uses design tokens only (no p-[13px], no #hex)
+pnpm design:check                    # admin screens in Chrome: column gaps, order, no cut-off tables
 ```
 
 Databases (`infra/`) and the API (`apps/api/`) have their own sections in `README.md`.

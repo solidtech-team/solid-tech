@@ -97,12 +97,12 @@ export function LoginPage({ redirectTo }: { redirectTo: string }) {
   });
 
   return (
-    <main className="flex min-h-dvh items-center justify-center bg-surface-sunken px-6 py-12 text-ink">
+    <main className="flex min-h-dvh items-center justify-center bg-surface-sunken px-4 py-8 text-ink">
       <form
         noValidate
         aria-labelledby={headingId}
         onSubmit={onSubmit}
-        className="flex w-full max-w-110 flex-col gap-6 rounded-lg bg-surface-raised p-8 shadow-border"
+        className="flex w-full max-w-110 flex-col gap-6 rounded-lg bg-surface-raised p-6 shadow-border md:p-8"
       >
         <div className="flex items-center gap-3">
           <BrandMark />
@@ -117,7 +117,7 @@ export function LoginPage({ redirectTo }: { redirectTo: string }) {
         {/* The summary stays mounted, so its live region exists before a message arrives (and
             is announced); it only takes space once it shows something. */}
         <div>
-          <h1 id={headingId} className="type-headline text-ink">
+          <h1 id={headingId} className="type-page-title text-ink">
             Sign in
           </h1>
           <ErrorSummary
@@ -127,7 +127,7 @@ export function LoginPage({ redirectTo }: { redirectTo: string }) {
           />
         </div>
 
-        <FieldGroup className="gap-4">
+        <FieldGroup>
           <Field data-invalid={!!errors.username}>
             <FieldLabel htmlFor={inputIds.username}>Username</FieldLabel>
             <Input
@@ -176,11 +176,12 @@ export function LoginPage({ redirectTo }: { redirectTo: string }) {
         <Button
           type="submit"
           size="lg"
-          className="w-full"
+          className="w-full active:not-disabled:not-aria-disabled:scale-98"
           disabled={signIn.isPending}
+          focusableWhenDisabled
           aria-busy={signIn.isPending}
         >
-          Sign in
+          {signIn.isPending ? "Signing in…" : "Sign in"}
         </Button>
 
         <p className="text-center type-body-sm text-ink-muted">

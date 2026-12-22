@@ -30,6 +30,21 @@ async function waitFor<T>(check: () => T | null | undefined, timeoutMs = 2000): 
   throw new Error("Timed out waiting for condition");
 }
 
+function stubCategories(categories: Category[]) {
+  vi.stubGlobal(
+    "fetch",
+    vi.fn((input: RequestInfo | URL) => {
+      const url = input instanceof Request ? input.url : String(input);
+      if (url.endsWith("/api/v1/staff/session")) return Promise.resolve(jsonResponse(adminSession));
+      if (url.endsWith("/api/v1/staff/categories"))
+        return Promise.resolve(jsonResponse(categories));
+      return Promise.resolve(
+        jsonResponse({ items: [], page: 0, size: 20, totalItems: 0, totalPages: 0 }),
+      );
+    }),
+  );
+}
+
 async function mountRoute(initialPath: string) {
   const queryClient = new QueryClient({
     defaultOptions: { queries: { retry: false }, mutations: { retry: false } },
@@ -54,6 +69,7 @@ async function mountRoute(initialPath: string) {
 
   return {
     container,
+    router,
     unmount: async () => {
       await act(async () => {
         root.unmount();
@@ -198,7 +214,57 @@ describe("CategoriesPage Part 3 rules", () => {
     expect(toastSpy).toHaveBeenCalledWith("Mice is back on the website.", {
       description: "Its 2 sub-categories stay archived; unarchive the ones you still need.",
     });
+    // The pressed button's row leaves the list, so the title takes the focus.
+    await waitFor(() => document.activeElement?.tagName === "H1");
 
     await view.unmount();
+  });
+
+  test("the chips switch between In use and Archived, and Back brings the chosen one", async () => {
+    stubCategories([
+      { id: 1, parentId: null, name: "Mice", slug: "mice", isActive: true, activeProductCount: 4 },
+      { id: 2, parentId: null, name: "Fans", slug: "fans", isActive: false, activeProductCount: 0 },
+    ]);
+    const { container, router, unmount } = await mountRoute("/products/categories");
+    const archivedChip = await waitFor(() =>
+      [...container.querySelectorAll<HTMLElement>('[role="group"][aria-label="Show"] button')].find(
+        (chip) => chip.textContent === "Archived 1",
+      ),
+    );
+    await act(async () => archivedChip.click());
+    await waitFor(() => container.querySelector('button[aria-label="Unarchive Fans"]'));
+    expect(router.state.location.search).toEqual({ tab: "archived" });
+
+    await act(() => router.navigate({ to: "/products" }));
+    await act(async () => router.history.back());
+
+    await waitFor(() => container.querySelector('button[aria-label="Unarchive Fans"]'));
+    const pressed = container.querySelector('[aria-label="Show"] [aria-pressed="true"]');
+    expect(pressed?.textContent).toBe("Archived 1");
+    await unmount();
+  });
+
+  test("a click anywhere in a row opens the category; an archived row stays closed", async () => {
+    stubCategories([
+      { id: 1, parentId: null, name: "Mice", slug: "mice", isActive: true, activeProductCount: 4 },
+      { id: 2, parentId: null, name: "Fans", slug: "fans", isActive: false, activeProductCount: 0 },
+    ]);
+    const archived = await mountRoute("/products/categories?tab=archived");
+    const fans = await waitFor(() =>
+      archived.container.querySelector('button[aria-label="Unarchive Fans"]'),
+    );
+    await act(async () => fans.closest("tr")?.querySelector("td")?.click());
+    expect(document.querySelector('[role="dialog"]')).toBeNull();
+    expect(archived.container.querySelector('button[aria-label^="Edit"]')).toBeNull();
+    await archived.unmount();
+
+    const inUse = await mountRoute("/products/categories");
+    const mice = await waitFor(() =>
+      inUse.container.querySelector('button[aria-label="Edit Mice"]'),
+    );
+    await act(async () => mice.closest("tr")?.querySelector<HTMLElement>("td + td")?.click());
+    const sheet = await waitFor(() => document.querySelector('[role="dialog"]'));
+    expect(sheet.textContent).toContain("Archive category");
+    await inUse.unmount();
   });
 });

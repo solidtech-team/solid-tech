@@ -8,18 +8,8 @@ import {
 import { Badge } from "@solid-tech/ui/components/badge";
 import { Button } from "@solid-tech/ui/components/button";
 import {
-  Callout,
-  CalloutActions,
-  CalloutDescription,
-  CalloutTitle,
-  NoticeIcon,
-  noticeTone,
-} from "@solid-tech/ui/components/callout";
-import {
   Card,
-  CardAction,
   CardContent,
-  CardDescription,
   CardFooter,
   CardHeader,
   CardTitle,
@@ -35,15 +25,19 @@ import {
 } from "@solid-tech/ui/components/table";
 import { useQueryClient } from "@tanstack/react-query";
 import { PlusIcon, UsersIcon } from "lucide-react";
-import { useMemo, useState } from "react";
+import { useRef, useState } from "react";
 import { AddAction } from "@/components/add-action";
+import { ListSkeleton } from "@/components/list-skeleton";
+import { LoadError } from "@/components/load-error";
 import { SettingsHeader } from "@/components/settings-header";
 import { StaffSheet } from "@/features/staff/staff-sheet";
+import { openOnRowClick } from "@/lib/row-click";
 import { getStaffInitials } from "@/lib/staff-session";
 import { cn } from "@/lib/utils";
 
 export function StaffPage() {
   const queryClient = useQueryClient();
+  const titleRef = useRef<HTMLHeadingElement>(null);
   const [sheetOpen, setSheetOpen] = useState(false);
   const [editingStaff, setEditingStaff] = useState<StaffAccount | null>(null);
 
@@ -52,6 +46,8 @@ export function StaffPage() {
     mutation: {
       onSuccess: async () => {
         await queryClient.invalidateQueries({ queryKey: getListStaffAccountsQueryKey() });
+        // The pressed button goes away with the "Deactivated" badge.
+        titleRef.current?.focus({ preventScroll: true });
       },
       onError: (error) => {
         toastNotice(problemNotice(error));
@@ -59,200 +55,200 @@ export function StaffPage() {
     },
   });
 
+  const hasData = staffQuery.data !== undefined;
   const accounts = staffQuery.data ?? [];
-
-  const { orderedAccounts, activeCount, deactivatedCount, activeAdminCount } = useMemo(() => {
-    const active = accounts.filter((account) => account.isActive);
-    const deactivated = accounts.filter((account) => !account.isActive);
-    const admins = active.filter((account) => account.role === "admin").length;
-    return {
-      orderedAccounts: [...active, ...deactivated],
-      activeCount: active.length,
-      deactivatedCount: deactivated.length,
-      activeAdminCount: admins,
-    };
-  }, [accounts]);
-
-  const hasData = staffQuery.isSuccess;
-  const countSummary = hasData
-    ? `${activeCount} active, ${deactivatedCount} deactivated`
-    : "Loading staff…";
+  const activeAccounts = accounts.filter((account) => account.isActive);
+  const orderedAccounts = [...activeAccounts, ...accounts.filter((account) => !account.isActive)];
 
   const openAddSheet = () => {
     setEditingStaff(null);
     setSheetOpen(true);
   };
 
-  const openEditSheet = (account: StaffAccount) => {
-    setEditingStaff(account);
-    setSheetOpen(true);
+  const rowActions = {
+    onEdit: (account: StaffAccount) => {
+      setEditingStaff(account);
+      setSheetOpen(true);
+    },
+    onReactivate: (id: number) => reactivateMutation.mutate({ id }),
+    reactivatingId: reactivateMutation.isPending ? reactivateMutation.variables.id : null,
   };
 
   return (
     <div className="flex flex-col gap-4">
       <SettingsHeader
-        subtitle="Manage staff accounts, roles and password resets."
-        staffCount={hasData ? activeCount : undefined}
+        titleRef={titleRef}
+        staffCount={hasData ? activeAccounts.length : undefined}
+        actions={<AddAction label="Add staff member" onClick={openAddSheet} />}
       />
 
-      {staffQuery.isError ? (
-        <StaffError error={staffQuery.error} onRetry={() => void staffQuery.refetch()} />
-      ) : (
-        <div className="grid grid-cols-1 items-start gap-4 lg:grid-cols-3">
-          <Card className="overflow-hidden lg:col-span-2">
-            <CardHeader className="border-b border-line py-4">
-              <CardTitle>Staff</CardTitle>
-              <CardDescription className="tabular-nums">{countSummary}</CardDescription>
-              <CardAction>
-                <AddAction label="Add staff member" onClick={openAddSheet} />
-              </CardAction>
-            </CardHeader>
+      <div className="grid grid-cols-1 items-start gap-4 xl:grid-cols-3">
+        <Card className="xl:col-span-2">
+          {staffQuery.isError && (
+            <LoadError
+              error={staffQuery.error}
+              isStale={hasData}
+              isRetrying={staffQuery.isFetching}
+              onRetry={() => void staffQuery.refetch()}
+            />
+          )}
+          {staffQuery.isError && !hasData ? null : !hasData ? (
+            <ListSkeleton label="Loading staff…" header={<StaffTableHead />} columns={[{}, {}]} />
+          ) : orderedAccounts.length === 0 ? (
+            <EmptyStaff onAdd={openAddSheet} />
+          ) : (
+            <>
+              <div className="hidden md:block">
+                <Table>
+                  <TableHeader>
+                    <StaffTableHead />
+                  </TableHeader>
+                  <TableBody>
+                    {orderedAccounts.map((account) => (
+                      <StaffTableRow key={account.id} account={account} {...rowActions} />
+                    ))}
+                  </TableBody>
+                </Table>
+              </div>
 
-            {staffQuery.isPending ? (
-              <div className="px-5 py-8 type-body-sm text-ink-muted">Loading staff…</div>
-            ) : orderedAccounts.length === 0 ? (
-              <EmptyStaff onAdd={openAddSheet} />
-            ) : (
-              <>
-                {/* Stacked rows on phones (DESIGN.md "Admin > Tables": below 768px) */}
-                <ul className="divide-y divide-line md:hidden">
-                  {orderedAccounts.map((account) => {
-                    const reactivating =
-                      reactivateMutation.isPending &&
-                      reactivateMutation.variables?.id === account.id;
-                    return (
-                      <li
-                        key={account.id}
-                        className={cn(
-                          "flex flex-col gap-3 px-5 py-4",
-                          !account.isActive && "text-ink-muted",
-                        )}
-                      >
-                        <div className="flex items-start gap-3">
-                          <StaffAvatar fullName={account.fullName} active={account.isActive} />
-                          <div className="min-w-0 flex-1">
-                            <span className="block truncate type-label">{account.fullName}</span>
-                            <span className="block truncate type-caption text-ink-muted">
-                              @{account.username}
-                            </span>
-                            <StaffAccountFlag account={account} />
-                          </div>
-                          <StaffRoleBadge role={account.role} />
-                        </div>
+              <ul className="divide-y divide-line md:hidden">
+                {orderedAccounts.map((account) => (
+                  <StaffStackedRow key={account.id} account={account} {...rowActions} />
+                ))}
+              </ul>
+            </>
+          )}
 
-                        <div className="flex justify-end">
-                          <StaffRowAction
-                            account={account}
-                            reactivating={reactivating}
-                            onEdit={openEditSheet}
-                            onReactivate={(id) => reactivateMutation.mutate({ id })}
-                          />
-                        </div>
-                      </li>
-                    );
-                  })}
-                </ul>
-
-                {/* Data table from 768px up */}
-                <div className="hidden md:block">
-                  <Table>
-                    <TableHeader>
-                      <TableRow>
-                        <TableHead>Staff member</TableHead>
-                        <TableHead>Role</TableHead>
-                        <TableHead className="text-right">
-                          <span className="sr-only">Actions</span>
-                        </TableHead>
-                      </TableRow>
-                    </TableHeader>
-                    <TableBody>
-                      {orderedAccounts.map((account) => {
-                        const reactivating =
-                          reactivateMutation.isPending &&
-                          reactivateMutation.variables?.id === account.id;
-                        return (
-                          <TableRow
-                            key={account.id}
-                            className={!account.isActive ? "text-ink-muted" : undefined}
-                          >
-                            <TableCell className="py-3 wrap-anywhere whitespace-normal">
-                              <div className="flex items-start gap-3">
-                                <StaffAvatar
-                                  fullName={account.fullName}
-                                  active={account.isActive}
-                                />
-                                <div className="min-w-0">
-                                  <span className="block type-label">{account.fullName}</span>
-                                  <span className="block type-caption text-ink-muted">
-                                    @{account.username}
-                                  </span>
-                                  <StaffAccountFlag account={account} />
-                                </div>
-                              </div>
-                            </TableCell>
-                            <TableCell className="py-3">
-                              <StaffRoleBadge role={account.role} />
-                            </TableCell>
-                            <TableCell className="py-3 text-right">
-                              <StaffRowAction
-                                account={account}
-                                reactivating={reactivating}
-                                onEdit={openEditSheet}
-                                onReactivate={(id) => reactivateMutation.mutate({ id })}
-                              />
-                            </TableCell>
-                          </TableRow>
-                        );
-                      })}
-                    </TableBody>
-                  </Table>
-                </div>
-              </>
-            )}
-
+          {hasData && (
             <CardFooter className="justify-start">
               <p className="type-body-sm text-pretty text-ink-muted">
                 Staff are deactivated, never deleted, so their sales history stays.
               </p>
             </CardFooter>
-          </Card>
+          )}
+        </Card>
 
-          <Card>
-            <CardHeader className="border-b border-line py-4">
-              <CardTitle>What each role can do</CardTitle>
-            </CardHeader>
-            <CardContent className="flex flex-col gap-5 py-5">
-              <div className="flex flex-col gap-2">
-                <div>
-                  <StaffRoleBadge role="admin" />
-                </div>
-                <p className="type-body-sm text-pretty text-ink-muted">
+        <Card>
+          <CardHeader className="border-b border-line py-4">
+            <CardTitle>What each role can do</CardTitle>
+          </CardHeader>
+          <CardContent className="py-4">
+            <dl className="flex flex-col gap-4 type-body-sm text-pretty">
+              <div className="flex flex-col gap-1">
+                <dt className="type-label text-ink">Admin</dt>
+                <dd className="text-ink-muted">
                   Everything: costs, profit, reports, settings and staff. Decides discounts in the
                   admins&apos; Telegram group, and resets passwords.
-                </p>
+                </dd>
               </div>
-              <div className="flex flex-col gap-2 border-t border-line pt-5">
-                <div>
-                  <StaffRoleBadge role="employee" />
-                </div>
-                <p className="type-body-sm text-pretty text-ink-muted">
+              <div className="flex flex-col gap-1">
+                <dt className="type-label text-ink">Employee</dt>
+                <dd className="text-ink-muted">
                   Sells at the POS, handles orders, receives batches and records stock changes,
                   starts warranty claims. Never sees cost or profit, and sees only their own sales
                   total.
-                </p>
+                </dd>
               </div>
-            </CardContent>
-          </Card>
-        </div>
-      )}
+            </dl>
+          </CardContent>
+        </Card>
+      </div>
 
       <StaffSheet
         open={sheetOpen}
         onOpenChange={setSheetOpen}
         editingStaff={editingStaff}
-        activeAdminCount={activeAdminCount}
+        activeAdminCount={activeAccounts.filter((account) => account.role === "admin").length}
       />
     </div>
+  );
+}
+
+function StaffTableHead() {
+  return (
+    <TableRow>
+      <TableHead className="w-full">Staff member</TableHead>
+      <TableHead>Role</TableHead>
+      <TableHead>Status</TableHead>
+    </TableRow>
+  );
+}
+
+interface StaffRowProps {
+  account: StaffAccount;
+  onEdit: (account: StaffAccount) => void;
+  onReactivate: (id: number) => void;
+  reactivatingId: number | null;
+}
+
+// An active person's row opens their account. A deactivated one has only Reactivate.
+function StaffTableRow({ account, onEdit, ...reactivate }: StaffRowProps) {
+  return (
+    <TableRow
+      onClick={account.isActive ? openOnRowClick(() => onEdit(account)) : undefined}
+      className={account.isActive ? "cursor-pointer hover:bg-shelf" : "text-ink-muted"}
+    >
+      <TableCell className="min-w-60 whitespace-normal wrap-anywhere">
+        <div className="flex items-center gap-3">
+          <StaffAvatar fullName={account.fullName} active={account.isActive} />
+          <div className="min-w-0">
+            <StaffName account={account} onEdit={onEdit} />
+          </div>
+        </div>
+      </TableCell>
+      <TableCell>
+        <StaffRoleBadge role={account.role} />
+      </TableCell>
+      <TableCell>
+        <div className="flex items-center justify-between gap-2">
+          <StaffStatusBadge account={account} />
+          <ReactivateButton account={account} {...reactivate} />
+        </div>
+      </TableCell>
+    </TableRow>
+  );
+}
+
+function StaffStackedRow({ account, onEdit, ...reactivate }: StaffRowProps) {
+  return (
+    <li
+      onClick={account.isActive ? openOnRowClick(() => onEdit(account)) : undefined}
+      className={cn(
+        "flex items-start gap-3 p-4",
+        account.isActive ? "cursor-pointer" : "text-ink-muted",
+      )}
+    >
+      <StaffAvatar fullName={account.fullName} active={account.isActive} />
+      <div className="min-w-0 flex-1 wrap-anywhere">
+        <StaffName account={account} onEdit={onEdit} />
+        <StaffStatusBadge account={account} className="mt-1" />
+      </div>
+      <div className="flex shrink-0 flex-col items-end gap-2">
+        <StaffRoleBadge role={account.role} />
+        <ReactivateButton account={account} {...reactivate} />
+      </div>
+    </li>
+  );
+}
+
+/** The name, which opens the account, and the username under it. */
+function StaffName({ account, onEdit }: Pick<StaffRowProps, "account" | "onEdit">) {
+  return (
+    <>
+      {account.isActive ? (
+        <button
+          type="button"
+          aria-label={`Edit ${account.fullName}`}
+          onClick={() => onEdit(account)}
+          className="cursor-pointer text-left type-label hover:text-primary"
+        >
+          {account.fullName}
+        </button>
+      ) : (
+        <span className="block type-label">{account.fullName}</span>
+      )}
+      <span className="block type-caption text-ink-muted">@{account.username}</span>
+    </>
   );
 }
 
@@ -274,65 +270,41 @@ function StaffAvatar({ fullName, active }: { fullName: string; active: boolean }
 
 function StaffRoleBadge({ role }: { role: StaffAccount["role"] }) {
   return (
-    <Badge tone={role === "admin" ? "brand" : "neutral"} plain>
+    <Badge tone="neutral" plain>
       {role === "admin" ? "Admin" : "Employee"}
     </Badge>
   );
 }
 
-function StaffAccountFlag({ account }: { account: StaffAccount }) {
-  if (!account.isActive) {
-    return (
-      <div className="mt-1">
-        <Badge tone="neutral">Deactivated</Badge>
-      </div>
-    );
-  }
-  if (account.mustChangePassword) {
-    return (
-      <div className="mt-1">
-        <Badge tone="warning">Temporary password</Badge>
-      </div>
-    );
-  }
-  return null;
+/** Nothing for a person who can simply sign in. */
+function StaffStatusBadge({ account, className }: { account: StaffAccount; className?: string }) {
+  if (!account.isActive) return <Badge className={className}>Deactivated</Badge>;
+  if (!account.mustChangePassword) return null;
+  return (
+    <Badge tone="warning" className={className}>
+      Temporary password
+    </Badge>
+  );
 }
 
-function StaffRowAction({
+function ReactivateButton({
   account,
-  reactivating,
-  onEdit,
   onReactivate,
-}: {
-  account: StaffAccount;
-  reactivating: boolean;
-  onEdit: (account: StaffAccount) => void;
-  onReactivate: (id: number) => void;
-}) {
-  if (!account.isActive) {
-    return (
-      <Button
-        type="button"
-        variant="ghost"
-        size="sm"
-        disabled={reactivating}
-        aria-label={`Reactivate ${account.fullName}`}
-        onClick={() => onReactivate(account.id)}
-      >
-        {reactivating ? "Reactivating…" : "Reactivate"}
-      </Button>
-    );
-  }
-
+  reactivatingId,
+}: Omit<StaffRowProps, "onEdit">) {
+  if (account.isActive) return null;
+  const isReactivating = reactivatingId === account.id;
   return (
     <Button
       type="button"
       variant="ghost"
       size="sm"
-      aria-label={`Edit ${account.fullName}`}
-      onClick={() => onEdit(account)}
+      disabled={isReactivating}
+      focusableWhenDisabled
+      aria-label={`Reactivate ${account.fullName}`}
+      onClick={() => onReactivate(account.id)}
     >
-      Edit
+      {isReactivating ? "Reactivating…" : "Reactivate"}
     </Button>
   );
 }
@@ -355,21 +327,5 @@ function EmptyStaff({ onAdd }: { onAdd: () => void }) {
         Add staff member
       </Button>
     </div>
-  );
-}
-
-function StaffError({ error, onRetry }: { error: unknown; onRetry: () => void }) {
-  const notice = problemNotice(error);
-  return (
-    <Callout tone={noticeTone(notice.kind)}>
-      <NoticeIcon kind={notice.kind} strokeWidth={2} />
-      <CalloutTitle>{notice.title}</CalloutTitle>
-      <CalloutDescription>{notice.description}</CalloutDescription>
-      <CalloutActions>
-        <Button type="button" variant="secondary" size="sm" onClick={onRetry}>
-          Try again
-        </Button>
-      </CalloutActions>
-    </Callout>
   );
 }

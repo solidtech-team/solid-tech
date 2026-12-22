@@ -6,7 +6,6 @@ import {
   type ListStaffProductsSort,
   type ProductSummary,
 } from "@solid-tech/api-client";
-import { Badge } from "@solid-tech/ui/components/badge";
 import { Button, buttonVariants } from "@solid-tech/ui/components/button";
 import { Card } from "@solid-tech/ui/components/card";
 import { PhotoTile } from "@solid-tech/ui/components/photo-tile";
@@ -23,7 +22,7 @@ import {
 import { keepPreviousData } from "@tanstack/react-query";
 import { Link, useNavigate } from "@tanstack/react-router";
 import { PackageIcon, PlusIcon } from "lucide-react";
-import type { MouseEvent } from "react";
+import { useRef } from "react";
 import { AddAction } from "@/components/add-action";
 import { ListSkeleton } from "@/components/list-skeleton";
 import { LoadError } from "@/components/load-error";
@@ -31,8 +30,10 @@ import { Pager } from "@/components/pager";
 import { RefetchDim } from "@/components/refetch-dim";
 import { SearchBox } from "@/components/search-box";
 import { ProductsHeader } from "@/features/catalog/products-header";
+import { StockBadge } from "@/features/catalog/stock-badge";
 import { VariantSearchResults } from "@/features/catalog/variant-search-results";
 import { formatCount, formatUsd } from "@/lib/format";
+import { openOnRowClick } from "@/lib/row-click";
 import { useStaffSession } from "@/lib/staff-session";
 import { cn } from "@/lib/utils";
 
@@ -42,14 +43,6 @@ const SORT_LABELS: Record<ListStaffProductsSort, string> = {
   "createdAt,desc": "Newest first",
   "createdAt,asc": "Oldest first",
 };
-
-/** Low or out of stock, or nothing: a product with enough stock needs no badge. */
-function StockBadge({ product }: { product: ProductSummary }) {
-  if (!product.isActive) return <Badge tone="neutral">Archived</Badge>;
-  if (product.totalStockOnHand === 0) return <Badge tone="danger">Out of stock</Badge>;
-  if (product.totalStockOnHand <= 5) return <Badge tone="warning">Low stock</Badge>;
-  return null;
-}
 
 function formatWarranty(days: number): string {
   if (days === 0) return "No warranty";
@@ -83,10 +76,10 @@ export function ProductsPage({
   );
   const searchParams = { q: trimmedQuery, page, size: Math.min(size, MAX_VARIANT_SEARCH_SIZE) };
   const adminVariantSearchQuery = useSearchAdminVariants(searchParams, {
-    query: { enabled: isSearching && isAdmin },
+    query: { enabled: isSearching && isAdmin, placeholderData: keepPreviousData },
   });
   const staffVariantSearchQuery = useSearchStaffVariants(searchParams, {
-    query: { enabled: isSearching && !isAdmin },
+    query: { enabled: isSearching && !isAdmin, placeholderData: keepPreviousData },
   });
   const variantSearchQuery = isAdmin ? adminVariantSearchQuery : staffVariantSearchQuery;
   const categoriesQuery = useListStaffCategories({
@@ -115,13 +108,19 @@ export function ProductsPage({
     });
   };
 
-  const handleClearSearch = () => updateSearch({ q: "", page: 0 });
+  // An empty state's button goes away once it's pressed, so the focus moves to the page's title.
+  const titleRef = useRef<HTMLHeadingElement>(null);
+  const leaveEmptyState = (next: { q?: string; page: number }) => {
+    updateSearch(next);
+    titleRef.current?.focus();
+  };
 
   const activeQuery = isSearching ? variantSearchQuery : productsQuery;
 
   return (
     <div className="flex flex-col gap-4">
       <ProductsHeader
+        titleRef={titleRef}
         productsCount={data ? totalItems : undefined}
         categoriesCount={activeCategoriesCount}
         actions={isAdmin ? <AddAction label="New product" to="/products/new" /> : undefined}
@@ -178,8 +177,9 @@ export function ProductsPage({
             queryText={trimmedQuery}
             page={page}
             shown={variantSearchQuery.data}
-            isPending={variantSearchQuery.isPending}
-            onClearSearch={handleClearSearch}
+            isStale={variantSearchQuery.isPlaceholderData}
+            onClearSearch={() => leaveEmptyState({ q: "", page: 0 })}
+            onGoToFirstPage={() => leaveEmptyState({ page: 0 })}
             onPageChange={(nextPage) => updateSearch({ page: nextPage })}
             onOpenProduct={(productId) =>
               void navigate({ to: "/products/$id/edit", params: { id: String(productId) } })
@@ -195,7 +195,7 @@ export function ProductsPage({
           totalItems > 0 ? (
             <EmptyProductsPage
               totalItems={totalItems}
-              onGoToFirstPage={() => updateSearch({ page: 0 })}
+              onGoToFirstPage={() => leaveEmptyState({ page: 0 })}
             />
           ) : (
             <EmptyProducts isAdmin={isAdmin} />
@@ -276,16 +276,9 @@ function ProductTableRow({
   isAdmin: boolean;
   onOpenProduct: (id: number) => void;
 }) {
-  const handleRowClick = (event: MouseEvent<HTMLTableRowElement>) => {
-    if (!isAdmin) return;
-    if ((event.target as HTMLElement).closest("a, button")) return;
-    if (window.getSelection()?.toString()) return;
-    onOpenProduct(product.id);
-  };
-
   return (
     <TableRow
-      onClick={handleRowClick}
+      onClick={isAdmin ? openOnRowClick(() => onOpenProduct(product.id)) : undefined}
       className={cn(
         !product.isActive && "text-ink-muted",
         isAdmin && "cursor-pointer hover:bg-shelf",
@@ -330,7 +323,7 @@ function ProductTableRow({
       </TableCell>
       <TableCell numeric>
         <span className="inline-flex items-center gap-3">
-          <StockBadge product={product} />
+          <StockBadge isActive={product.isActive} quantity={product.totalStockOnHand} />
           {formatCount(product.totalStockOnHand)}
         </span>
       </TableCell>
@@ -355,7 +348,7 @@ function ProductStackedRow({ product, isAdmin }: { product: ProductSummary; isAd
         <p title={product.name} className="line-clamp-2 min-w-0 flex-1 type-label wrap-anywhere">
           {product.name}
         </p>
-        <StockBadge product={product} />
+        <StockBadge isActive={product.isActive} quantity={product.totalStockOnHand} />
       </div>
       <p className="type-body-sm">
         <ProductPrice product={product} />

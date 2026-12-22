@@ -37,10 +37,10 @@ describe("StockPage", () => {
     await waitForText(container, "Smallwolf Mouse");
 
     const cells = [...container.querySelectorAll("tbody td")].map((cell) => cell.textContent);
-    expect(cells).toEqual(["Smallwolf MouseBlack", "14", "1 reserved", "13", "None yet"]);
-    const stackedRow = container.querySelector("main li")?.textContent;
-    expect(stackedRow).toContain("On hand 14 · Available 13");
-    expect(stackedRow).toContain("1 reserved");
+    expect(cells).toEqual(["Smallwolf MouseBlack", "None yet", "1", "14", "13"]);
+    expect(container.querySelector("main li")?.textContent).toContain(
+      "On hand 14 · Reserved 1 · Available 13",
+    );
   });
 
   test("shows the last change of a variant whose stock changed", async () => {
@@ -61,7 +61,7 @@ describe("StockPage", () => {
 
     await waitForText(container, "Smallwolf Mouse");
 
-    expect(container.querySelector("tbody td:last-child")?.textContent).toBe(
+    expect(container.querySelector("tbody td:nth-child(2)")?.textContent).toBe(
       "Received+201 Dec 2025 13:05",
     );
   });
@@ -73,10 +73,11 @@ describe("StockPage", () => {
 
     await waitForText(container, "Smallwolf Mouse");
 
-    for (const row of container.querySelectorAll("tbody tr, main li")) {
-      expect(row.textContent).toContain("2 reserved");
-      expect(row.textContent).toContain("Out of stock");
-    }
+    const cells = [...container.querySelectorAll("tbody td")].map((cell) => cell.textContent);
+    expect(cells.slice(-3)).toEqual(["2", "2", "Out of stock0"]);
+    const stackedRow = container.querySelector("main li")?.textContent;
+    expect(stackedRow).toContain("Out of stock");
+    expect(stackedRow).toContain("On hand 2 · Reserved 2 · Available 0");
     expect(container.textContent).not.toContain("Archived, not for sale");
   });
 
@@ -94,7 +95,7 @@ describe("StockPage", () => {
     expect(sections).toHaveLength(2);
     expect(sections[1]?.querySelector("th")?.textContent).toBe("Archived, not for sale");
     const cells = [...sections[1]!.querySelectorAll("td")].map((cell) => cell.textContent);
-    expect(cells).toEqual(["Smallwolf MouseBlack", "3", "0", "Archived", "None yet"]);
+    expect(cells).toEqual(["Smallwolf MouseBlack", "None yet", "0", "3", "Archived"]);
     const archivedRow = container.querySelector("main section li")?.textContent;
     expect(archivedRow).toContain("On hand 3");
     expect(archivedRow).not.toContain("Available");
@@ -238,5 +239,7 @@ describe("StockPage", () => {
     await act(async () => button(container, "Show all variants").click());
 
     await waitForText(container, "Smallwolf Mouse");
+    // The button is gone, and a keyboard user isn't sent back to the top of the document.
+    expect(document.activeElement).toBe(container.querySelector("h1"));
   });
 });

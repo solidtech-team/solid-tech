@@ -270,7 +270,8 @@ describe("ProductsPage variant search", () => {
         expect(container.textContent).toContain("Smallwolf Mouse");
         expect(container.textContent).toContain("Black, Pro");
         expect(container.textContent).toContain("$29.00");
-        expect(container.textContent).toContain("4 available");
+        // 5 or fewer left is marked, and the number stands beside the mark.
+        expect(container.querySelector("tbody")?.textContent).toMatch(/Low stock4/);
       }),
     );
 
@@ -358,6 +359,13 @@ describe("ProductsPage variant search", () => {
         expect(container.textContent).toContain("Clear search");
       }),
     );
+
+    // The button goes away with the empty list, so the title takes the focus.
+    const clear = [...container.querySelectorAll<HTMLButtonElement>("main button")].find(
+      (button) => button.textContent === "Clear search",
+    );
+    await act(async () => clear?.click());
+    await act(() => vi.waitFor(() => expect(document.activeElement?.tagName).toBe("H1")));
 
     await unmount();
   });
@@ -788,12 +796,12 @@ describe("ProductsPage variant search", () => {
       vi.waitFor(() => {
         expect(container.textContent).toContain("Legacy Mouse");
         expect(container.textContent).toContain("Archived");
-        expect(container.textContent).toContain("3 available");
+        expect(container.querySelector("tbody")?.textContent).toMatch(/Archived3/);
       }),
     );
 
     expect(container.textContent).not.toContain("In stock");
-    expect(container.textContent).not.toContain("3 left");
+    expect(container.textContent).not.toContain("Low stock");
     expect(container.textContent).not.toContain("Out of stock");
     expect(container.querySelector('a[href="/products/12/edit"]')).not.toBeNull();
 

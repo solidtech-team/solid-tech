@@ -10,7 +10,7 @@ import {
 } from "@solid-tech/ui/components/dropdown-menu";
 import { Sheet, SheetContent, SheetHeader, SheetTitle } from "@solid-tech/ui/components/sheet";
 import { Link, useRouterState } from "@tanstack/react-router";
-import { EllipsisIcon, LogOutIcon, MoonIcon, SunIcon } from "lucide-react";
+import { ChevronUpIcon, EllipsisIcon, LogOutIcon, MoonIcon, SunIcon } from "lucide-react";
 import { useState, type ReactNode } from "react";
 import { AdminOnlyGuard } from "@/components/admin-only-guard";
 import {
@@ -153,6 +153,11 @@ export function AppShell({ session, pendingOrdersCount = 0, onSignOut, children 
                     </span>
                     <span className="truncate type-caption text-ink-muted">{roleLabel}</span>
                   </span>
+                  <ChevronUpIcon
+                    strokeWidth={2}
+                    aria-hidden="true"
+                    className="hidden size-4 shrink-0 text-ink-muted xl:block"
+                  />
                 </DropdownMenuTrigger>
                 <DropdownMenuContent
                   side="top"
