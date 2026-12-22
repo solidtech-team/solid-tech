@@ -120,6 +120,7 @@ const productDetail = {
       optionValues: [{ optionId: 1, optionName: "Colour", optionValueId: 1, value: "White" }],
     },
   ],
+  archivedVariants: [],
   photos: [],
   thumbnailPhotoId: null,
 }

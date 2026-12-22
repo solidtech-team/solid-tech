@@ -4,10 +4,12 @@ import {
   useSearchAdminVariants,
   useSearchStaffVariants,
   type ListStaffProductsSort,
+  type ListStaffProductsStatus,
   type ProductSummary,
 } from "@solid-tech/api-client";
 import { Button, buttonVariants } from "@solid-tech/ui/components/button";
 import { Card } from "@solid-tech/ui/components/card";
+import { Chip, ChipGroup } from "@solid-tech/ui/components/chip";
 import { PhotoTile } from "@solid-tech/ui/components/photo-tile";
 import { Price } from "@solid-tech/ui/components/price";
 import { Select } from "@solid-tech/ui/components/select";
@@ -57,11 +59,13 @@ export function ProductsPage({
   page,
   size,
   sort,
+  status = "active",
 }: {
   q?: string;
   page: number;
   size: number;
   sort: ListStaffProductsSort;
+  status?: ListStaffProductsStatus;
 }) {
   const { role } = useStaffSession();
   const isAdmin = role === "admin";
@@ -69,9 +73,10 @@ export function ProductsPage({
 
   const trimmedQuery = q.trim();
   const isSearching = trimmedQuery.length > 0;
+  const effectiveStatus: ListStaffProductsStatus = isAdmin ? status : "active";
 
   const productsQuery = useListStaffProducts(
-    { page, size, sort },
+    { page, size, sort, status: effectiveStatus },
     { query: { enabled: !isSearching, placeholderData: keepPreviousData } },
   );
   const searchParams = { q: trimmedQuery, page, size: Math.min(size, MAX_VARIANT_SEARCH_SIZE) };
@@ -94,7 +99,12 @@ export function ProductsPage({
     ? categoriesQuery.data.filter((c) => c.isActive).length
     : undefined;
 
-  const updateSearch = (next: { q?: string; page?: number; sort?: ListStaffProductsSort }) => {
+  const updateSearch = (next: {
+    q?: string;
+    page?: number;
+    sort?: ListStaffProductsSort;
+    status?: "archived" | undefined;
+  }) => {
     void navigate({
       search: (prev) => {
         const merged = { ...prev, ...next };
@@ -121,22 +131,40 @@ export function ProductsPage({
     <div className="flex flex-col gap-4">
       <ProductsHeader
         titleRef={titleRef}
-        productsCount={data ? totalItems : undefined}
+        productsCount={effectiveStatus === "active" && data ? totalItems : undefined}
         categoriesCount={activeCategoriesCount}
         actions={isAdmin ? <AddAction label="New product" to="/products/new" /> : undefined}
       />
 
       <Card>
-        <div className="flex flex-col gap-3 border-b border-line px-4 py-3 md:flex-row md:items-center md:justify-between md:px-5">
-          <SearchBox
-            value={q}
-            onSearch={(next) => updateSearch({ q: next, page: 0 })}
-            label="Search products and variants"
-            placeholder='Search by name or variant, e.g. "smallwolf black"'
-          />
+        <div className="flex flex-col gap-3 border-b border-line px-4 py-3 md:px-5 lg:flex-row lg:items-center lg:justify-between">
+          <div className="flex flex-col gap-3 md:flex-row md:items-center lg:flex-1">
+            <SearchBox
+              value={q}
+              onSearch={(next) => updateSearch({ q: next, page: 0 })}
+              label="Search products and variants"
+              placeholder='Search by name or variant, e.g. "smallwolf black"'
+            />
+            {isAdmin && !isSearching && (
+              <ChipGroup
+                aria-label="Show"
+                className="shrink-0"
+                value={effectiveStatus}
+                onValueChange={(next) =>
+                  updateSearch({
+                    page: 0,
+                    status: next === "archived" ? "archived" : undefined,
+                  })
+                }
+              >
+                <Chip value="active">Active</Chip>
+                <Chip value="archived">Archived</Chip>
+              </ChipGroup>
+            )}
+          </div>
 
           {!isSearching && (
-            <div className="flex items-center gap-2">
+            <div className="flex shrink-0 items-center gap-2">
               <label htmlFor="products-sort" className="type-caption text-ink-muted">
                 Sort
               </label>
@@ -198,7 +226,7 @@ export function ProductsPage({
               onGoToFirstPage={() => leaveEmptyState({ page: 0 })}
             />
           ) : (
-            <EmptyProducts isAdmin={isAdmin} />
+            <EmptyProducts isAdmin={isAdmin} status={effectiveStatus} />
           )
         ) : (
           <RefetchDim isStale={productsQuery.isPlaceholderData}>
@@ -407,7 +435,23 @@ function EmptyProductsPage({
   );
 }
 
-function EmptyProducts({ isAdmin }: { isAdmin: boolean }) {
+function EmptyProducts({ isAdmin, status }: { isAdmin: boolean; status: ListStaffProductsStatus }) {
+  if (status === "archived") {
+    return (
+      <div className="flex flex-col items-center gap-3 px-6 py-12 text-center">
+        <span
+          aria-hidden="true"
+          className="grid size-14 place-items-center rounded-full bg-shelf text-ink-muted"
+        >
+          <PackageIcon className="size-6" strokeWidth={2} />
+        </span>
+        <p className="type-section-title text-ink">No archived products</p>
+        <p className="max-w-sm type-body-sm text-pretty text-ink-muted">
+          Products you archive disappear from the website and POS, and stay here.
+        </p>
+      </div>
+    );
+  }
   return (
     <div className="flex flex-col items-center gap-3 px-6 py-12 text-center">
       <span

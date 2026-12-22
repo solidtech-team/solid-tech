@@ -650,6 +650,7 @@ describe("ProductsPage variant search", () => {
                 ],
               },
             ],
+            archivedVariants: [],
             photos: [],
             thumbnailPhotoId: null,
           });
@@ -685,6 +686,7 @@ describe("ProductsPage variant search", () => {
                 ],
               },
             ],
+            archivedVariants: [],
             photos: [],
             thumbnailPhotoId: null,
           });
@@ -822,6 +824,136 @@ describe("ProductsPage variant search", () => {
     expect(container.textContent).not.toContain("Low stock");
     expect(container.textContent).not.toContain("Out of stock");
     expect(container.querySelector('a[href="/products/12/edit"]')).not.toBeNull();
+
+    await unmount();
+  });
+});
+
+describe("ProductsPage active and archived filter", () => {
+  const archivedMouse: ProductSummary = {
+    ...mouse,
+    id: 15,
+    name: "Old Wired Mouse",
+    slug: "old-wired-mouse",
+    isActive: false,
+    totalStockOnHand: 0,
+    defaultPrice: "12.00",
+  };
+
+  test("lets admins switch between Active and Archived without inline Unarchive or Delete buttons, and hides chips while searching", async () => {
+    const { container, fetchSpy, unmount } = await renderProductsRoute({
+      role: "admin",
+      fetchMock: (url) => {
+        if (url.includes("/api/v1/staff/admin/variants/search")) {
+          return jsonResponse({ items: [], page: 0, size: 20, totalItems: 0, totalPages: 0 });
+        }
+        if (url.includes("/api/v1/staff/products")) {
+          const parsed = new URL(url, "http://localhost");
+          const status = parsed.searchParams.get("status");
+          return jsonResponse({
+            items: status === "archived" ? [archivedMouse] : [mouse],
+            page: 0,
+            size: 20,
+            totalItems: 1,
+            totalPages: 1,
+          });
+        }
+        return jsonResponse([]);
+      },
+    });
+
+    await act(() => vi.waitFor(() => expect(container.textContent).toContain("Smallwolf Mouse")));
+
+    const chipGroup = container.querySelector('[aria-label="Show"]');
+    expect(chipGroup).not.toBeNull();
+    const chipButtons = [...(chipGroup?.querySelectorAll("button") ?? [])];
+    expect(chipButtons.map((b) => b.textContent?.trim())).toEqual(["Active", "Archived"]);
+    expect(chipButtons[0]?.getAttribute("aria-pressed")).toBe("true");
+    expect(chipButtons[1]?.getAttribute("aria-pressed")).toBe("false");
+
+    // Click Archived chip -> loads status=archived without inline Unarchive or Delete buttons.
+    await act(async () => {
+      chipButtons[1]?.click();
+    });
+    await act(() => vi.waitFor(() => expect(container.textContent).toContain("Old Wired Mouse")));
+
+    const productCalls = fetchSpy.mock.calls
+      .map((call) => (call[0] instanceof Request ? call[0].url : String(call[0])))
+      .filter((url) => url.includes("/api/v1/staff/products"));
+    expect(productCalls.some((url) => url.includes("status=archived"))).toBe(true);
+    expect(container.querySelector('a[href="/products/15/edit"]')).not.toBeNull();
+    expect(container.textContent).not.toContain("Unarchive");
+    expect(container.textContent).not.toContain("Delete");
+
+    // Searching hides the Active/Archived chips; clearing brings them back.
+    const searchInput = container.querySelector(
+      'input[aria-label="Search products and variants"]',
+    ) as HTMLInputElement;
+    await act(async () => {
+      setInputValue(searchInput, "mouse");
+      searchInput.form?.dispatchEvent(new Event("submit", { bubbles: true, cancelable: true }));
+    });
+    await act(() =>
+      vi.waitFor(() => expect(container.querySelector('[aria-label="Show"]')).toBeNull()),
+    );
+
+    await act(async () => {
+      searchInput.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true }));
+    });
+    await act(() =>
+      vi.waitFor(() => expect(container.querySelector('[aria-label="Show"]')).not.toBeNull()),
+    );
+
+    await unmount();
+  });
+
+  test("shows 'No archived products' empty state without a New product button", async () => {
+    const { container, unmount } = await renderProductsRoute({
+      role: "admin",
+      initialEntry: "/products?status=archived",
+      fetchMock: (url) => {
+        if (url.includes("/api/v1/staff/products")) {
+          return jsonResponse({ items: [], page: 0, size: 20, totalItems: 0, totalPages: 0 });
+        }
+        return jsonResponse([]);
+      },
+    });
+
+    await act(() =>
+      vi.waitFor(() => expect(container.textContent).toContain("No archived products")),
+    );
+    expect(container.textContent).not.toContain("No products yet");
+    // The archived empty state inside the card has no New product CTA.
+    expect(container.querySelector('[data-slot="card"] a[href="/products/new"]')).toBeNull();
+
+    await unmount();
+  });
+
+  test("hides Active/Archived chips from employees and ignores ?status=archived for employees", async () => {
+    const { container, fetchSpy, unmount } = await renderProductsRoute({
+      role: "employee",
+      initialEntry: "/products?status=archived",
+      fetchMock: (url) => {
+        if (url.includes("/api/v1/staff/products")) {
+          return jsonResponse({
+            items: [mouse],
+            page: 0,
+            size: 20,
+            totalItems: 1,
+            totalPages: 1,
+          });
+        }
+        return jsonResponse([]);
+      },
+    });
+
+    await act(() => vi.waitFor(() => expect(container.textContent).toContain("Smallwolf Mouse")));
+    expect(container.querySelector('[aria-label="Show"]')).toBeNull();
+
+    const productCalls = fetchSpy.mock.calls
+      .map((call) => (call[0] instanceof Request ? call[0].url : String(call[0])))
+      .filter((url) => url.includes("/api/v1/staff/products"));
+    expect(productCalls.every((url) => !url.includes("status=archived"))).toBe(true);
 
     await unmount();
   });

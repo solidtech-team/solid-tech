@@ -52,6 +52,7 @@ const savedProduct: ProductDetail = {
       optionValues: [{ optionId: 1, optionName: "Color", optionValueId: 101, value: "Black" }],
     },
   ],
+  archivedVariants: [],
   photos: [{ id: 50, url: "/media/50.webp", smallUrl: "/media/50-640.webp" }],
   thumbnailPhotoId: 50,
 };

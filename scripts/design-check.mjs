@@ -29,6 +29,7 @@ const special = { "/login": "signed-out", "/change-password": "new-password" }
 for (const route of routes) route.as = special[route.path] ?? route.as
 // Screens a route shows in more than one way.
 routes.push(
+  { path: "/products?status=archived", as: "admin" },
   { path: "/products?q=mouse", as: "admin" },
   { path: "/products?q=mouse", as: "employee" },
   { path: "/products", as: "employee" },

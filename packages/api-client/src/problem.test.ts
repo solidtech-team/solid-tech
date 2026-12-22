@@ -181,6 +181,11 @@ describe("problemNotice", () => {
       title: "That category is archived.",
       description: "Pick another category, or unarchive it first.",
     });
+    expect(problemNotice(problem("PRODUCT_ARCHIVED"))).toEqual({
+      kind: "problem",
+      title: "This product is archived.",
+      description: "Unarchive the product before bringing a variant back on sale.",
+    });
     expect(problemNotice(problem("PRODUCT_SLUG_CONFLICT"))).toEqual({
       kind: "problem",
       title: "That product name was just taken.",

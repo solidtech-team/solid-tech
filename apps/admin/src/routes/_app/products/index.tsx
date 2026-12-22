@@ -15,6 +15,7 @@ const productsSearchSchema = z.object({
   page: z.coerce.number().int().min(0).optional().catch(undefined),
   size: z.coerce.number().int().min(1).max(100).optional().catch(undefined),
   sort: z.enum(sortValues).optional().catch(undefined),
+  status: z.enum(["archived"]).optional().catch(undefined),
 });
 
 export const Route = createFileRoute("/_app/products/")({
@@ -23,6 +24,6 @@ export const Route = createFileRoute("/_app/products/")({
 });
 
 function ProductsIndexRoute() {
-  const { q = "", page = 0, size = 20, sort = "name,asc" } = Route.useSearch();
-  return <ProductsPage q={q} page={page} size={size} sort={sort} />;
+  const { q = "", page = 0, size = 20, sort = "name,asc", status } = Route.useSearch();
+  return <ProductsPage q={q} page={page} size={size} sort={sort} status={status ?? "active"} />;
 }
