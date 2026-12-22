@@ -209,7 +209,7 @@ export function CategorySheet({
                 )}
               </ErrorSummary>
 
-              <FieldGroup className="gap-4">
+              <FieldGroup>
                 <Field data-invalid={!!errors.name}>
                   <FieldLabel htmlFor="category-name">Name</FieldLabel>
                   <Input
