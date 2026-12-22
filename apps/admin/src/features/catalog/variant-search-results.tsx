@@ -10,12 +10,12 @@ import {
 } from "@solid-tech/ui/components/table";
 import { Link } from "@tanstack/react-router";
 import { LockIcon, SearchIcon } from "lucide-react";
-import type { MouseEvent } from "react";
 import { ListSkeleton } from "@/components/list-skeleton";
 import { Pager } from "@/components/pager";
 import { RefetchDim } from "@/components/refetch-dim";
 import { StockBadge } from "@/features/catalog/stock-badge";
 import { formatCount, formatUsd } from "@/lib/format";
+import { openOnRowClick } from "@/lib/row-click";
 import { cn } from "@/lib/utils";
 
 export interface VariantSearchRowItem {
@@ -175,16 +175,9 @@ function VariantSearchTableRow({
 }) {
   const isActive = item.isActive ?? true;
 
-  const handleRowClick = (event: MouseEvent<HTMLTableRowElement>) => {
-    if (!isAdmin) return;
-    if ((event.target as HTMLElement).closest("a, button")) return;
-    if (window.getSelection()?.toString()) return;
-    onOpenProduct(item.productId);
-  };
-
   return (
     <TableRow
-      onClick={handleRowClick}
+      onClick={isAdmin ? openOnRowClick(() => onOpenProduct(item.productId)) : undefined}
       className={cn(!isActive && "text-ink-muted", isAdmin && "cursor-pointer hover:bg-shelf")}
     >
       <TableCell className="min-w-60 whitespace-normal wrap-anywhere">

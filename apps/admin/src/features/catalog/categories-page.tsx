@@ -20,13 +20,14 @@ import {
 import { useQueryClient } from "@tanstack/react-query";
 import { useNavigate } from "@tanstack/react-router";
 import { FolderIcon, PlusIcon } from "lucide-react";
-import { useMemo, useRef, useState, type MouseEvent } from "react";
+import { useMemo, useRef, useState } from "react";
 import { AddAction } from "@/components/add-action";
 import { ListSkeleton } from "@/components/list-skeleton";
 import { LoadError } from "@/components/load-error";
 import { CategorySheet } from "@/features/catalog/category-sheet";
 import { ProductsHeader } from "@/features/catalog/products-header";
 import { formatCount } from "@/lib/format";
+import { openOnRowClick } from "@/lib/row-click";
 import { cn } from "@/lib/utils";
 
 export type CategoryTab = "active" | "archived";
@@ -291,25 +292,14 @@ interface CategoryRowProps {
   unarchivingId: number | null;
 }
 
-/**
- * The whole row opens the category. An archived one doesn't: its main category may be archived too,
- * and then a save is refused. It is unarchived first.
- */
-function rowClick({ row, onEdit }: Pick<CategoryRowProps, "row" | "onEdit">) {
-  if (!row.category.isActive) return undefined;
-  return (event: MouseEvent<HTMLElement>) => {
-    if ((event.target as HTMLElement).closest("a, button")) return;
-    if (window.getSelection()?.toString()) return;
-    onEdit(row.category);
-  };
-}
-
+// A row in use opens the category. An archived one doesn't: its main category may be archived too,
+// and then a save is refused. It is unarchived first.
 function CategoryRow({ row, ...actions }: CategoryRowProps) {
   const { category } = row;
   const isIndented = category.isActive && category.parentId != null;
   return (
     <TableRow
-      onClick={rowClick({ row, onEdit: actions.onEdit })}
+      onClick={category.isActive ? openOnRowClick(() => actions.onEdit(category)) : undefined}
       className={category.isActive ? "cursor-pointer hover:bg-shelf" : "text-ink-muted"}
     >
       <TableCell className="min-w-60 whitespace-normal wrap-anywhere">
@@ -332,7 +322,7 @@ function CategoryStackedRow({ row, ...actions }: CategoryRowProps) {
   const isIndented = category.isActive && category.parentId != null;
   return (
     <li
-      onClick={rowClick({ row, onEdit: actions.onEdit })}
+      onClick={category.isActive ? openOnRowClick(() => actions.onEdit(category)) : undefined}
       className={cn(
         "flex items-center justify-between gap-3 p-4",
         isIndented && "pl-10",

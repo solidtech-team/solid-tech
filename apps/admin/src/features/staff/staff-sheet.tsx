@@ -235,7 +235,7 @@ function CreateStaffSheet({
               )}
             </ErrorSummary>
 
-            <FieldGroup>
+            <FieldGroup className="gap-4">
               <Field data-invalid={!!errors.fullName}>
                 <FieldLabel htmlFor={inputIds.fullName}>Full name</FieldLabel>
                 <Input
@@ -532,7 +532,7 @@ function EditStaffSheet({
                   )}
                 </ErrorSummary>
 
-                <FieldGroup>
+                <FieldGroup className="gap-4">
                   <Field data-invalid={!!errors.fullName}>
                     <FieldLabel htmlFor={inputIds.fullName}>Full name</FieldLabel>
                     <Input

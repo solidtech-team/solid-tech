@@ -349,8 +349,8 @@ sheet.
 
 - **Header:** "Settings", tabs, and **Add staff member on the right of the header**, not inside the card.
 - **Columns:** Staff member (36px avatar, name, username in `caption`) · Role (`neutral` badge) ·
-  Status (blank when active; "Temporary password" `warning`, "Deactivated" `neutral`; from 1024, else
-  under the name). The row opens the edit sheet, which already holds Reset password and Deactivate, so
+  Status (blank when active; "Temporary password" `warning`, "Deactivated" `neutral`, with the Reactivate button at the
+  right of the column; under the name below 768). The row opens the edit sheet, which already holds Reset password and Deactivate, so
   there is no Edit button; the name is the button a keyboard reaches. A deactivated person's row keeps
   its Reactivate button and doesn't open.
 - **Below 768:** the same in a stacked row. The
