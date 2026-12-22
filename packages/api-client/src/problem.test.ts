@@ -216,10 +216,20 @@ describe("problemNotice", () => {
       title: "This product already has this link.",
       description: "It's not current, so use Make current again on it instead.",
     });
-    expect(problemNotice(problem("PRODUCT_PRICE_REQUIRED", 400))).toEqual({
+    expect(problemNotice(problem("PRODUCT_OPTION_REQUIRED", 409))).toEqual({
       kind: "problem",
-      title: "Enter a price for the product.",
-      description: "Add a default price, or add options with a price for each variant.",
+      title: "Add at least one option.",
+      description: "Every product needs at least one option, such as Color or Size.",
+    });
+    expect(problemNotice(problem("PRODUCT_STOCK_VALUE_REQUIRED", 409))).toEqual({
+      kind: "problem",
+      title: "Pick which value has the current stock.",
+      description: "Choose which value of the new option holds the stock already on hand.",
+    });
+    expect(problemNotice(problem("PRODUCT_VARIANT_HAS_STOCK", 409))).toEqual({
+      kind: "problem",
+      title: "This option or value still has stock.",
+      description: "Count or sell its stock down to 0 before removing it.",
     });
     expect(problemNotice(problem("PRODUCT_OPTION_DUPLICATE", 400))).toEqual({
       kind: "problem",

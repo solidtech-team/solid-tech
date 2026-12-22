@@ -72,6 +72,9 @@ class ProductPhotoApiTest {
     void cleanUp() throws IOException {
         jdbc.sql("update products set thumbnail_image_id = null").update();
         jdbc.sql("delete from product_images").update();
+        jdbc.sql("delete from variant_option_values").update();
+        jdbc.sql("delete from option_values").update();
+        jdbc.sql("delete from product_options").update();
         jdbc.sql("delete from product_variants").update();
         jdbc.sql("delete from products").update();
         jdbc.sql("delete from categories").update();
@@ -282,8 +285,7 @@ class ProductPhotoApiTest {
         edit.executeWithoutResult(status -> {
             productService.getById(productId);
             meanwhile.executeWithoutResult(other -> photoService.setThumbnail(productId, second));
-            productService.update(
-                    productId, "New name", categoryId, null, 0, null, null, null, null);
+            productService.update(productId, "New name", categoryId, null, 0, null, null, null);
         });
 
         assertThat(productService.getById(productId).name()).isEqualTo("New name");
@@ -360,7 +362,21 @@ class ProductPhotoApiTest {
     }
 
     private long createProduct(String name) {
-        return productService.create(name, categoryId, null, 0, null, new BigDecimal("25.00")).id();
+        return productService
+                .create(
+                        name,
+                        categoryId,
+                        null,
+                        0,
+                        null,
+                        List.of(new ProductService.OptionInput("Color", List.of("Black"))),
+                        List.of(
+                                new ProductService.VariantInput(
+                                        List.of(
+                                                new ProductService.VariantOptionSelectionInput(
+                                                        "Color", "Black")),
+                                        new BigDecimal("25.00"))))
+                .id();
     }
 
     private Long thumbnailPhotoId() {

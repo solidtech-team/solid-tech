@@ -7,6 +7,7 @@ import java.math.BigDecimal;
 import java.sql.Timestamp;
 import java.time.Instant;
 import java.time.LocalDate;
+import java.util.List;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -63,20 +64,12 @@ class VariantSearchApiTest {
     @WithMockUser(roles = "EMPLOYEE")
     void employeeSearchMatchesProductNameAndOptionValuesWithoutCostFields() {
         long categoryId = categoryService.create("Mice", null).id();
-        long mouseId =
-                productService
-                        .create(
-                                "Smallwolf Mouse",
-                                categoryId,
-                                null,
-                                180,
-                                null,
-                                new BigDecimal("29.00"))
-                        .id();
-        long defaultVariantId =
-                variantRepository.findByProductIdOrderByIdAsc(mouseId).getFirst().getId();
-        jdbc.sql("delete from product_variants where id = :id")
-                .param("id", defaultVariantId)
+        long mouseId = createSingleVariantProduct("Smallwolf Mouse", categoryId, 180, "29.00").id();
+        jdbc.sql("delete from variant_option_values").update();
+        jdbc.sql("delete from option_values").update();
+        jdbc.sql("delete from product_options").update();
+        jdbc.sql("delete from product_variants where product_id = :id")
+                .param("id", mouseId)
                 .update();
 
         ProductOption color = optionRepository.saveAndFlush(new ProductOption(mouseId, "Color", 0));
@@ -131,15 +124,7 @@ class VariantSearchApiTest {
     void searchSupportsReversedTokenOrderDefaultVariantsAndExcludesArchivedRows() {
         long categoryId = categoryService.create("Cables", null).id();
         long cableId =
-                productService
-                        .create(
-                                "Ugreen USB-C Cable",
-                                categoryId,
-                                null,
-                                90,
-                                null,
-                                new BigDecimal("5.50"))
-                        .id();
+                createSingleVariantProduct("Ugreen USB-C Cable", categoryId, 90, "5.50").id();
         long cableDefaultId =
                 variantRepository.findByProductIdOrderByIdAsc(cableId).getFirst().getId();
         jdbc.sql("update product_variants set stock_on_hand = 12 where id = :id")
@@ -148,21 +133,13 @@ class VariantSearchApiTest {
 
         long archivedVariantId = createVariantWithStockAndCost(cableId, "7.00", "3.0000", 4, false);
         ProductOption length =
-                optionRepository.saveAndFlush(new ProductOption(cableId, "Length", 0));
+                optionRepository.saveAndFlush(new ProductOption(cableId, "Length", 1));
         OptionValue twoMeter =
                 optionValueRepository.saveAndFlush(new OptionValue(length.getId(), "2m", 0));
         linkOptionValue(archivedVariantId, length.getId(), twoMeter.getId());
 
         long archivedProductId =
-                productService
-                        .create(
-                                "Ugreen Old Cable",
-                                categoryId,
-                                null,
-                                90,
-                                null,
-                                new BigDecimal("4.00"))
-                        .id();
+                createSingleVariantProduct("Ugreen Old Cable", categoryId, 90, "4.00").id();
         jdbc.sql("update products set is_active = false where id = :id")
                 .param("id", archivedProductId)
                 .update();
@@ -180,7 +157,7 @@ class VariantSearchApiTest {
                               "variantId": %d,
                               "productId": %d,
                               "productName": "Ugreen USB-C Cable",
-                              "variantLabel": null,
+                              "variantLabel": "Black",
                               "price": "5.50",
                               "availableStock": 12
                             }
@@ -195,10 +172,7 @@ class VariantSearchApiTest {
     @WithMockUser(roles = "EMPLOYEE")
     void availableStockSubtractsOnlyActiveUnexpiredReservationsAndClampsAtZero() {
         long categoryId = categoryService.create("Keyboards", null).id();
-        long keyboardId =
-                productService
-                        .create("Aula F75", categoryId, null, 365, null, new BigDecimal("55.00"))
-                        .id();
+        long keyboardId = createSingleVariantProduct("Aula F75", categoryId, 365, "55.00").id();
         long variantId =
                 variantRepository.findByProductIdOrderByIdAsc(keyboardId).getFirst().getId();
         jdbc.sql("update product_variants set stock_on_hand = 5 where id = :id")
@@ -239,12 +213,9 @@ class VariantSearchApiTest {
     @WithMockUser(roles = "EMPLOYEE")
     void searchTreatsLikeWildcardsLiterallyAndSupportsPaging() {
         long categoryId = categoryService.create("Accessories", null).id();
-        productService.create(
-                "100% Cotton Wrist Rest", categoryId, null, 30, null, new BigDecimal("10.00"));
-        productService.create(
-                "1000mAh Mini Fan", categoryId, null, 30, null, new BigDecimal("12.00"));
-        productService.create(
-                "100W GaN Charger", categoryId, null, 180, null, new BigDecimal("25.00"));
+        createSingleVariantProduct("100% Cotton Wrist Rest", categoryId, 30, "10.00");
+        createSingleVariantProduct("1000mAh Mini Fan", categoryId, 30, "12.00");
+        createSingleVariantProduct("100W GaN Charger", categoryId, 180, "25.00");
 
         var literalPercent = mvc.get().uri("/api/v1/staff/variants/search").param("q", "100%");
         assertThat(literalPercent)
@@ -282,15 +253,9 @@ class VariantSearchApiTest {
     @WithMockUser(roles = "EMPLOYEE")
     void searchSplitsNonBreakingSpacesHandlesNulCharsAndHonorsMoreThanTenTokens() {
         long categoryId = categoryService.create("Mice", null).id();
-        productService.create(
-                "Smallwolf Mouse", categoryId, null, 180, null, new BigDecimal("29.00"));
-        productService.create(
-                "One Two Three Four Five Six Seven Eight Nine Ten",
-                categoryId,
-                null,
-                180,
-                null,
-                new BigDecimal("19.00"));
+        createSingleVariantProduct("Smallwolf Mouse", categoryId, 180, "29.00");
+        createSingleVariantProduct(
+                "One Two Three Four Five Six Seven Eight Nine Ten", categoryId, 180, "19.00");
 
         var nbsp =
                 mvc.get().uri("/api/v1/staff/variants/search").param("q", "smallwolf\u00a0mouse");
@@ -331,20 +296,12 @@ class VariantSearchApiTest {
     @WithMockUser(roles = "ADMIN")
     void adminVariantSearchIncludesAverageCostWhileStaffEndpointOmitsIt() {
         long categoryId = categoryService.create("Mice", null).id();
-        long mouseId =
-                productService
-                        .create(
-                                "Smallwolf Mouse",
-                                categoryId,
-                                null,
-                                180,
-                                null,
-                                new BigDecimal("29.00"))
-                        .id();
-        long defaultVariantId =
-                variantRepository.findByProductIdOrderByIdAsc(mouseId).getFirst().getId();
-        jdbc.sql("delete from product_variants where id = :id")
-                .param("id", defaultVariantId)
+        long mouseId = createSingleVariantProduct("Smallwolf Mouse", categoryId, 180, "29.00").id();
+        jdbc.sql("delete from variant_option_values").update();
+        jdbc.sql("delete from option_values").update();
+        jdbc.sql("delete from product_options").update();
+        jdbc.sql("delete from product_variants where product_id = :id")
+                .param("id", mouseId)
                 .update();
 
         ProductOption color = optionRepository.saveAndFlush(new ProductOption(mouseId, "Color", 0));
@@ -391,9 +348,7 @@ class VariantSearchApiTest {
 
         // Alphabetically first ("Alpha Mouse"), but archived product: must sort AFTER active items.
         long archivedProductId =
-                productService
-                        .create("Alpha Mouse", categoryId, null, 180, null, new BigDecimal("20.00"))
-                        .id();
+                createSingleVariantProduct("Alpha Mouse", categoryId, 180, "20.00").id();
         long archivedProductVariantId =
                 variantRepository.findByProductIdOrderByIdAsc(archivedProductId).getFirst().getId();
         jdbc.sql("update products set is_active = false where id = :id")
@@ -402,13 +357,20 @@ class VariantSearchApiTest {
 
         // Active product ("Zeta Mouse") with one active variant and one archived variant.
         long activeProductId =
-                productService
-                        .create("Zeta Mouse", categoryId, null, 180, null, new BigDecimal("35.00"))
-                        .id();
-        long defaultVariantId =
-                variantRepository.findByProductIdOrderByIdAsc(activeProductId).getFirst().getId();
-        jdbc.sql("delete from product_variants where id = :id")
-                .param("id", defaultVariantId)
+                createSingleVariantProduct("Zeta Mouse", categoryId, 180, "35.00").id();
+        jdbc.sql(
+                        "delete from variant_option_values where variant_id in (select id from product_variants where product_id = :id)")
+                .param("id", activeProductId)
+                .update();
+        jdbc.sql(
+                        "delete from option_values where option_id in (select id from product_options where product_id = :id)")
+                .param("id", activeProductId)
+                .update();
+        jdbc.sql("delete from product_options where product_id = :id")
+                .param("id", activeProductId)
+                .update();
+        jdbc.sql("delete from product_variants where product_id = :id")
+                .param("id", activeProductId)
                 .update();
 
         ProductOption color =
@@ -443,7 +405,7 @@ class VariantSearchApiTest {
                             {
                               "variantId": %d,
                               "productName": "Alpha Mouse",
-                              "variantLabel": null,
+                              "variantLabel": "Black",
                               "isActive": false
                             },
                             {
@@ -506,6 +468,23 @@ class VariantSearchApiTest {
                 .bodyJson()
                 .extractingPath("$.code")
                 .isEqualTo("UNAUTHENTICATED");
+    }
+
+    private ProductService.ProductDetailView createSingleVariantProduct(
+            String name, long categoryId, int warrantyDays, String price) {
+        return productService.create(
+                name,
+                categoryId,
+                null,
+                warrantyDays,
+                null,
+                List.of(new ProductService.OptionInput("Color", List.of("Black"))),
+                List.of(
+                        new ProductService.VariantInput(
+                                List.of(
+                                        new ProductService.VariantOptionSelectionInput(
+                                                "Color", "Black")),
+                                new BigDecimal(price))));
     }
 
     private long createVariantWithStockAndCost(

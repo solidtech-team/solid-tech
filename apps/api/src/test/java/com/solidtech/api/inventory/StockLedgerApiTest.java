@@ -7,6 +7,9 @@ import static org.springframework.security.test.web.servlet.request.SecurityMock
 import com.solidtech.api.TestDatabase;
 import com.solidtech.api.catalog.CategoryService;
 import com.solidtech.api.catalog.ProductService;
+import com.solidtech.api.catalog.ProductService.OptionInput;
+import com.solidtech.api.catalog.ProductService.VariantInput;
+import com.solidtech.api.catalog.ProductService.VariantOptionSelectionInput;
 import jakarta.servlet.http.Cookie;
 import java.math.BigDecimal;
 import java.sql.Timestamp;
@@ -71,6 +74,9 @@ class StockLedgerApiTest {
         jdbc.sql("delete from stock_movements").update();
         jdbc.sql("delete from stock_reservations").update();
         jdbc.sql("delete from orders").update();
+        jdbc.sql("delete from variant_option_values").update();
+        jdbc.sql("delete from option_values").update();
+        jdbc.sql("delete from product_options").update();
         jdbc.sql("delete from product_variants").update();
         jdbc.sql("delete from products").update();
         jdbc.sql("delete from categories").update();
@@ -329,7 +335,17 @@ class StockLedgerApiTest {
 
     private long createVariant(String productName) {
         return productService
-                .create(productName, categoryId, null, 180, null, new BigDecimal("29.00"))
+                .create(
+                        productName,
+                        categoryId,
+                        null,
+                        180,
+                        null,
+                        List.of(new OptionInput("Color", List.of("Black"))),
+                        List.of(
+                                new VariantInput(
+                                        List.of(new VariantOptionSelectionInput("Color", "Black")),
+                                        new BigDecimal("29.00"))))
                 .variants()
                 .getFirst()
                 .id();

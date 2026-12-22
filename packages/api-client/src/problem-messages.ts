@@ -152,9 +152,17 @@ export const problemMessages: Record<string, Message> = {
     title: "This product already has this link.",
     description: "It's not current, so use Make current again on it instead.",
   },
-  PRODUCT_PRICE_REQUIRED: {
-    title: "Enter a price for the product.",
-    description: "Add a default price, or add options with a price for each variant.",
+  PRODUCT_OPTION_REQUIRED: {
+    title: "Add at least one option.",
+    description: "Every product needs at least one option, such as Color or Size.",
+  },
+  PRODUCT_STOCK_VALUE_REQUIRED: {
+    title: "Pick which value has the current stock.",
+    description: "Choose which value of the new option holds the stock already on hand.",
+  },
+  PRODUCT_VARIANT_HAS_STOCK: {
+    title: "This option or value still has stock.",
+    description: "Count or sell its stock down to 0 before removing it.",
   },
   PRODUCT_OPTION_DUPLICATE: {
     title: "Two options or values have the same name.",

@@ -39,6 +39,9 @@ class CategoryApiTest {
 
     @AfterEach
     void cleanUp() {
+        jdbc.sql("delete from variant_option_values").update();
+        jdbc.sql("delete from option_values").update();
+        jdbc.sql("delete from product_options").update();
         jdbc.sql("delete from product_variants").update();
         jdbc.sql("delete from products").update();
         jdbc.sql("update categories set parent_id = null").update();
@@ -162,8 +165,7 @@ class CategoryApiTest {
     void subCategoryNestsInsideParentOnPublicEndpointAndRejectsTwoLevels() {
         long miceId = createCategoryId("Mice", null);
         long gamingMiceId = createCategoryId("Gaming mice", miceId);
-        productService.create(
-                "Smallwolf Pro", gamingMiceId, null, 180, null, new BigDecimal("29.00"));
+        createTestProduct("Smallwolf Pro", gamingMiceId, 180, new BigDecimal("29.00"));
 
         assertThat(
                         mvc.post()
@@ -457,17 +459,10 @@ class CategoryApiTest {
                 .extractingPath("$.length()")
                 .isEqualTo(4);
 
-        // Creating a product (default variant has stock_on_hand = 0) in Wireless mice shows Mice
+        // Creating a product (variant starts with stock_on_hand = 0) in Wireless mice shows Mice
         // with only Wireless mice; Speakers and Gaming mice stay hidden.
         long productId =
-                productService
-                        .create(
-                                "Smallwolf Air",
-                                wirelessMiceId,
-                                null,
-                                180,
-                                null,
-                                new BigDecimal("25.00"))
+                createTestProduct("Smallwolf Air", wirelessMiceId, 180, new BigDecimal("25.00"))
                         .id();
 
         assertThat(mvc.get().uri("/api/v1/public/categories"))
@@ -503,7 +498,7 @@ class CategoryApiTest {
                 .isEqualTo(0);
 
         // A direct active product on Speakers shows Speakers with an empty children list.
-        productService.create("Desk Speaker", emptyMainId, null, 90, null, new BigDecimal("40.00"));
+        createTestProduct("Desk Speaker", emptyMainId, 90, new BigDecimal("40.00"));
         assertThat(mvc.get().uri("/api/v1/public/categories"))
                 .hasStatusOk()
                 .bodyJson()
@@ -580,6 +575,23 @@ class CategoryApiTest {
                 .bodyJson()
                 .extractingPath("$.code")
                 .isEqualTo("FORBIDDEN");
+    }
+
+    private ProductService.ProductDetailView createTestProduct(
+            String name, long categoryId, int warrantyDays, BigDecimal price) {
+        return productService.create(
+                name,
+                categoryId,
+                null,
+                warrantyDays,
+                null,
+                List.of(new ProductService.OptionInput("Color", List.of("Black"))),
+                List.of(
+                        new ProductService.VariantInput(
+                                List.of(
+                                        new ProductService.VariantOptionSelectionInput(
+                                                "Color", "Black")),
+                                price)));
     }
 
     private long createCategoryId(String name, Long parentId) {

@@ -15,7 +15,7 @@ tags:
   - name: catalog
     description: Categories, products, variants and bundles
   - name: products
-    description: Products and default variants
+    description: Products, options and variants
   - name: productPhotos
     description: |
       A product's photos. The admin app crops each photo to a square and sends it in two sizes;
@@ -331,7 +331,7 @@ paths:
             default: "name,asc"
       responses:
         "200":
-          description: A page of products with default variant price and total stock on hand.
+          description: A page of products with lowest active variant price and total stock on hand.
           content:
             application/json:
               schema:
@@ -351,7 +351,7 @@ paths:
     post:
       tags: [products]
       operationId: createProduct
-      summary: Create a product with one default variant or with options and per-variant prices
+      summary: Create a product with options and per-variant prices
       requestBody:
         required: true
         content:
@@ -390,7 +390,7 @@ paths:
               schema:
                 $ref: "#/components/schemas/ProblemDetail"
         "409":
-          description: Category is archived (CATEGORY_ARCHIVED), slug conflict (PRODUCT_SLUG_CONFLICT), or invalid option/variant combination (PRODUCT_PRICE_REQUIRED, PRODUCT_OPTION_DUPLICATE, PRODUCT_VARIANTS_MISMATCH, PRODUCT_TOO_MANY_VARIANTS).
+          description: Category is archived (CATEGORY_ARCHIVED), slug conflict (PRODUCT_SLUG_CONFLICT), or invalid option/variant combination (PRODUCT_OPTION_REQUIRED, PRODUCT_OPTION_DUPLICATE, PRODUCT_VARIANTS_MISMATCH, PRODUCT_TOO_MANY_VARIANTS).
           content:
             application/problem+json:
               schema:
@@ -475,7 +475,7 @@ paths:
               schema:
                 $ref: "#/components/schemas/ProblemDetail"
         "409":
-          description: Target category is archived (CATEGORY_ARCHIVED) or invalid option/variant combination (PRODUCT_PRICE_REQUIRED, PRODUCT_OPTION_DUPLICATE, PRODUCT_VARIANTS_MISMATCH, PRODUCT_TOO_MANY_VARIANTS).
+          description: Target category is archived (CATEGORY_ARCHIVED) or invalid option/variant update (PRODUCT_OPTION_REQUIRED, PRODUCT_STOCK_VALUE_REQUIRED, PRODUCT_VARIANT_HAS_STOCK, PRODUCT_OPTION_DUPLICATE, PRODUCT_VARIANTS_MISMATCH, PRODUCT_TOO_MANY_VARIANTS).
           content:
             application/problem+json:
               schema:
@@ -1674,6 +1674,13 @@ components:
             maxLength: 50
             pattern: "^[^\\x00]*$"
           examples: [["Black", "White"]]
+        existingStockValue:
+          type: [string, "null"]
+          minLength: 1
+          maxLength: 50
+          pattern: "^[^\\x00]*$"
+          description: When adding a new option to a product that already has variants with stock, the value from values that keeps existing variants' id, stock, price and average cost.
+          examples: ["1m"]
     VariantOptionValueInput:
       type: object
       required: [optionName, value]
@@ -1719,7 +1726,7 @@ components:
           type: boolean
         optionValues:
           type: array
-          description: One selected value per product option, ordered by option position. Empty for a default variant with no options.
+          description: One selected value per product option, ordered by option position.
           items:
             $ref: "#/components/schemas/VariantOptionSelection"
     ProductSummary:
@@ -1861,7 +1868,7 @@ components:
           type: boolean
         options:
           type: array
-          description: Product options ordered by position. Empty when the product uses one default variant.
+          description: Product options ordered by position.
           items:
             $ref: "#/components/schemas/ProductOption"
         variants:
@@ -1907,7 +1914,7 @@ components:
           description: Stock on hand minus active unexpired reservations, clamped at 0.
         optionValues:
           type: array
-          description: One selected value per product option, ordered by option position. Empty for a default variant with no options.
+          description: One selected value per product option, ordered by option position.
           items:
             $ref: "#/components/schemas/VariantOptionSelection"
     PublicProductDetail:
@@ -1942,7 +1949,7 @@ components:
           $ref: "#/components/schemas/PublicCategoryRef"
         options:
           type: array
-          description: Product options ordered by position. Empty when the product uses one default variant.
+          description: Product options ordered by position.
           items:
             $ref: "#/components/schemas/ProductOption"
         variants:
@@ -1995,7 +2002,7 @@ components:
           examples: [Smallwolf Mouse]
         variantLabel:
           type: [string, "null"]
-          description: Option values joined with ", " in option position order, or null for a single default variant.
+          description: Option values joined with ", " in option position order.
           examples: ["Black, 1m"]
         price:
           $ref: "#/components/schemas/Money"
@@ -2045,7 +2052,7 @@ components:
           examples: [Smallwolf Mouse]
         variantLabel:
           type: [string, "null"]
-          description: Option values joined with ", " in option position order, or null for a single default variant.
+          description: Option values joined with ", " in option position order.
           examples: ["Black, 1m"]
         thumbnailUrl:
           type: [string, "null"]
@@ -2186,7 +2193,7 @@ components:
           examples: [Smallwolf Mouse]
         variantLabel:
           type: [string, "null"]
-          description: Option values joined with ", " in option position order, or null for a single default variant.
+          description: Option values joined with ", " in option position order.
           examples: ["Black, 1m"]
         price:
           $ref: "#/components/schemas/Money"
@@ -2222,7 +2229,7 @@ components:
           format: int32
     CreateProductRequest:
       type: object
-      required: [name, categoryId, warrantyDays]
+      required: [name, categoryId, warrantyDays, options, variants]
       properties:
         name:
           type: string
@@ -2249,21 +2256,16 @@ components:
           pattern: "^\\d{1,8}(\\.\\d{1,2})?$"
           description: Optional flat USD delivery fee, e.g. "2.00". Null uses the delivery method fee.
           examples: ["2.00"]
-        price:
-          type: [string, "null"]
-          pattern: "^\\d{1,8}(\\.\\d{1,2})?$"
-          description: Sale price for the default variant when no options are provided.
-          examples: ["25.00"]
         options:
-          type: [array, "null"]
+          type: array
           maxItems: 10
-          description: Optional product options (e.g. Color, Length). Omit or leave empty to create one default variant.
+          description: Product options (at least one, e.g. Color, Length).
           items:
             $ref: "#/components/schemas/ProductOptionInput"
         variants:
-          type: [array, "null"]
+          type: array
           maxItems: 100
-          description: Required when options are provided; one entry per option combination, each with its own price.
+          description: One entry per option combination, each with its own price.
           items:
             $ref: "#/components/schemas/ProductVariantInput"
     UpdateProductRequest:
@@ -2296,21 +2298,16 @@ components:
           pattern: "^(|\\d{1,8}(\\.\\d{1,2})?)$"
           description: Optional flat USD delivery fee, e.g. "2.00". Omit or send null to keep the current fee; send "" to clear it and use the delivery method fee.
           examples: ["2.00"]
-        price:
-          type: [string, "null"]
-          pattern: "^\\d{1,8}(\\.\\d{1,2})?$"
-          description: Default variant USD price (applied when the product has a single default variant or reverts to no options). Omit or send null to keep the current price; price cannot be cleared.
-          examples: ["29.00"]
         options:
           type: [array, "null"]
           maxItems: 10
-          description: Omit or send null to keep existing options and variants unchanged. Send [] to revert to one default variant (requires price). Send options with variants to update the matrix; removed variants are archived, never deleted.
+          description: Omit or send null to keep existing options and variants unchanged. Send at least one option with variants to update the matrix; options or values with stock and the product's last option cannot be removed. Removed zero-stock variants are archived, never deleted.
           items:
             $ref: "#/components/schemas/ProductOptionInput"
         variants:
           type: [array, "null"]
           maxItems: 100
-          description: Required when options is non-empty; one entry per option combination, each with its own price.
+          description: Required when options are provided; one entry per option combination, each with its own price.
           items:
             $ref: "#/components/schemas/ProductVariantInput"
     StaffRole:

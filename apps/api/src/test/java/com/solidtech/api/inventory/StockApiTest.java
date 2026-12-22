@@ -79,7 +79,6 @@ class StockApiTest {
                         null,
                         180,
                         null,
-                        new BigDecimal("29.00"),
                         List.of(new OptionInput("Color", List.of("Black", "White"))),
                         List.of(colorVariant("Black"), colorVariant("White")));
         long blackId = mouse.variants().getFirst().id();
@@ -236,7 +235,7 @@ class StockApiTest {
                         {
                           "variantId": %d,
                           "productName": "Smallwolf Mouse",
-                          "variantLabel": null,
+                          "variantLabel": "Black",
                           "onHand": 5,
                           "reserved": 2,
                           "available": 3,
@@ -296,7 +295,14 @@ class StockApiTest {
     private long createVariant(String productName, int onHand) {
         long variantId =
                 productService
-                        .create(productName, categoryId, null, 180, null, new BigDecimal("10.00"))
+                        .create(
+                                productName,
+                                categoryId,
+                                null,
+                                180,
+                                null,
+                                List.of(new OptionInput("Color", List.of("Black"))),
+                                List.of(colorVariant("Black")))
                         .variants()
                         .getFirst()
                         .id();

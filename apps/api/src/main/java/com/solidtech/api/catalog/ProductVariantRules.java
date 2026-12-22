@@ -21,7 +21,7 @@ final class ProductVariantRules {
 
     static final int MAX_VARIANTS = 100;
 
-    record NormalizedOption(String name, List<String> values) {}
+    record NormalizedOption(String name, List<String> values, String existingStockValue) {}
 
     record NormalizedVariant(List<String> orderedValues, BigDecimal price) {}
 
@@ -91,7 +91,26 @@ final class ProductVariantRules {
                         "Options produce more than " + MAX_VARIANTS + " variants");
             }
 
-            normalizedOptions.add(new NormalizedOption(trimmedName, List.copyOf(normalizedValues)));
+            String canonicalExistingStockValue = null;
+            if (option.existingStockValue() != null
+                    && !option.existingStockValue().trim().isEmpty()) {
+                canonicalExistingStockValue = valueByKey.get(key(option.existingStockValue()));
+                if (canonicalExistingStockValue == null) {
+                    throw new ApiException(
+                            HttpStatus.CONFLICT,
+                            "PRODUCT_VARIANTS_MISMATCH",
+                            "existingStockValue "
+                                    + option.existingStockValue()
+                                    + " is not a value of option "
+                                    + trimmedName);
+                }
+            }
+
+            normalizedOptions.add(
+                    new NormalizedOption(
+                            trimmedName,
+                            List.copyOf(normalizedValues),
+                            canonicalExistingStockValue));
             canonicalValueByOption.add(valueByKey);
         }
 

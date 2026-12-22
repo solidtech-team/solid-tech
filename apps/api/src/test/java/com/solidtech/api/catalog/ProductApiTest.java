@@ -90,7 +90,13 @@ class ProductApiTest {
                                   "description": "Lightweight wireless gaming mouse.",
                                   "warrantyDays": 180,
                                   "flatDeliveryFee": "2",
-                                  "price": "25.5"
+                                  "options": [{ "name": "Color", "values": ["Black"] }],
+                                  "variants": [
+                                    {
+                                      "optionValues": [{ "optionName": "Color", "value": "Black" }],
+                                      "price": "25.5"
+                                    }
+                                  ]
                                 }
                                 """
                                         .formatted(categoryId))
@@ -139,7 +145,13 @@ class ProductApiTest {
                                   "name": "Smallwolf Mouse",
                                   "categoryId": %d,
                                   "warrantyDays": 0,
-                                  "price": "25.00"
+                                  "options": [{ "name": "Color", "values": ["Black"] }],
+                                  "variants": [
+                                    {
+                                      "optionValues": [{ "optionName": "Color", "value": "Black" }],
+                                      "price": "25.00"
+                                    }
+                                  ]
                                 }
                                 """
                                         .formatted(categoryId));
@@ -165,13 +177,8 @@ class ProductApiTest {
                         () -> {
                             ready.countDown();
                             assertThat(start.await(10, TimeUnit.SECONDS)).isTrue();
-                            return productService.create(
-                                    "Ugreen USB-C",
-                                    categoryId,
-                                    null,
-                                    30,
-                                    null,
-                                    new BigDecimal("6.50"));
+                            return createSingleVariantProduct(
+                                    "Ugreen USB-C", categoryId, null, 30, null, "6.50");
                         };
                 futures.add(pool.submit(task));
             }
@@ -204,7 +211,13 @@ class ProductApiTest {
                                           "name": "Old Mouse",
                                           "categoryId": %d,
                                           "warrantyDays": 30,
-                                          "price": "10.00"
+                                          "options": [{ "name": "Color", "values": ["Black"] }],
+                                          "variants": [
+                                            {
+                                              "optionValues": [{ "optionName": "Color", "value": "Black" }],
+                                              "price": "10.00"
+                                            }
+                                          ]
                                         }
                                         """
                                                 .formatted(archivedId)))
@@ -225,7 +238,13 @@ class ProductApiTest {
                                           "name": "Ghost Mouse",
                                           "categoryId": 999999,
                                           "warrantyDays": 30,
-                                          "price": "10.00"
+                                          "options": [{ "name": "Color", "values": ["Black"] }],
+                                          "variants": [
+                                            {
+                                              "optionValues": [{ "optionName": "Color", "value": "Black" }],
+                                              "price": "10.00"
+                                            }
+                                          ]
                                         }
                                         """))
                 .hasStatus(HttpStatus.NOT_FOUND)
@@ -247,7 +266,13 @@ class ProductApiTest {
                                           "categoryId": %d,
                                           "warrantyDays": -1,
                                           "flatDeliveryFee": "-2.00",
-                                          "price": "-5.00"
+                                          "options": [{ "name": "Color", "values": ["Black"] }],
+                                          "variants": [
+                                            {
+                                              "optionValues": [{ "optionName": "Color", "value": "Black" }],
+                                              "price": "-5.00"
+                                            }
+                                          ]
                                         }
                                         """
                                                 .formatted(activeId)))
@@ -262,13 +287,13 @@ class ProductApiTest {
     @WithMockUser(roles = "EMPLOYEE")
     void employeeCanListProductsWithoutCostButCannotCreate() throws Exception {
         long categoryId = categoryService.create("Monitor Arms", null).id();
-        productService.create(
+        createSingleVariantProduct(
                 "Single Gas Arm",
                 categoryId,
                 "Holds up to 9kg.",
                 365,
                 new BigDecimal("2.00"),
-                new BigDecimal("29.00"));
+                "29.00");
 
         MvcTestResult list = mvc.get().uri("/api/v1/staff/products").exchange();
         assertThat(list)
@@ -312,7 +337,13 @@ class ProductApiTest {
                                           "name": "Employee Attempt",
                                           "categoryId": %d,
                                           "warrantyDays": 30,
-                                          "price": "15.00"
+                                          "options": [{ "name": "Color", "values": ["Black"] }],
+                                          "variants": [
+                                            {
+                                              "optionValues": [{ "optionName": "Color", "value": "Black" }],
+                                              "price": "15.00"
+                                            }
+                                          ]
                                         }
                                         """
                                                 .formatted(categoryId)))
@@ -348,8 +379,7 @@ class ProductApiTest {
                 .isInstanceOf(DataIntegrityViolationException.class);
 
         long productId =
-                productService
-                        .create("Laptop Stand", categoryId, null, 90, null, new BigDecimal("18.00"))
+                createSingleVariantProduct("Laptop Stand", categoryId, null, 90, null, "18.00")
                         .id();
 
         assertThatThrownBy(() ->
@@ -392,14 +422,13 @@ class ProductApiTest {
         categoryService.archive(archivedId);
 
         long productId =
-                productService
-                        .create(
+                createSingleVariantProduct(
                                 "Smallwolf Mouse",
                                 miceId,
                                 "Initial note",
                                 90,
                                 new BigDecimal("2.00"),
-                                new BigDecimal("25.00"))
+                                "25.00")
                         .id();
 
         // While the product is in Mice, Mice cannot be archived.
@@ -448,7 +477,13 @@ class ProductApiTest {
                                   "description": "Updated spec.",
                                   "warrantyDays": 365,
                                   "flatDeliveryFee": "",
-                                  "price": "32.50"
+                                  "options": [{ "name": "Color", "values": ["Black"] }],
+                                  "variants": [
+                                    {
+                                      "optionValues": [{ "optionName": "Color", "value": "Black" }],
+                                      "price": "32.50"
+                                    }
+                                  ]
                                 }
                                 """
                                         .formatted(keyboardsId))
@@ -491,14 +526,13 @@ class ProductApiTest {
     void patchKeepsOmittedOrNullOptionalFieldsClearsEmptyStringsAndReportsAllFieldErrors() {
         long categoryId = categoryService.create("Mice", null).id();
         long productId =
-                productService
-                        .create(
+                createSingleVariantProduct(
                                 "Smallwolf Mouse",
                                 categoryId,
                                 "Original description.",
                                 180,
                                 new BigDecimal("2.00"),
-                                new BigDecimal("25.00"))
+                                "25.00")
                         .id();
 
         // Leaving out description, flatDeliveryFee and price keeps all three unchanged.
@@ -619,9 +653,7 @@ class ProductApiTest {
         categoryService.archive(otherArchivedId);
 
         long productId =
-                productService
-                        .create("Old Mouse", miceId, null, 30, null, new BigDecimal("10.00"))
-                        .id();
+                createSingleVariantProduct("Old Mouse", miceId, null, 30, null, "10.00").id();
 
         // Archive the product, then archive its category.
         jdbc.sql("update products set is_active = false where id = :id")
@@ -684,14 +716,7 @@ class ProductApiTest {
     void employeeCanReadOneProductWithoutCostButCannotEdit() throws Exception {
         long categoryId = categoryService.create("Desk Mats", null).id();
         long productId =
-                productService
-                        .create(
-                                "Large Desk Mat",
-                                categoryId,
-                                null,
-                                30,
-                                null,
-                                new BigDecimal("12.00"))
+                createSingleVariantProduct("Large Desk Mat", categoryId, null, 30, null, "12.00")
                         .id();
 
         MvcTestResult detail = mvc.get().uri("/api/v1/staff/products/{id}", productId).exchange();
@@ -747,14 +772,7 @@ class ProductApiTest {
     void priceEditDoesNotOverwriteConcurrentStockChange() {
         long categoryId = categoryService.create("Mice", null).id();
         long variantId =
-                productService
-                        .create(
-                                "Smallwolf Mouse",
-                                categoryId,
-                                null,
-                                90,
-                                null,
-                                new BigDecimal("25.00"))
+                createSingleVariantProduct("Smallwolf Mouse", categoryId, null, 90, null, "25.00")
                         .variants()
                         .getFirst()
                         .id();
@@ -1074,7 +1092,7 @@ class ProductApiTest {
     void createWithOptionsRejectsInvalidMatricesAndDbEnforcesOneValuePerOption() {
         long categoryId = categoryService.create("Cables", null).id();
 
-        // Missing price when no options are provided.
+        // Missing options/variants fails schema validation (400 VALIDATION_FAILED).
         assertThat(
                         mvc.post()
                                 .uri("/api/v1/staff/products")
@@ -1083,16 +1101,53 @@ class ProductApiTest {
                                 .content(
                                         """
                                         {
-                                          "name": "No Price Cable",
+                                          "name": "No Options Cable",
                                           "categoryId": %d,
                                           "warrantyDays": 30
                                         }
                                         """
                                                 .formatted(categoryId)))
-                .hasStatus(HttpStatus.CONFLICT)
+                .hasStatus(HttpStatus.BAD_REQUEST)
+                .hasContentTypeCompatibleWith(MediaType.APPLICATION_PROBLEM_JSON)
                 .bodyJson()
                 .extractingPath("$.code")
-                .isEqualTo("PRODUCT_PRICE_REQUIRED");
+                .isEqualTo("VALIDATION_FAILED");
+
+        // Empty options array is refused with 409 PRODUCT_OPTION_REQUIRED.
+        assertThat(
+                        mvc.post()
+                                .uri("/api/v1/staff/products")
+                                .with(csrf())
+                                .contentType(MediaType.APPLICATION_JSON)
+                                .content(
+                                        """
+                                        {
+                                          "name": "Empty Options Cable",
+                                          "categoryId": %d,
+                                          "warrantyDays": 30,
+                                          "options": [],
+                                          "variants": []
+                                        }
+                                        """
+                                                .formatted(categoryId)))
+                .hasStatus(HttpStatus.CONFLICT)
+                .hasContentTypeCompatibleWith(MediaType.APPLICATION_PROBLEM_JSON)
+                .bodyJson()
+                .extractingPath("$.code")
+                .isEqualTo("PRODUCT_OPTION_REQUIRED");
+
+        assertThatThrownBy(() ->
+                        productService.create(
+                                "Direct Empty Options",
+                                categoryId,
+                                null,
+                                30,
+                                null,
+                                List.of(),
+                                List.of()))
+                .isInstanceOf(ApiException.class)
+                .extracting(ex -> ((ApiException) ex).getCode())
+                .isEqualTo("PRODUCT_OPTION_REQUIRED");
 
         // Duplicate option name (case-insensitive).
         assertThat(
@@ -1314,7 +1369,6 @@ class ProductApiTest {
                         null,
                         30,
                         null,
-                        null,
                         List.of(new ProductService.OptionInput("Color", List.of("Black", "White"))),
                         List.of(
                                 new ProductService.VariantInput(
@@ -1356,7 +1410,6 @@ class ProductApiTest {
                         categoryId,
                         null,
                         30,
-                        null,
                         null,
                         List.of(
                                 new ProductService.OptionInput("Color", List.of("Black", "White")),
@@ -1414,7 +1467,87 @@ class ProductApiTest {
                 .param("id", white1mId)
                 .update();
 
-        // 1. Update individual prices and drop White (keeping only Black / 1m and Black / 2m).
+        // 1a. Removing White while White / 1m has stock is refused (409 PRODUCT_VARIANT_HAS_STOCK).
+        assertThat(
+                        mvc.patch()
+                                .uri("/api/v1/staff/products/{id}", productId)
+                                .with(csrf())
+                                .contentType(MediaType.APPLICATION_JSON)
+                                .content(
+                                        """
+                                        {
+                                          "name": "Anker USB-C Cable",
+                                          "categoryId": %d,
+                                          "warrantyDays": 30,
+                                          "options": [
+                                            { "name": "Color", "values": ["Black"] },
+                                            { "name": "Length", "values": ["1m", "2m"] }
+                                          ],
+                                          "variants": [
+                                            {
+                                              "optionValues": [
+                                                { "optionName": "Color", "value": "Black" },
+                                                { "optionName": "Length", "value": "1m" }
+                                              ],
+                                              "price": "4.50"
+                                            },
+                                            {
+                                              "optionValues": [
+                                                { "optionName": "Color", "value": "Black" },
+                                                { "optionName": "Length", "value": "2m" }
+                                              ],
+                                              "price": "6.50"
+                                            }
+                                          ]
+                                        }
+                                        """
+                                                .formatted(categoryId)))
+                .hasStatus(HttpStatus.CONFLICT)
+                .hasContentTypeCompatibleWith(MediaType.APPLICATION_PROBLEM_JSON)
+                .bodyJson()
+                .extractingPath("$.code")
+                .isEqualTo("PRODUCT_VARIANT_HAS_STOCK");
+
+        // 1b. Removing option Length while variants have stock is also refused.
+        assertThat(
+                        mvc.patch()
+                                .uri("/api/v1/staff/products/{id}", productId)
+                                .with(csrf())
+                                .contentType(MediaType.APPLICATION_JSON)
+                                .content(
+                                        """
+                                        {
+                                          "name": "Anker USB-C Cable",
+                                          "categoryId": %d,
+                                          "warrantyDays": 30,
+                                          "options": [
+                                            { "name": "Color", "values": ["Black", "White"] }
+                                          ],
+                                          "variants": [
+                                            {
+                                              "optionValues": [{ "optionName": "Color", "value": "Black" }],
+                                              "price": "4.50"
+                                            },
+                                            {
+                                              "optionValues": [{ "optionName": "Color", "value": "White" }],
+                                              "price": "4.50"
+                                            }
+                                          ]
+                                        }
+                                        """
+                                                .formatted(categoryId)))
+                .hasStatus(HttpStatus.CONFLICT)
+                .hasContentTypeCompatibleWith(MediaType.APPLICATION_PROBLEM_JSON)
+                .bodyJson()
+                .extractingPath("$.code")
+                .isEqualTo("PRODUCT_VARIANT_HAS_STOCK");
+
+        // 1c. Once White has 0 stock, dropping White succeeds and archives its variants (never
+        // deletes).
+        jdbc.sql("update product_variants set stock_on_hand = 0 where id = :id")
+                .param("id", white1mId)
+                .update();
+
         var editedResult =
                 mvc.patch()
                         .uri("/api/v1/staff/products/{id}", productId)
@@ -1549,7 +1682,7 @@ class ProductApiTest {
                     assertThat(json).extractingPath("$.variants.length()").isEqualTo(4);
                     assertThat(json).extractingPath("$.variants[2].id").isEqualTo((int) white1mId);
                     assertThat(json).extractingPath("$.variants[2].price").isEqualTo("4.75");
-                    assertThat(json).extractingPath("$.variants[2].stockOnHand").isEqualTo(5);
+                    assertThat(json).extractingPath("$.variants[2].stockOnHand").isEqualTo(0);
                     assertThat(json).extractingPath("$.variants[3].id").isEqualTo((int) white2mId);
                 });
 
@@ -1589,17 +1722,16 @@ class ProductApiTest {
     @WithMockUser(roles = "ADMIN")
     void patchTransitionsBetweenDefaultVariantAndOptionMatrixWithoutDeletingHistory() {
         long categoryId = categoryService.create("Mice", null).id();
-        ProductService.ProductDetailView created =
-                productService.create(
-                        "Smallwolf Mouse", categoryId, null, 180, null, new BigDecimal("19.00"));
-        long productId = created.id();
-        long originalDefaultId = created.variants().getFirst().id();
+        long productId = insertLegacyOptionlessProduct(categoryId, "Smallwolf Mouse", "19.00", 7);
+        long originalDefaultId =
+                variantRepository.findByProductIdOrderByIdAsc(productId).getFirst().getId();
 
-        jdbc.sql("update product_variants set stock_on_hand = 7 where id = :id")
+        // 1. Add Color option to an existing legacy optionless product with stock ->
+        // Black keeps the default variant's id, stock, price and avg_cost; White starts at 0 stock
+        // with inherited price and avg_cost.
+        jdbc.sql("update product_variants set avg_cost = 9.3750 where id = :id")
                 .param("id", originalDefaultId)
                 .update();
-
-        // 1. Add Color option to an existing default-variant product -> archives old default.
         assertThat(
                         mvc.patch()
                                 .uri("/api/v1/staff/products/{id}", productId)
@@ -1612,7 +1744,11 @@ class ProductApiTest {
                                           "categoryId": %d,
                                           "warrantyDays": 180,
                                           "options": [
-                                            { "name": "Color", "values": ["Black", "White"] }
+                                            {
+                                              "name": "Color",
+                                              "values": ["Black", "White"],
+                                              "existingStockValue": "Black"
+                                            }
                                           ],
                                           "variants": [
                                             {
@@ -1632,18 +1768,30 @@ class ProductApiTest {
                 .satisfies(json -> {
                     assertThat(json).extractingPath("$.options.length()").isEqualTo(1);
                     assertThat(json).extractingPath("$.variants.length()").isEqualTo(2);
+                    assertThat(json)
+                            .extractingPath("$.variants[0].id")
+                            .isEqualTo((int) originalDefaultId);
                     assertThat(json).extractingPath("$.variants[0].price").isEqualTo("19.00");
+                    assertThat(json).extractingPath("$.variants[0].stockOnHand").isEqualTo(7);
                     assertThat(json).extractingPath("$.variants[1].price").isEqualTo("21.00");
+                    assertThat(json).extractingPath("$.variants[1].stockOnHand").isEqualTo(0);
                 });
 
-        Boolean defaultStillActive =
-                jdbc.sql("select is_active from product_variants where id = :id")
-                        .param("id", originalDefaultId)
-                        .query(Boolean.class)
-                        .single();
-        assertThat(defaultStillActive).isFalse();
+        List<BigDecimal> variantCosts =
+                jdbc.sql("select avg_cost from product_variants where product_id = :id order by id")
+                        .param("id", productId)
+                        .query(BigDecimal.class)
+                        .list();
+        assertThat(variantCosts).hasSize(2);
+        assertThat(variantCosts.get(0)).isEqualByComparingTo("9.3750");
+        assertThat(variantCosts.get(1)).isEqualByComparingTo("9.3750");
 
-        // 2. Reject invalid option/variant combinations on PATCH.
+        // 2. Reject removing the product's last option (even when all variants have 0 stock) and
+        // reject variants without options.
+        jdbc.sql("update product_variants set stock_on_hand = 0 where product_id = :id")
+                .param("id", productId)
+                .update();
+
         assertThat(
                         mvc.patch()
                                 .uri("/api/v1/staff/products/{id}", productId)
@@ -1660,9 +1808,10 @@ class ProductApiTest {
                                         """
                                                 .formatted(categoryId)))
                 .hasStatus(HttpStatus.CONFLICT)
+                .hasContentTypeCompatibleWith(MediaType.APPLICATION_PROBLEM_JSON)
                 .bodyJson()
                 .extractingPath("$.code")
-                .isEqualTo("PRODUCT_PRICE_REQUIRED");
+                .isEqualTo("PRODUCT_OPTION_REQUIRED");
 
         assertThat(
                         mvc.patch()
@@ -1688,9 +1837,82 @@ class ProductApiTest {
                 .bodyJson()
                 .extractingPath("$.code")
                 .isEqualTo("PRODUCT_VARIANTS_MISMATCH");
+    }
 
-        // 3. Revert back to no options (options: [] + price) -> archives Color variants and
-        // reactivates the original default variant with its stock intact.
+    @Test
+    @WithMockUser(roles = "ADMIN")
+    void addingOptionToStockedProductKeepsVariantIdsStockPriceAndCostAndClonesCostToNewSiblings()
+            throws Exception {
+        long categoryId = categoryService.create("Cables", null).id();
+        ProductService.ProductDetailView created =
+                productService.create(
+                        "USB-C Microphone",
+                        categoryId,
+                        null,
+                        180,
+                        null,
+                        List.of(new ProductService.OptionInput("Color", List.of("Black"))),
+                        List.of(
+                                new ProductService.VariantInput(
+                                        List.of(
+                                                new ProductService.VariantOptionSelectionInput(
+                                                        "Color", "Black")),
+                                        new BigDecimal("25.00"))));
+        long productId = created.id();
+        long blackId = created.variants().getFirst().id();
+        jdbc.sql("update product_variants set stock_on_hand = 5, avg_cost = 11.4325 where id = :id")
+                .param("id", blackId)
+                .update();
+
+        // 1. Adding White to existing Color: Black keeps its 5 stock and cost; White starts at 0/0.
+        MvcTestResult addedValue =
+                mvc.patch()
+                        .uri("/api/v1/staff/products/{id}", productId)
+                        .with(csrf())
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(
+                                """
+                                {
+                                  "name": "USB-C Microphone",
+                                  "categoryId": %d,
+                                  "warrantyDays": 180,
+                                  "options": [{ "name": "Color", "values": ["Black", "White"] }],
+                                  "variants": [
+                                    {
+                                      "optionValues": [{ "optionName": "Color", "value": "Black" }],
+                                      "price": "25.00"
+                                    },
+                                    {
+                                      "optionValues": [{ "optionName": "Color", "value": "White" }],
+                                      "price": "27.00"
+                                    }
+                                  ]
+                                }
+                                """
+                                        .formatted(categoryId))
+                        .exchange();
+        assertThat(addedValue)
+                .hasStatusOk()
+                .bodyJson()
+                .satisfies(json -> {
+                    assertThat(json).extractingPath("$.variants[0].id").isEqualTo((int) blackId);
+                    assertThat(json).extractingPath("$.variants[0].stockOnHand").isEqualTo(5);
+                    assertThat(json).extractingPath("$.variants[1].stockOnHand").isEqualTo(0);
+                });
+        long whiteId =
+                productService.getById(productId).variants().stream()
+                        .filter(v -> v.id() != blackId)
+                        .findFirst()
+                        .orElseThrow()
+                        .id();
+        BigDecimal whiteCostAfterAddValue =
+                jdbc.sql("select avg_cost from product_variants where id = :id")
+                        .param("id", whiteId)
+                        .query(BigDecimal.class)
+                        .single();
+        assertThat(whiteCostAfterAddValue).isEqualByComparingTo("0.0000");
+
+        // 2. Adding a new option Length (1m, 2m) without existingStockValue is refused.
         assertThat(
                         mvc.patch()
                                 .uri("/api/v1/staff/products/{id}", productId)
@@ -1699,32 +1921,226 @@ class ProductApiTest {
                                 .content(
                                         """
                                         {
-                                          "name": "Smallwolf Mouse",
+                                          "name": "USB-C Microphone",
                                           "categoryId": %d,
                                           "warrantyDays": 180,
-                                          "price": "20.50",
-                                          "options": []
+                                          "options": [
+                                            { "name": "Color", "values": ["Black", "White"] },
+                                            { "name": "Length", "values": ["1m", "2m"] }
+                                          ],
+                                          "variants": [
+                                            {
+                                              "optionValues": [
+                                                { "optionName": "Color", "value": "Black" },
+                                                { "optionName": "Length", "value": "1m" }
+                                              ],
+                                              "price": "25.00"
+                                            },
+                                            {
+                                              "optionValues": [
+                                                { "optionName": "Color", "value": "Black" },
+                                                { "optionName": "Length", "value": "2m" }
+                                              ],
+                                              "price": "25.00"
+                                            },
+                                            {
+                                              "optionValues": [
+                                                { "optionName": "Color", "value": "White" },
+                                                { "optionName": "Length", "value": "1m" }
+                                              ],
+                                              "price": "27.00"
+                                            },
+                                            {
+                                              "optionValues": [
+                                                { "optionName": "Color", "value": "White" },
+                                                { "optionName": "Length", "value": "2m" }
+                                              ],
+                                              "price": "27.00"
+                                            }
+                                          ]
                                         }
                                         """
                                                 .formatted(categoryId)))
+                .hasStatus(HttpStatus.CONFLICT)
+                .hasContentTypeCompatibleWith(MediaType.APPLICATION_PROBLEM_JSON)
+                .bodyJson()
+                .extractingPath("$.code")
+                .isEqualTo("PRODUCT_STOCK_VALUE_REQUIRED");
+
+        // 3. Invalid existingStockValue not in values is refused with PRODUCT_VARIANTS_MISMATCH.
+        assertThat(
+                        mvc.patch()
+                                .uri("/api/v1/staff/products/{id}", productId)
+                                .with(csrf())
+                                .contentType(MediaType.APPLICATION_JSON)
+                                .content(
+                                        """
+                                        {
+                                          "name": "USB-C Microphone",
+                                          "categoryId": %d,
+                                          "warrantyDays": 180,
+                                          "options": [
+                                            { "name": "Color", "values": ["Black", "White"] },
+                                            {
+                                              "name": "Length",
+                                              "values": ["1m", "2m"],
+                                              "existingStockValue": "3m"
+                                            }
+                                          ],
+                                          "variants": [
+                                            {
+                                              "optionValues": [
+                                                { "optionName": "Color", "value": "Black" },
+                                                { "optionName": "Length", "value": "1m" }
+                                              ],
+                                              "price": "25.00"
+                                            },
+                                            {
+                                              "optionValues": [
+                                                { "optionName": "Color", "value": "Black" },
+                                                { "optionName": "Length", "value": "2m" }
+                                              ],
+                                              "price": "25.00"
+                                            },
+                                            {
+                                              "optionValues": [
+                                                { "optionName": "Color", "value": "White" },
+                                                { "optionName": "Length", "value": "1m" }
+                                              ],
+                                              "price": "27.00"
+                                            },
+                                            {
+                                              "optionValues": [
+                                                { "optionName": "Color", "value": "White" },
+                                                { "optionName": "Length", "value": "2m" }
+                                              ],
+                                              "price": "27.00"
+                                            }
+                                          ]
+                                        }
+                                        """
+                                                .formatted(categoryId)))
+                .hasStatus(HttpStatus.CONFLICT)
+                .bodyJson()
+                .extractingPath("$.code")
+                .isEqualTo("PRODUCT_VARIANTS_MISMATCH");
+
+        // 4. Adding Length (1m, 2m) with existingStockValue = "1m" keeps Black's id/stock/cost on
+        // Black/1m and copies Black's price & avg_cost onto Black/2m (0 stock).
+        MvcTestResult extended =
+                mvc.patch()
+                        .uri("/api/v1/staff/products/{id}", productId)
+                        .with(csrf())
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(
+                                """
+                                {
+                                  "name": "USB-C Microphone",
+                                  "categoryId": %d,
+                                  "warrantyDays": 180,
+                                  "options": [
+                                    { "name": "Color", "values": ["Black", "White"] },
+                                    {
+                                      "name": "Length",
+                                      "values": ["1m", "2m"],
+                                      "existingStockValue": "1m"
+                                    }
+                                  ],
+                                  "variants": [
+                                    {
+                                      "optionValues": [
+                                        { "optionName": "Color", "value": "Black" },
+                                        { "optionName": "Length", "value": "1m" }
+                                      ],
+                                      "price": "25.00"
+                                    },
+                                    {
+                                      "optionValues": [
+                                        { "optionName": "Color", "value": "Black" },
+                                        { "optionName": "Length", "value": "2m" }
+                                      ],
+                                      "price": "25.00"
+                                    },
+                                    {
+                                      "optionValues": [
+                                        { "optionName": "Color", "value": "White" },
+                                        { "optionName": "Length", "value": "1m" }
+                                      ],
+                                      "price": "27.00"
+                                    },
+                                    {
+                                      "optionValues": [
+                                        { "optionName": "Color", "value": "White" },
+                                        { "optionName": "Length", "value": "2m" }
+                                      ],
+                                      "price": "27.00"
+                                    }
+                                  ]
+                                }
+                                """
+                                        .formatted(categoryId))
+                        .exchange();
+
+        assertThat(extended)
                 .hasStatusOk()
                 .bodyJson()
                 .satisfies(json -> {
-                    assertThat(json).extractingPath("$.options.length()").isEqualTo(0);
-                    assertThat(json).extractingPath("$.variants.length()").isEqualTo(1);
-                    assertThat(json)
-                            .extractingPath("$.variants[0].id")
-                            .isEqualTo((int) originalDefaultId);
-                    assertThat(json).extractingPath("$.variants[0].price").isEqualTo("20.50");
-                    assertThat(json).extractingPath("$.variants[0].stockOnHand").isEqualTo(7);
+                    assertThat(json).extractingPath("$.options.length()").isEqualTo(2);
+                    assertThat(json).extractingPath("$.variants.length()").isEqualTo(4);
+                    // Black / 1m keeps blackId & 5 stock
+                    assertThat(json).extractingPath("$.variants[0].id").isEqualTo((int) blackId);
+                    assertThat(json).extractingPath("$.variants[0].stockOnHand").isEqualTo(5);
+                    assertThat(json).extractingPath("$.variants[0].price").isEqualTo("25.00");
+                    // Black / 2m is new with 0 stock and inherited price
+                    assertThat(json).extractingPath("$.variants[1].id").isNotEqualTo((int) blackId);
+                    assertThat(json).extractingPath("$.variants[1].stockOnHand").isEqualTo(0);
+                    assertThat(json).extractingPath("$.variants[1].price").isEqualTo("25.00");
+                    // White / 1m keeps whiteId
+                    assertThat(json).extractingPath("$.variants[2].id").isEqualTo((int) whiteId);
+                    assertThat(json).extractingPath("$.variants[2].stockOnHand").isEqualTo(0);
                 });
 
-        Integer totalRows =
-                jdbc.sql("select count(*) from product_variants where product_id = :id")
-                        .param("id", productId)
-                        .query(Integer.class)
+        ProductService.ProductDetailView detail = productService.getById(productId);
+        long black2mId = detail.variants().get(1).id();
+        BigDecimal black1mCost =
+                jdbc.sql("select avg_cost from product_variants where id = :id")
+                        .param("id", blackId)
+                        .query(BigDecimal.class)
                         .single();
-        assertThat(totalRows).isEqualTo(3);
+        BigDecimal black2mCost =
+                jdbc.sql("select avg_cost from product_variants where id = :id")
+                        .param("id", black2mId)
+                        .query(BigDecimal.class)
+                        .single();
+        assertThat(black1mCost).isEqualByComparingTo("11.4325");
+        assertThat(black2mCost).isEqualByComparingTo("11.4325");
+
+        // Admin variant search sees the inherited average cost; staff search never exposes it.
+        var adminSearch =
+                mvc.get().uri("/api/v1/staff/admin/variants/search").param("q", "microphone black");
+        assertThat(adminSearch)
+                .hasStatusOk()
+                .bodyJson()
+                .isLenientlyEqualTo(
+                        """
+                        {
+                          "items": [
+                            { "variantId": %d, "variantLabel": "Black, 1m", "avgCost": "11.43" },
+                            { "variantId": %d, "variantLabel": "Black, 2m", "avgCost": "11.43" }
+                          ]
+                        }
+                        """
+                                .formatted(blackId, black2mId));
+
+        MvcTestResult staffSearch =
+                mvc.get()
+                        .uri("/api/v1/staff/variants/search")
+                        .param("q", "microphone black")
+                        .exchange();
+        assertThat(staffSearch).hasStatusOk();
+        assertThat(staffSearch.getResponse().getContentAsString())
+                .doesNotContain("avgCost")
+                .doesNotContain("avg_cost");
     }
 
     @Test
@@ -1772,7 +2188,6 @@ class ProductApiTest {
                                 null,
                                 30,
                                 null,
-                                null,
                                 List.of(
                                         new ProductService.OptionInput(
                                                 "Color", List.of("Black", "White"))),
@@ -1810,9 +2225,16 @@ class ProductApiTest {
                                     null,
                                     30,
                                     null,
-                                    nextPrice,
-                                    List.of(),
-                                    null);
+                                    List.of(
+                                            new ProductService.OptionInput(
+                                                    "Color", List.of("Black"))),
+                                    List.of(
+                                            new ProductService.VariantInput(
+                                                    List.of(
+                                                            new ProductService
+                                                                    .VariantOptionSelectionInput(
+                                                                    "Color", "Black")),
+                                                    nextPrice)));
                         };
                 futures.add(pool.submit(task));
             }
@@ -1821,7 +2243,7 @@ class ProductApiTest {
 
             for (Future<ProductService.ProductDetailView> future : futures) {
                 ProductService.ProductDetailView view = future.get(30, TimeUnit.SECONDS);
-                assertThat(view.options()).isEmpty();
+                assertThat(view.options()).hasSize(1);
                 assertThat(view.variants()).hasSize(1);
             }
         }
@@ -1850,7 +2272,6 @@ class ProductApiTest {
                                     categoryId,
                                     null,
                                     30,
-                                    null,
                                     null,
                                     List.of(
                                             new ProductService.OptionInput(
@@ -2193,7 +2614,13 @@ class ProductApiTest {
                           "name": "Bad\\u0000Name",
                           "categoryId": %d,
                           "warrantyDays": 30,
-                          "price": "5.00"
+                          "options": [{ "name": "Color", "values": ["Black"] }],
+                          "variants": [
+                            {
+                              "optionValues": [{ "optionName": "Color", "value": "Black" }],
+                              "price": "5.00"
+                            }
+                          ]
                         }
                         """
                                 .formatted(categoryId),
@@ -2204,7 +2631,13 @@ class ProductApiTest {
                           "categoryId": %d,
                           "description": "Line 1\\u0000Line 2",
                           "warrantyDays": 30,
-                          "price": "5.00"
+                          "options": [{ "name": "Color", "values": ["Black"] }],
+                          "variants": [
+                            {
+                              "optionValues": [{ "optionName": "Color", "value": "Black" }],
+                              "price": "5.00"
+                            }
+                          ]
                         }
                         """
                                 .formatted(categoryId),
@@ -2296,6 +2729,57 @@ class ProductApiTest {
                     .extractingPath("$.code")
                     .isEqualTo("VALIDATION_FAILED");
         }
+    }
+
+    private ProductService.ProductDetailView createSingleVariantProduct(
+            String name,
+            long categoryId,
+            String description,
+            int warrantyDays,
+            BigDecimal flatDeliveryFee,
+            String price) {
+        return productService.create(
+                name,
+                categoryId,
+                description,
+                warrantyDays,
+                flatDeliveryFee,
+                List.of(new ProductService.OptionInput("Color", List.of("Black"))),
+                List.of(
+                        new ProductService.VariantInput(
+                                List.of(
+                                        new ProductService.VariantOptionSelectionInput(
+                                                "Color", "Black")),
+                                new BigDecimal(price))));
+    }
+
+    private long insertLegacyOptionlessProduct(
+            long categoryId, String name, String price, int stockOnHand) {
+        String slug = name.toLowerCase().replace(' ', '-');
+        jdbc.sql(
+                        """
+                        insert into products (category_id, name, slug, warranty_days)
+                        values (:categoryId, :name, :slug, 180)
+                        """)
+                .param("categoryId", categoryId)
+                .param("name", name)
+                .param("slug", slug)
+                .update();
+        long productId =
+                jdbc.sql("select id from products where slug = :slug")
+                        .param("slug", slug)
+                        .query(Long.class)
+                        .single();
+        jdbc.sql(
+                        """
+                        insert into product_variants (product_id, price, stock_on_hand)
+                        values (:productId, :price, :stockOnHand)
+                        """)
+                .param("productId", productId)
+                .param("price", new BigDecimal(price))
+                .param("stockOnHand", stockOnHand)
+                .update();
+        return productId;
     }
 
     private static String buildSingleValueOptionsJson(long categoryId, String name, int count) {
