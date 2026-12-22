@@ -11,6 +11,8 @@ interface ProductRepository extends JpaRepository<Product, Long> {
 
     boolean existsBySlug(String slug);
 
+    Optional<Product> findBySlugAndIsActiveTrue(String slug);
+
     /** Locks the product until the transaction ends, so changes to it happen in turn. */
     @Lock(LockModeType.PESSIMISTIC_WRITE)
     @Query("select p from Product p where p.id = :id")

@@ -61,6 +61,36 @@ paths:
                 type: array
                 items:
                   $ref: "#/components/schemas/PublicCategory"
+  /api/v1/public/products/{slug}:
+    get:
+      tags: [products]
+      operationId: getPublicProduct
+      summary: Get one active product by slug for the storefront with its options, variants, available stock and photos
+      description: |
+        Returns an active product in an active category with its active variants, available stock
+        (stock on hand minus active unexpired reservations, clamped at 0), warranty length and
+        product photos. Never exposes cost, average cost, profit or stock on hand.
+      parameters:
+        - name: slug
+          in: path
+          required: true
+          schema:
+            type: string
+            minLength: 1
+            maxLength: 170
+      responses:
+        "200":
+          description: The product with its options, active variants (price and available stock) and photos.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/PublicProductDetail"
+        "404":
+          description: Product not found or archived (code NOT_FOUND).
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
   /api/v1/staff/categories:
     get:
       tags: [catalog]
@@ -1838,6 +1868,88 @@ components:
           type: array
           items:
             $ref: "#/components/schemas/ProductVariantSummary"
+        photos:
+          type: array
+          description: The product's photos, oldest first.
+          items:
+            $ref: "#/components/schemas/ProductPhoto"
+        thumbnailPhotoId:
+          type: [integer, "null"]
+          format: int64
+          description: Which of the photos is the thumbnail. Null when the product has no photo.
+    PublicCategoryRef:
+      type: object
+      required: [id, name, slug]
+      properties:
+        id:
+          type: integer
+          format: int64
+        name:
+          type: string
+          examples: [Gaming mice]
+        slug:
+          type: string
+          examples: [gaming-mice]
+    PublicProductVariant:
+      type: object
+      required: [id, price, availableStock, optionValues]
+      description: Active product variant for the storefront; never includes cost, profit or stock on hand.
+      properties:
+        id:
+          type: integer
+          format: int64
+        price:
+          $ref: "#/components/schemas/Money"
+        availableStock:
+          type: integer
+          format: int32
+          minimum: 0
+          description: Stock on hand minus active unexpired reservations, clamped at 0.
+        optionValues:
+          type: array
+          description: One selected value per product option, ordered by option position. Empty for a default variant with no options.
+          items:
+            $ref: "#/components/schemas/VariantOptionSelection"
+    PublicProductDetail:
+      type: object
+      required:
+        [id, name, slug, warrantyDays, category, options, variants, photos]
+      description: Active product detail for the storefront; never includes cost or profit fields.
+      properties:
+        id:
+          type: integer
+          format: int64
+        name:
+          type: string
+          examples: [Smallwolf Mouse]
+        slug:
+          type: string
+          examples: [smallwolf-mouse]
+        description:
+          type: [string, "null"]
+          examples: [Lightweight wireless gaming mouse.]
+        warrantyDays:
+          type: integer
+          format: int32
+          minimum: 0
+          examples: [180]
+        flatDeliveryFee:
+          type: [string, "null"]
+          pattern: "^\\d{1,8}(\\.\\d{1,2})?$"
+          description: Optional flat USD delivery fee for this product, e.g. "2.00". Null uses the delivery method fee.
+          examples: ["2.00"]
+        category:
+          $ref: "#/components/schemas/PublicCategoryRef"
+        options:
+          type: array
+          description: Product options ordered by position. Empty when the product uses one default variant.
+          items:
+            $ref: "#/components/schemas/ProductOption"
+        variants:
+          type: array
+          description: Active variants of this product, each with its price and live available stock.
+          items:
+            $ref: "#/components/schemas/PublicProductVariant"
         photos:
           type: array
           description: The product's photos, oldest first.

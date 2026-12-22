@@ -18,8 +18,29 @@ export class ApiError extends Error {
   }
 }
 
+// On the server (TanStack Start SSR), there is no browser dev proxy for /api, so resolve
+// relative paths against API_URL (defaulting to http://localhost:8080).
+const readServerApiBase = (): string => {
+  const g = globalThis as { process?: { env?: Record<string, string | undefined> } };
+  return g.process?.env?.API_URL ?? "http://localhost:8080";
+};
+
+export const resolveApiUrl = (url: string, serverBaseUrl?: string): string => {
+  if (!url.startsWith("/")) return url;
+  if (serverBaseUrl !== undefined) {
+    return `${serverBaseUrl.replace(/\/$/, "")}${url}`;
+  }
+  if (typeof window !== "undefined") return url;
+  const base = readServerApiBase();
+  return base ? `${base.replace(/\/$/, "")}${url}` : url;
+};
+
 export const customFetch = async <T>(url: string, options: RequestInit = {}): Promise<T> => {
-  const response = await fetch(url, { ...options, headers: withCsrf(options), credentials: "include" });
+  const response = await fetch(resolveApiUrl(url), {
+    ...options,
+    headers: withCsrf(options),
+    credentials: "include",
+  });
   const text = response.status === 204 ? "" : await response.text();
   const body: unknown = text ? parseJson(text) : undefined;
 

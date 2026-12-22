@@ -7,6 +7,7 @@ import java.util.Collection;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
@@ -30,6 +31,8 @@ public class CategoryService {
             int activeProductCount) {}
 
     public record PublicCategoryChildView(Long id, String name, String slug) {}
+
+    public record PublicCategoryRefView(Long id, String name, String slug) {}
 
     public record PublicCategoryView(
             Long id, String name, String slug, List<PublicCategoryChildView> children) {}
@@ -267,6 +270,17 @@ public class CategoryService {
             names.put(category.getId(), category.getName());
         }
         return Map.copyOf(names);
+    }
+
+    /**
+     * Returns an active category reference for public storefront endpoints, or empty if archived.
+     */
+    @Transactional(readOnly = true)
+    public Optional<PublicCategoryRefView> findActiveRefById(Long id) {
+        return repository
+                .findById(id)
+                .filter(Category::isActive)
+                .map(c -> new PublicCategoryRefView(c.getId(), c.getName(), c.getSlug()));
     }
 
     private void validateParent(Long parentId) {

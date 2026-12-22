@@ -1,5 +1,6 @@
-import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import { QueryClient } from "@tanstack/react-query";
 import { createRouter } from "@tanstack/react-router";
+import { setupRouterSsrQueryIntegration } from "@tanstack/react-router-ssr-query";
 import { routeTree } from "./routeTree.gen";
 
 // Called once in the browser and once per request on the server, so customers never
@@ -9,15 +10,17 @@ export function getRouter() {
     defaultOptions: { queries: { staleTime: 30_000 } },
   });
 
-  return createRouter({
+  const router = createRouter({
     routeTree,
     context: { queryClient },
+    defaultPreloadStaleTime: 0,
     scrollRestoration: true,
     defaultPreload: "intent",
-    Wrap: ({ children }) => (
-      <QueryClientProvider client={queryClient}>{children}</QueryClientProvider>
-    ),
   });
+
+  setupRouterSsrQueryIntegration({ router, queryClient });
+
+  return router;
 }
 
 declare module "@tanstack/react-router" {
