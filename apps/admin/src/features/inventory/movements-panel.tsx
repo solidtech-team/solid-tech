@@ -135,7 +135,7 @@ function Movements({ items }: { items: StockMovement[] }) {
               <TableRow key={movement.id}>
                 <TableCell className="text-ink-muted max-xl:whitespace-normal">
                   <When movement={movement} />
-                  <span className="block type-caption wrap-anywhere xl:hidden">
+                  <span className="block type-caption wrap-break-word xl:hidden">
                     {createdBy(movement)}
                   </span>
                 </TableCell>
@@ -145,7 +145,7 @@ function Movements({ items }: { items: StockMovement[] }) {
                 <TableCell className="min-w-32 wrap-anywhere whitespace-normal">
                   {movement.note}
                 </TableCell>
-                <TableCell className={cn(FROM_XL, "min-w-28 wrap-anywhere whitespace-normal")}>
+                <TableCell className={cn(FROM_XL, "min-w-28 wrap-break-word whitespace-normal")}>
                   {createdBy(movement)}
                 </TableCell>
                 <TableCell numeric>
