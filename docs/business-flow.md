@@ -455,7 +455,9 @@ Each result is rounded once, half up, at the end of its calculation, never in be
 
 A variant is **on the way** while it is on a China order that is still `ordered`: from the moment the order is entered (even if it is still in China) until the admin closes it when costing. The rest of a split order stays on the way.
 
-A variant is **low on stock** when its available stock is at or below the product's `low_stock_threshold`, or the setting `low_stock_threshold` when the product has none. Admins set both.
+A variant is **low on stock** when its available stock is at or below the product's `low_stock_threshold`, or the setting `low_stock_threshold` when the product has none. Admins set both: the setting on the Settings screen, and the product's number in the product form, picked from quick choices (Store default, 5, 10) or typed with Other (a whole number, 0 or more). Store default saves no number on the product, so the product follows the setting when it changes. For example, a mouse that sells fast is low at 10, and a cable that sells slowly at 5.
+
+On the Products page, a product shows **Low stock** when any of its variants on sale is low, and **Out of stock** when all of them have 0 available. A mouse with Black at 2 and White at 40 shows Low stock, even though 42 are on hand.
 
 **Staff** (POS and stock list) see the tag only when it matters, and never a quantity, a date or the order's status:
 
