@@ -206,10 +206,8 @@ sheet.
   page. New product is the round floating button.
 - **Rows:** the whole row opens the product (admins). For an employee the row isn't a link and has no
   hover.
-- **Low stock** keeps today's rule (5 or fewer) until RCV-7 (#129) brings the threshold. Then the server
-  decides: Low stock when any variant on sale is low, Out of stock when all of them have 0 available
-  (`docs/business-flow.md`, "On the way"). The badge says "Low stock"; the number beside it says how
-  many.
+- **Low stock** keeps today's rule (5 or fewer) until RCV-7 (#129) brings the threshold. The badge says
+  "Low stock"; the number beside it says how many.
 - **"From":** today it shows for any product with several variants, even when they all cost the same.
   It should show only when prices differ. The list response has only the lowest price, so this needs a
   small contract change (slice 3).
@@ -254,11 +252,6 @@ sheet.
 
 - **Details:** two columns from `xl`. Left: Name, Category, and Warranty beside Flat delivery fee.
   Right: Web address, Description. One column below, with the two short fields side by side from `md`.
-- **Low stock at** (RCV-7, #129, so not in the redesign slices): the last field in Details, across both
-  columns. A segmented control (`DESIGN.md`, "Segmented control"): "Store default (3)", 5, 10, Other. The
-  first label shows the setting's current value. Other shows a number field beside the control (a whole
-  number, 0 or more). Help text under it: "Staff see Low stock at or below this number." Store default
-  saves no number on the product.
 - **Photos** ([picture](redesign/admin-product-photos.png); sizes under "Product photos" in `DESIGN.md`).
   Tiles of 150px with a menu each don't fit a 384px column. Instead, one large photo and small tiles:
   - **The large photo** is the open one: the thumbnail at first, then the tile that was tapped. What can be
