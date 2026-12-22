@@ -1,7 +1,7 @@
-import { getGetPublicProductQueryOptions } from "@solid-tech/api-client";
-import { createFileRoute } from "@tanstack/react-router";
+import { ApiError, getGetPublicProductQueryOptions } from "@solid-tech/api-client";
+import { createFileRoute, notFound } from "@tanstack/react-router";
 import { selectVariantQuantity, useCartStore } from "@/features/cart/cart-store";
-import { ProductPage } from "@/features/catalog/product-page";
+import { ProductNotFound, ProductPage } from "@/features/catalog/product-page";
 
 // Thin route: prefetches on the server for SSR/SEO, wires cart store into ProductPage without
 // features/catalog importing features/cart (apps/storefront/AGENTS.md).
@@ -11,9 +11,13 @@ export const Route = createFileRoute("/p/$productSlug")({
       const product = await context.queryClient.query({
         ...getGetPublicProductQueryOptions(params.productSlug),
         staleTime: "static",
+        // The page's own query retries other errors; a missing product shows at once.
+        retry: false,
       });
       return { product };
-    } catch {
+    } catch (error) {
+      // A missing or archived product answers 404, so search engines drop the page.
+      if (error instanceof ApiError && error.status === 404) throw notFound();
       return { product: null };
     }
   },
@@ -35,6 +39,7 @@ export const Route = createFileRoute("/p/$productSlug")({
     };
   },
   component: Page,
+  notFoundComponent: ProductNotFound,
 });
 
 function Page() {
