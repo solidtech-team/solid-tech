@@ -81,6 +81,17 @@ A product with no options still gets **one default variant**, so everything sold
 
 **Worked example:** Mice holds Gaming mice and Wireless mice. Wireless mice has 3 products on sale, so Mice and Wireless mice show on the website, and Gaming mice (empty) doesn't. The admin can't archive Mice until those 3 products move. Once they do, archiving Mice archives all three categories. Unarchiving Mice brings back Mice alone.
 
+**Best sellers and the home highlight** (the storefront's home page; admins set both in the product form):
+
+- **Best sellers come from sales.** The units sold in `completed` orders over the last 30 days (by `business_date`), highest first, at most 12. A product that is archived or has nothing available is skipped. Until there are sales, only pinned products show.
+- **An admin can change the list.** **Pin** keeps a product in Best sellers whatever it sells; **Hide** keeps it out even when it sells well. Pinned products come first, the most recently pinned first, and the ranking fills the rest. A pinned product is still skipped while it is archived or has nothing available. Unpin or unhide hands the product back to the ranking.
+- **The home page shows one row of best sellers;** "See all" shows the whole list.
+- **The home highlight sells one product at a time.** An admin sets it in that product's form: the variant the button opens, a headline (10 words at most), a "what's new" line, and an optional wide photo (JPEG, PNG or WebP, at least 1,600px wide, not cropped square). Without a wide photo, the home page uses the product's thumbnail. Setting it on another product replaces the current one, after a confirm. An admin can also remove it; the home page then starts with Best sellers.
+- **The highlight never sells what isn't there.** When its variant has nothing available, the price line says "Out of stock" and the category button leads instead. When its product is archived, the highlight doesn't show.
+- **Only admins** pin, hide and set the highlight. Everyone sees the result on the storefront.
+
+**Worked example:** last month the Aula F75 sold 40 and a USB-C cable 35. Both are best sellers. The admin pins the new Smallwolf Mouse, which hasn't sold yet, so it shows first, and hides a cable that sells only as a free gift. Then the admin sets the Aula F75 as the highlight: Ice Blue, "One keyboard for your laptop, tablet and phone.", "Now in Ice Blue", with a wide photo of it beside a laptop.
+
 **Rules:**
 
 - **Archive, never delete.** Archived products and variants (`is_active = false`) disappear from the storefront and POS but stay in orders and reports. The admin screen has Archive / Unarchive, no Delete. Admins can still find archived products and variants by searching the Products page: they come after the active ones, dimmed and marked Archived. Admins also see archived variants in the stock list, in their own section after the active ones. The employee's search and stock list, the POS and receiving show only active ones.
@@ -619,6 +630,8 @@ Staff accounts and store-wide settings are managed by admins in the admin app.
 | Add `china_orders`, `china_order_items` and `china_tracking_numbers` | RCV-5 #127 |
 | Add `forwarders` (starting rows LODA by weight, CTT by volume), `batches` and `batch_parcels` | RCV-6 #128 |
 | `products`: add `low_stock_threshold`; setting `low_stock_threshold` = 3 | RCV-7 #129 |
+| `products`: add `best_seller_pick` (`pin` or `hide`) and `best_seller_picked_at`, with their CHECKs | STF-10 #171 |
+| Add `home_highlight` (one row at most) | STF-11 #172 |
 | Add `batch_boxes` and `batch_box_items`; `stock_movements` gets `box_item_id` (unique, and required exactly for `received`) | RCV-2 #79 |
 | `warranty_claims` becomes `returns`: types `defect` and `change_of_mind`, `unit_condition`, `quantity`, `reason`, `exchange_fee`, `credit_amount`; `stock_movements.warranty_claim_id` becomes `return_id` | RET-1 #81 |
 | Settings `change_of_mind_days` = 3 and `exchange_fee` = 2.00 | RET-3 #83 |

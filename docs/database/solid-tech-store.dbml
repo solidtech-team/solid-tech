@@ -38,6 +38,8 @@
 //   china_tracking_numbers, batch_parcels, batch_boxes, batch_box_items; stock_movements.box_item_id
 // - products.low_stock_threshold and the setting low_stock_threshold (staff see On the way only when low)
 // - rates use 6 decimals (china_orders.cny_per_usd)
+// - best sellers and the home highlight (2026-12-22): products.best_seller_pick and
+//   best_seller_picked_at (pin or hide); home_highlight (one row)
 
 Project solid_tech {
   database_type: 'PostgreSQL'
@@ -260,6 +262,8 @@ Table products {
   warranty_days       int           [not null, default: 0]
   flat_delivery_fee   decimal(10,2) [note: 'e.g. arms = 2$ anywhere; order fee = highest of method fee and item flat fees, never the sum']
   low_stock_threshold int           [note: 'Optional; null = the setting low_stock_threshold. Low = available stock at or below it']
+  best_seller_pick    varchar(10)   [note: 'Optional: pin = always in Best sellers, hide = never; null = the sales ranking decides']
+  best_seller_picked_at timestamptz [note: 'When it was pinned or hidden; pinned products show latest first']
   is_active           boolean       [not null, default: true, note: '"Remove" = archive, never delete']
   created_at          timestamptz   [not null, default: `now()`]
   updated_at          timestamptz   [not null, default: `now()`]
@@ -267,7 +271,24 @@ Table products {
     `warranty_days >= 0` [name: 'products_warranty_days_check']
     `flat_delivery_fee >= 0` [name: 'products_flat_delivery_fee_check']
     `low_stock_threshold >= 0` [name: 'products_low_stock_threshold_check']
+    `best_seller_pick in ('pin', 'hide')` [name: 'products_best_seller_pick_check']
+    `(best_seller_pick is null and best_seller_picked_at is null) or (best_seller_pick is not null and best_seller_picked_at is not null)` [name: 'products_best_seller_picked_check']
   }
+}
+
+Table home_highlight {
+  id             bigint       [pk, note: 'Always 1: the home page has at most one highlight']
+  product_id     bigint       [not null, ref: > products.id]
+  variant_id     bigint       [not null, ref: > product_variants.id, note: 'The variant the button opens; must belong to product_id (the API checks)']
+  headline       varchar(80)  [not null, note: '10 words at most, e.g. One keyboard for your laptop, tablet and phone.']
+  whats_new      varchar(80)  [not null, note: 'e.g. Now in Ice Blue']
+  wide_image_key varchar(500) [note: 'Optional wide photo, at least 1,600px wide; null = the product thumbnail. A storage key, never a URL']
+  set_by         bigint       [not null, ref: > staff.id]
+  set_at         timestamptz  [not null, default: `now()`]
+  checks {
+    `id = 1` [name: 'home_highlight_one_row_check']
+  }
+  Note: 'The product the storefront home page sells. Set by an admin in the product form; replacing it overwrites the row.'
 }
 
 Table product_images {
