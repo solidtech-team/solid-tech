@@ -190,6 +190,9 @@ sheet.
 
 - **Header:** "Products", New product on the right, then the tabs Products and Categories with their
   counts. The subtitle goes: the tab has the count.
+- **Active and Archived** (admins only, from #154): chips at the left of the toolbar, Active selected
+  by default and kept out of the URL (`?status=archived` for the other), as on Categories. No All
+  chip: the two lists never mix.
 - **Columns, in this order:**
 
 | Column | Shows | Align | From |
@@ -233,9 +236,10 @@ sheet.
   a second row of tabs.
 - **Columns:** Category (name, and the sub-category line it has today) · Products on sale (number) ·
   the row's one button: Sub-category on a main category in use, Unarchive on an archived one.
-  Sub-categories indent 44px. The row opens the edit sheet, so there is no Edit button; the name is
-  the button a keyboard reaches. An archived row doesn't open, like a deactivated person's: its main
-  category may be archived too, and then a save is refused. It is unarchived first.
+  Sub-categories indent 24px, as today. The row opens the edit sheet, so there is no Edit button;
+  the name is the button a keyboard reaches. An archived row doesn't open, like a deactivated
+  person's: its main category may be archived too, and then a save is refused. It is unarchived
+  first.
 - The table fills the card like every other; the name column takes the spare space.
 - **Sheet:** 520px, fields 16px apart, actions pinned at its bottom.
 - **States:** as today: Archive refused keeps its message in the sheet; a sub-category whose main
