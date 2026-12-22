@@ -73,7 +73,7 @@ const variants = (withCost) =>
     variantLabel: item.variantLabel,
     price: products[index].defaultPrice,
     availableStock: item.available,
-    ...(withCost && { avgCost: "1017.2612", isActive: item.isActive }),
+    ...(withCost && { avgCost: "1017.26", isActive: item.isActive }),
   }))
 
 const categories = [

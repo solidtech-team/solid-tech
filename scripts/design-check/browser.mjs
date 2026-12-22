@@ -19,9 +19,10 @@ function findChrome() {
 }
 
 export async function launchBrowser() {
+  const path = findChrome()
   const profile = mkdtempSync(join(tmpdir(), "design-check-"))
   const chrome = spawn(
-    findChrome(),
+    path,
     [
       "--headless=new",
       "--remote-debugging-port=0",
@@ -36,6 +37,15 @@ export async function launchBrowser() {
     { stdio: ["ignore", "ignore", "pipe"] },
   )
   const exited = new Promise((resolve) => chrome.once("exit", resolve))
+  // Stopped early (Ctrl+C, a timeout), the check still closes the browser and deletes its profile.
+  // All in one go: Chrome is already shutting down after a Ctrl+C and ignores a polite signal,
+  // and `node --test` kills its test files soon after passing the signal on.
+  const cleanUp = () => {
+    chrome.kill("SIGKILL")
+    rmSync(profile, { recursive: true, force: true, maxRetries: 5 })
+  }
+  const stop = () => process.exit(1)
+  process.once("exit", cleanUp).once("SIGINT", stop).once("SIGTERM", stop)
   const url = await new Promise((resolve, reject) => {
     let output = ""
     chrome.stderr.on("data", (data) => {
@@ -134,6 +144,7 @@ export async function launchBrowser() {
       }
     },
     async close() {
+      process.off("exit", cleanUp).off("SIGINT", stop).off("SIGTERM", stop)
       socket.close()
       chrome.kill()
       await exited
