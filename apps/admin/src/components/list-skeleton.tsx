@@ -13,16 +13,19 @@ const ROWS = Array.from({ length: 10 }, (_, index) => index);
 /**
  * A list's first load (DESIGN.md "Skeleton"): nothing for 200ms, then its real header over ten
  * empty rows of the real height. `columns` holds one entry per column after the first.
+ * `photo` is off for a list whose rows have none.
  */
 export function ListSkeleton({
   label,
   header,
   columns,
+  photo = true,
 }: {
   label: string;
   /** The list's own header row. */
   header: ReactNode;
   columns: { numeric?: boolean; className?: string }[];
+  photo?: boolean;
 }) {
   return (
     <div className="appear-late">
@@ -36,7 +39,7 @@ export function ListSkeleton({
             {ROWS.map((row) => (
               <TableRow key={row}>
                 <TableCell>
-                  <SkeletonName />
+                  <SkeletonName photo={photo} />
                 </TableCell>
                 {columns.map(({ numeric, className }, index) => (
                   <TableCell key={index} numeric={numeric} className={className}>
@@ -51,7 +54,7 @@ export function ListSkeleton({
       <ul aria-hidden="true" className="divide-y divide-line md:hidden">
         {ROWS.map((row) => (
           <li key={row} className="flex flex-col gap-2 p-4">
-            <SkeletonName />
+            <SkeletonName photo={photo} />
             <Skeleton className="h-5 w-2/5" />
           </li>
         ))}
@@ -60,10 +63,10 @@ export function ListSkeleton({
   );
 }
 
-function SkeletonName() {
+function SkeletonName({ photo }: { photo: boolean }) {
   return (
     <div className="flex items-center gap-3">
-      <Skeleton className="size-10 shrink-0" />
+      {photo && <Skeleton className="size-10 shrink-0" />}
       <Skeleton className="h-4 w-3/5" />
     </div>
   );

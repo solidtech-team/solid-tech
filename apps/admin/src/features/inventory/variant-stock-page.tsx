@@ -7,16 +7,18 @@ import {
   CalloutTitle,
   NoticeIcon,
 } from "@solid-tech/ui/components/callout";
-import { Card, CardContent } from "@solid-tech/ui/components/card";
+import { Card } from "@solid-tech/ui/components/card";
 import { PhotoTile } from "@solid-tech/ui/components/photo-tile";
+import { Skeleton } from "@solid-tech/ui/components/skeleton";
 import { useQueryClient } from "@tanstack/react-query";
 import { Link, useLocation, useNavigate } from "@tanstack/react-router";
-import { ArrowLeftIcon } from "lucide-react";
-import { useState, type ReactNode } from "react";
+import { ChevronLeftIcon } from "lucide-react";
+import { useState } from "react";
 import { LoadError } from "@/components/load-error";
 import { CountDialog } from "@/features/inventory/count-dialog";
 import { MovementsPanel } from "@/features/inventory/movements-panel";
 import { SaleState } from "@/features/inventory/stock-page";
+import { formatCount } from "@/lib/format";
 import { cn } from "@/lib/utils";
 
 /** One variant's stock on hand, reserved and available (business-flow, Stock ledger). */
@@ -51,13 +53,7 @@ export function VariantStockPage({ variantId, page }: { variantId: number; page:
           {item ? (
             <VariantStock item={item} page={page} />
           ) : (
-            !stockQuery.isError && (
-              <Card>
-                <CardContent className="py-8 type-body-sm text-ink-muted">
-                  Loading stock…
-                </CardContent>
-              </Card>
-            )
+            !stockQuery.isError && <VariantStockSkeleton />
           )}
         </>
       )}
@@ -100,7 +96,7 @@ function VariantStock({ item, page }: { item: StockItem; page: number }) {
         onOpenChange={setIsCounting}
         onSaved={(movement) => {
           setIsCounting(false);
-          setSavedMessage(`Count saved. Stock on hand is now ${movement.stockAfter}.`);
+          setSavedMessage(`Count saved. Stock on hand is now ${formatCount(movement.stockAfter)}.`);
           // The new movement is on the first page.
           void navigate({ search: {}, state: true, replace: true });
           // Products, searches and the stock pages all show stock, so none of them is fresh now.
@@ -108,52 +104,69 @@ function VariantStock({ item, page }: { item: StockItem; page: number }) {
         }}
       />
 
-      <dl className="grid grid-cols-2 gap-4 md:grid-cols-3">
-        <StockTile label="On hand" value={item.onHand}>
-          Units in the shop
-        </StockTile>
-        <StockTile label="Reserved" value={item.reserved} isHighlighted={item.reserved > 0}>
-          Held for website orders
-        </StockTile>
-        {/* An archived variant has nothing available: it isn't for sale. */}
-        {item.isActive && (
-          <StockTile label="Available" value={item.available} className="max-md:col-span-2">
-            Can be sold now
-          </StockTile>
-        )}
-      </dl>
+      <Card>
+        {/* The parts share the width; on phones Available goes under the other two. */}
+        <dl className="grid grid-cols-2 md:auto-cols-fr md:grid-flow-col md:grid-cols-none">
+          <StockFigure label="On hand" value={item.onHand} footnote="Units in the shop" />
+          <StockFigure
+            label="Reserved"
+            value={item.reserved}
+            footnote="Held for website orders"
+            className={cn("border-l", item.reserved > 0 && "text-primary")}
+          />
+          {/* An archived variant has nothing available: it isn't for sale. */}
+          {item.isActive && (
+            <StockFigure
+              label="Available"
+              value={item.available}
+              footnote="Can be sold now"
+              className="max-md:col-span-2 max-md:border-t md:border-l"
+            />
+          )}
+        </dl>
+      </Card>
 
       <MovementsPanel variantId={item.variantId} page={page} />
     </>
   );
 }
 
-function StockTile({
+/** One part of the figure strip (DESIGN.md "Figure strip"). `className` colours the number. */
+function StockFigure({
   label,
   value,
-  isHighlighted = false,
+  footnote,
   className,
-  children,
 }: {
   label: string;
   value: number;
-  isHighlighted?: boolean;
+  footnote: string;
   className?: string;
-  children: ReactNode;
 }) {
   return (
-    <div
-      className={cn(
-        "flex flex-col gap-1 rounded-lg p-5 shadow-border",
-        isHighlighted ? "bg-primary-soft" : "bg-surface-raised",
-        className,
-      )}
-    >
-      <dt className="type-body-sm font-medium text-ink-muted">{label}</dt>
-      <dd className={cn("type-stat tabular-nums", isHighlighted ? "text-primary" : "text-ink")}>
-        {value}
-      </dd>
-      <dd className="type-caption text-ink-muted">{children}</dd>
+    <div className={cn("border-line px-4 py-4 md:px-5", className)}>
+      <dt className="type-body-sm text-ink-muted">{label}</dt>
+      <dd className="type-stat">{formatCount(value)}</dd>
+      <dd className="type-caption text-ink-muted">{footnote}</dd>
+    </div>
+  );
+}
+
+function VariantStockSkeleton() {
+  return (
+    <div className="flex appear-late flex-col gap-4">
+      <p role="status" className="sr-only">
+        Loading stock…
+      </p>
+      <div aria-hidden="true" className="flex items-center gap-4">
+        <Skeleton className="size-16 shrink-0" />
+        <div className="flex flex-1 flex-col gap-2">
+          <Skeleton className="h-6 w-2/5" />
+          <Skeleton className="h-4 w-1/5" />
+        </div>
+      </div>
+      <Skeleton className="h-24 rounded-lg" />
+      <Skeleton className="h-64 rounded-lg" />
     </div>
   );
 }
@@ -165,9 +178,9 @@ function BackToStock() {
     <Link
       to="/stock"
       search={stockSearch ?? {}}
-      className="inline-flex w-fit items-center gap-1 type-label text-ink-muted no-underline transition-control hover:text-ink"
+      className="-my-3 -ml-1 inline-flex min-h-tap-target w-fit items-center gap-1 type-label text-ink-muted no-underline transition-control hover:text-ink"
     >
-      <ArrowLeftIcon className="size-4" strokeWidth={2} aria-hidden="true" />
+      <ChevronLeftIcon className="size-4" strokeWidth={2} aria-hidden="true" />
       Back to stock
     </Link>
   );

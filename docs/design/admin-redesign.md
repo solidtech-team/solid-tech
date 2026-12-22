@@ -160,7 +160,7 @@ sheet.
 - **Sidebar items** are 40px with a 20px icon. Groups have 16px between them and no labels.
 - **The person's name** gets a tooltip when it is cut off, and shows in full in the avatar menu. The
   sidebar uses the same avatar menu (theme, Sign out), which frees the 44px the sign-out button
-  took from the name.
+  took from the name. In the sidebar a 16px chevron at the right of the row shows that it opens a menu.
 - The orders count stays: a number at the end of the Orders row, a dot-badge on the icon in the rail
   and tab bar.
 - **States:** hover `shelf`; active `primary-soft` with `primary` text; focus ring inside the
@@ -207,7 +207,7 @@ sheet.
 - **Rows:** the whole row opens the product (admins). For an employee the row isn't a link and has no
   hover.
 - **Low stock** keeps today's rule (5 or fewer) until RCV-7 (#129) brings the threshold. The badge says
-  "Low stock"; the number beside it says how many.
+  "Low stock"; the number beside it says how many. Setting it: "Low stock at" under New and Edit product.
 - **"From":** today it shows for any product with several variants, even when they all cost the same.
   It should show only when prices differ. The list response has only the lowest price, so this needs a
   small contract change (slice 3).
@@ -252,6 +252,14 @@ sheet.
 
 - **Details:** two columns from `xl`. Left: Name, Category, and Warranty beside Flat delivery fee.
   Right: Web address, Description. One column below, with the two short fields side by side from `md`.
+- **Low stock at** (RCV-7, #129, so not in slice 9). In Details, under Warranty and Flat delivery fee: a
+  segmented control with **Store default (3)**, **5**, **10** and **Other**. The 3 is the store setting, so
+  it changes with it.
+  - It is optional. Store default is selected at first, and nothing is stored for it (`null`), so the
+    product follows the setting when that changes.
+  - Other opens a number field beside it, with the focus in it: a whole number, 0 or more. Left empty, it
+    means the store default. A saved number that isn't 5 or 10 shows as Other with its number.
+  - Help text: "Staff see Low stock when this many or fewer are left."
 - **Photos** ([picture](redesign/admin-product-photos.png); sizes under "Product photos" in `DESIGN.md`).
   Tiles of 150px with a menu each don't fit a 384px column. Instead, one large photo and small tiles:
   - **The large photo** is the open one: the thumbnail at first, then the tile that was tapped. What can be
@@ -295,7 +303,8 @@ sheet.
 `stock-page.tsx`
 
 - **Header:** "Stock". The subtitle stays only while a filter or search is on, because it then says
-  what is shown ("3 variants out of stock").
+  what is shown ("3 variants out of stock"). It sits beside the title, so the list doesn't move when a
+  filter turns on.
 - **Columns:** Variant (40%: 40px photo, product name, variant) · Last change (badge and change, then
   the date in `caption`; from 1024) · Reserved · On hand · **Available** (semibold). Out of stock
   shows its badge left of the 0.
@@ -313,7 +322,7 @@ sheet.
   One card, about 96px high. Two per row below `md`, Available across both. Reserved above 0 is in
   `primary`; no coloured ground.
 - **Movements:** When (176px) · What happened (200px) · Note (takes the rest, wraps) · By (200px) ·
-  Change · Stock after.
+  Change · Stock after. Below 1280 the name moves under the date in `caption`, so a long note keeps its room.
 
   Today Note comes right after Stock after, 24px away. With the numbers last, the smallest gap is 61px.
 - Count correction is a `neutral` badge.
