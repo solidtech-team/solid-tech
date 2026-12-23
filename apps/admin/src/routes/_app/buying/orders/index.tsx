@@ -3,6 +3,7 @@ import * as z from "zod";
 import { ChinaOrdersPage } from "@/features/receiving/china-orders-page";
 
 const chinaOrdersSearchSchema = z.object({
+  q: z.string().optional().catch(undefined),
   status: z.enum(["ordered", "arrived", "cancelled"]).optional().catch(undefined),
   platform: z.enum(["pinduoduo", "taobao", "alibaba_1688"]).optional().catch(undefined),
   page: z.coerce.number().int().min(0).default(0).catch(0),
@@ -16,6 +17,6 @@ export const Route = createFileRoute("/_app/buying/orders/")({
 });
 
 function ChinaOrdersRoute() {
-  const { status, platform, page, size } = Route.useSearch();
-  return <ChinaOrdersPage status={status} platform={platform} page={page} size={size} />;
+  const { q, status, platform, page, size } = Route.useSearch();
+  return <ChinaOrdersPage q={q} status={status} platform={platform} page={page} size={size} />;
 }

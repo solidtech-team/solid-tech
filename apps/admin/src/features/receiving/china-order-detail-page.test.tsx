@@ -1,4 +1,4 @@
-import type { ChinaOrderDetail } from "@solid-tech/api-client";
+import type { ChinaOrderDetail, ChinaOrderPreviewResponse } from "@solid-tech/api-client";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import {
   createMemoryHistory,
@@ -12,6 +12,7 @@ import { createRoot } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, test, vi } from "vite-plus/test";
 import { ChinaOrderDetailPage } from "@/features/receiving/china-order-detail-page";
 import { ChinaOrderForm } from "@/features/receiving/china-order-form";
+import { ChinaOrderEditPage } from "@/features/receiving/china-order-form-page";
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
@@ -29,6 +30,7 @@ const editableOrder: ChinaOrderDetail = {
   note: "Shipped in one parcel",
   editable: true,
   cancellable: true,
+  totalIncreaseLocked: false,
   items: [
     {
       id: 11,
@@ -80,7 +82,7 @@ function renderDetail(orderId = 7) {
   const editRoute = createRoute({
     getParentRoute: () => rootRoute,
     path: "/buying/orders/$id/edit",
-    component: () => <div>Edit route</div>,
+    component: () => <ChinaOrderEditPage orderId={orderId} />,
   });
   const router = createRouter({
     routeTree: rootRoute.addChildren([listRoute, detailRoute, editRoute]),
@@ -134,6 +136,19 @@ describe("ChinaOrderDetailPage and edit flow", () => {
     view.unmount();
   });
 
+  test("renders clean Not found state for invalid non-numeric id without calling API", async () => {
+    const fetchSpy = vi.fn();
+    globalThis.fetch = fetchSpy as typeof fetch;
+
+    const view = renderDetail(Number.NaN);
+    await flushUi();
+
+    expect(view.container.textContent).toContain("We can't find that China order.");
+    expect(fetchSpy).not.toHaveBeenCalled();
+
+    view.unmount();
+  });
+
   test("hides Edit order and shows Locked when order is not editable", async () => {
     globalThis.fetch = vi.fn(async () =>
       jsonResponse({ ...editableOrder, editable: false }),
@@ -148,7 +163,7 @@ describe("ChinaOrderDetailPage and edit flow", () => {
     view.unmount();
   });
 
-  test("ChinaOrderForm in edit mode disables platform and PATCHes updated lines", async () => {
+  test("ChinaOrderForm in edit mode shows fixed rate copy, disables platform, and PATCHes updated shipping", async () => {
     let patchBody: unknown = null;
     globalThis.fetch = vi.fn(async (input, init) => {
       const url = typeof input === "string" ? input : input instanceof URL ? input.href : input.url;
@@ -162,6 +177,20 @@ describe("ChinaOrderDetailPage and edit flow", () => {
       if (url.includes("/api/v1/staff/products/1/links")) {
         return jsonResponse({ items: [] });
       }
+      if (url.includes("/api/v1/staff/china-orders/preview") && method === "POST") {
+        return jsonResponse({
+          subtotalCny: "1000.00",
+          chinaShippingCny: "20.00",
+          totalCny: "1020.00",
+          rate: "6.857710",
+          totalUsd: "148.74",
+          currentCnyBalance: "1000.00",
+          remainingCnyBalance: "995.00",
+          shortfallCny: null,
+          hasEnoughBalance: true,
+          totalIncreaseLocked: false,
+        } satisfies ChinaOrderPreviewResponse);
+      }
       if (url.includes("/api/v1/staff/china-orders/7") && method === "PATCH") {
         patchBody = JSON.parse(String(init?.body));
         return jsonResponse({ ...editableOrder, chinaShippingCny: "20.00", totalCny: "1020.00" });
@@ -171,17 +200,40 @@ describe("ChinaOrderDetailPage and edit flow", () => {
 
     const onSaved = vi.fn();
     const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+    const rootRoute = createRootRoute();
+    const detailRoute = createRoute({
+      getParentRoute: () => rootRoute,
+      path: "/buying/orders/$id",
+      component: () => <div>Detail</div>,
+    });
+    const editRoute = createRoute({
+      getParentRoute: () => rootRoute,
+      path: "/buying/orders/$id/edit",
+      component: () => (
+        <ChinaOrderForm order={editableOrder} onSaved={onSaved} onCancel={() => {}} />
+      ),
+    });
+    const router = createRouter({
+      routeTree: rootRoute.addChildren([detailRoute, editRoute]),
+      history: createMemoryHistory({ initialEntries: ["/buying/orders/7/edit"] }),
+    });
+
     const container = document.createElement("div");
     document.body.appendChild(container);
     const root = createRoot(container);
     act(() => {
       root.render(
         <QueryClientProvider client={queryClient}>
-          <ChinaOrderForm order={editableOrder} onSaved={onSaved} onCancel={() => {}} />
+          <RouterProvider router={router} />
         </QueryClientProvider>,
       );
     });
     await flushUi();
+
+    expect(container.textContent).toContain("Fixed rate");
+    expect(container.textContent).toContain("Check it matches Taobao.");
+    expect(container.textContent).not.toContain("Available for this order");
+    expect(container.textContent).not.toContain("Locked when you save");
 
     const shippingInput = container.querySelector<HTMLInputElement>(
       "#china-order-chinaShippingCny",
@@ -207,7 +259,7 @@ describe("ChinaOrderDetailPage and edit flow", () => {
     container.remove();
   });
 
-  test("adds and removes China tracking numbers on the detail screen", async () => {
+  test("adds and confirms removing China tracking numbers and does not claim Copied without clipboard", async () => {
     let currentOrder: ChinaOrderDetail = { ...editableOrder, trackingNumbers: [] };
     globalThis.fetch = vi.fn(async (input, init) => {
       const url = typeof input === "string" ? input : input instanceof URL ? input.href : input.url;
@@ -239,46 +291,78 @@ describe("ChinaOrderDetailPage and edit flow", () => {
       return jsonResponse({ status: 404, code: "NOT_FOUND" }, 404);
     }) as typeof fetch;
 
-    const view = renderDetail(7);
-    await flushUi();
+    // Simulate unavailable clipboard
+    const originalClipboard = navigator.clipboard;
+    Object.defineProperty(navigator, "clipboard", {
+      value: undefined,
+      configurable: true,
+    });
 
-    expect(view.container.textContent).toContain("No tracking numbers yet");
+    try {
+      const view = renderDetail(7);
+      await flushUi();
 
-    const openBtn = Array.from(view.container.querySelectorAll("button")).find((b) =>
-      b.textContent?.includes("Add tracking"),
-    );
-    act(() => openBtn!.click());
-    await flushUi();
+      expect(view.container.textContent).toContain("No tracking numbers yet");
 
-    const setVal = (el: HTMLInputElement, val: string) => {
-      Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")?.set?.call(el, val);
-      el.dispatchEvent(new Event("input", { bubbles: true }));
-      el.dispatchEvent(new Event("change", { bubbles: true }));
-    };
-    setVal(document.querySelector<HTMLInputElement>("#china-tracking-no")!, "79166443178815");
-    setVal(document.querySelector<HTMLInputElement>("#china-tracking-carrier")!, "ZTO Express");
+      const openBtn = Array.from(view.container.querySelectorAll("button")).find((b) =>
+        b.textContent?.includes("Add tracking"),
+      );
+      act(() => openBtn!.click());
+      await flushUi();
 
-    const submitBtn = Array.from(document.querySelectorAll('form button[type="submit"]'))[0] as
-      | HTMLButtonElement
-      | undefined;
-    act(() => submitBtn!.click());
-    await flushUi();
+      const setVal = (el: HTMLInputElement, val: string) => {
+        Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")?.set?.call(el, val);
+        el.dispatchEvent(new Event("input", { bubbles: true }));
+        el.dispatchEvent(new Event("change", { bubbles: true }));
+      };
+      setVal(document.querySelector<HTMLInputElement>("#china-tracking-no")!, "79166443178815");
+      setVal(document.querySelector<HTMLInputElement>("#china-tracking-carrier")!, "ZTO Express");
 
-    expect(view.container.textContent).toContain("79166443178815");
-    expect(view.container.textContent).toContain("ZTO Express");
+      const submitBtn = Array.from(document.querySelectorAll('form button[type="submit"]'))[0] as
+        | HTMLButtonElement
+        | undefined;
+      act(() => submitBtn!.click());
+      await flushUi();
 
-    const removeBtn = view.container.querySelector<HTMLButtonElement>(
-      'button[aria-label="Remove tracking number 79166443178815"]',
-    );
-    act(() => removeBtn!.click());
-    await flushUi();
+      expect(view.container.textContent).toContain("79166443178815");
+      expect(view.container.textContent).toContain("ZTO Express");
 
-    expect(view.container.textContent).not.toContain("79166443178815");
+      // Clicking Copy without clipboard must NOT show "Copied"
+      const copyBtn = Array.from(view.container.querySelectorAll("button")).find(
+        (b) => b.textContent?.trim() === "Copy",
+      );
+      act(() => copyBtn!.click());
+      await flushUi();
+      expect(copyBtn!.textContent?.trim()).toBe("Copy");
 
-    view.unmount();
+      // Clicking remove opens confirmation alertdialog instead of deleting immediately
+      const removeBtn = view.container.querySelector<HTMLButtonElement>(
+        'button[aria-label="Remove tracking number 79166443178815"]',
+      );
+      act(() => removeBtn!.click());
+      await flushUi();
+
+      const confirmDialog = document.querySelector('[role="alertdialog"]');
+      expect(confirmDialog?.textContent).toContain("Remove tracking number?");
+      expect(view.container.textContent).toContain("79166443178815");
+
+      const confirmRemoveBtn = Array.from(confirmDialog!.querySelectorAll("button")).find(
+        (b) => b.textContent?.trim() === "Remove tracking",
+      );
+      act(() => confirmRemoveBtn!.click());
+      await flushUi();
+
+      expect(view.container.textContent).not.toContain("79166443178815");
+      view.unmount();
+    } finally {
+      Object.defineProperty(navigator, "clipboard", {
+        value: originalClipboard,
+        configurable: true,
+      });
+    }
   });
 
-  test("confirms cancelling a China order in an alertdialog and updates status to Cancelled", async () => {
+  test("confirms cancelling a China order in an alertdialog stating it cannot be undone", async () => {
     let currentOrder: ChinaOrderDetail = { ...editableOrder };
     globalThis.fetch = vi.fn(async (input, init) => {
       const url = typeof input === "string" ? input : input instanceof URL ? input.href : input.url;
@@ -311,6 +395,7 @@ describe("ChinaOrderDetailPage and edit flow", () => {
     const alertDialog = document.querySelector('[role="alertdialog"]');
     expect(alertDialog).not.toBeNull();
     expect(alertDialog?.textContent).toContain("¥1,015.00");
+    expect(alertDialog?.textContent).toContain("This can't be undone.");
 
     const confirmBtn = Array.from(alertDialog!.querySelectorAll("button")).find(
       (b) => b.textContent?.trim() === "Cancel order",

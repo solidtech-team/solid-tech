@@ -1,8 +1,15 @@
 import { useGetChinaOrder } from "@solid-tech/api-client";
-import { Callout, CalloutDescription, CalloutTitle } from "@solid-tech/ui/components/callout";
+import { buttonVariants } from "@solid-tech/ui/components/button";
+import {
+  Callout,
+  CalloutActions,
+  CalloutDescription,
+  CalloutTitle,
+  NoticeIcon,
+} from "@solid-tech/ui/components/callout";
 import { Skeleton } from "@solid-tech/ui/components/skeleton";
 import { Link, useNavigate } from "@tanstack/react-router";
-import { ChevronLeftIcon, LockIcon } from "lucide-react";
+import { ArrowLeftIcon, LockIcon } from "lucide-react";
 import { LoadError } from "@/components/load-error";
 import { ChinaOrderForm } from "@/features/receiving/china-order-form";
 
@@ -11,80 +18,155 @@ export function ChinaOrderCreatePage() {
   const navigate = useNavigate();
 
   return (
-    <div className="mx-auto flex w-full max-w-4xl flex-col gap-4">
-      <header className="flex flex-col gap-2">
-        <Link
-          to="/buying/orders"
-          className="inline-flex min-h-tap-target w-fit items-center gap-1 type-label text-ink-muted no-underline hover:text-ink"
-        >
-          <ChevronLeftIcon className="size-4" strokeWidth={2} aria-hidden="true" />
-          China orders
-        </Link>
-        <h1 className="type-page-title text-balance text-ink">New China order</h1>
-      </header>
-
-      <ChinaOrderForm
-        onSaved={(orderId) =>
-          void navigate({ to: "/buying/orders/$id", params: { id: String(orderId) } })
-        }
-        onCancel={() => void navigate({ to: "/buying/orders" })}
-      />
-    </div>
+    <ChinaOrderForm
+      onSaved={(orderId) =>
+        void navigate({
+          to: "/buying/orders/$id",
+          params: { id: String(orderId) },
+          ignoreBlocker: true,
+        })
+      }
+      onCancel={() => void navigate({ to: "/buying/orders" })}
+    />
   );
 }
 
 /** Admin-only page for editing an ordered China order before its batch is costed. */
 export function ChinaOrderEditPage({ orderId }: { orderId: number }) {
   const navigate = useNavigate();
-  const orderQuery = useGetChinaOrder(orderId);
+  const isValidOrderId = Number.isInteger(orderId) && orderId > 0;
+  const orderQuery = useGetChinaOrder(orderId, {
+    query: { enabled: isValidOrderId },
+  });
   const order = orderQuery.data;
 
-  return (
-    <div className="mx-auto flex w-full max-w-4xl flex-col gap-4">
-      <header className="flex flex-col gap-2">
-        <Link
-          to="/buying/orders/$id"
-          params={{ id: String(orderId) }}
-          className="inline-flex min-h-tap-target w-fit items-center gap-1 type-label text-ink-muted no-underline hover:text-ink"
-        >
-          <ChevronLeftIcon className="size-4" strokeWidth={2} aria-hidden="true" />
-          Back to order
-        </Link>
-        <h1 className="type-page-title text-balance text-ink">Edit China order</h1>
-      </header>
+  if (!isValidOrderId) {
+    return (
+      <div className="flex w-full max-w-3xl flex-col gap-4">
+        <BackToChinaOrders />
+        <Callout tone="danger">
+          <NoticeIcon kind="problem" strokeWidth={2} />
+          <CalloutTitle>We can&apos;t find that China order.</CalloutTitle>
+          <CalloutDescription>
+            Go back to China orders and pick the order you want to edit.
+          </CalloutDescription>
+          <CalloutActions>
+            <Link
+              to="/buying/orders"
+              className={buttonVariants({ variant: "secondary", size: "sm" })}
+            >
+              Go to China orders
+            </Link>
+          </CalloutActions>
+        </Callout>
+      </div>
+    );
+  }
 
-      {orderQuery.isError && (
+  if (orderQuery.isPending) {
+    return <ChinaOrderFormSkeleton orderId={orderId} />;
+  }
+
+  if (orderQuery.isError && !order) {
+    return (
+      <div className="flex w-full max-w-3xl flex-col gap-4">
+        <BackToOrder orderId={orderId} />
         <LoadError
           error={orderQuery.error}
-          isStale={order !== undefined}
+          isStale={false}
           isRetrying={orderQuery.isFetching}
           onRetry={() => void orderQuery.refetch()}
         />
-      )}
+      </div>
+    );
+  }
 
-      {order ? (
-        order.editable ? (
-          <ChinaOrderForm
-            order={order}
-            onSaved={(savedId) =>
-              void navigate({ to: "/buying/orders/$id", params: { id: String(savedId) } })
-            }
-            onCancel={() =>
-              void navigate({ to: "/buying/orders/$id", params: { id: String(order.id) } })
-            }
-          />
-        ) : (
-          <Callout tone="quiet">
-            <LockIcon aria-hidden="true" />
-            <CalloutTitle>This order can't be edited anymore.</CalloutTitle>
-            <CalloutDescription>
-              Only ordered China orders that are not in a costed batch can be changed.
-            </CalloutDescription>
-          </Callout>
-        )
-      ) : (
-        !orderQuery.isError && <Skeleton className="h-64 rounded-lg" />
-      )}
+  if (!order) return null;
+
+  if (!order.editable) {
+    return (
+      <div className="flex w-full max-w-3xl flex-col gap-4">
+        <BackToOrder orderId={orderId} />
+        <h1 className="type-page-title text-balance text-ink">Edit China order</h1>
+        <Callout tone="quiet">
+          <LockIcon strokeWidth={2} aria-hidden="true" />
+          <CalloutTitle>This order can&apos;t be edited anymore.</CalloutTitle>
+          <CalloutDescription>
+            Only ordered China orders that are not in a costed batch can be changed.
+          </CalloutDescription>
+          <CalloutActions>
+            <Link
+              to="/buying/orders/$id"
+              params={{ id: String(order.id) }}
+              className={buttonVariants({ variant: "secondary", size: "sm" })}
+            >
+              Back to order
+            </Link>
+          </CalloutActions>
+        </Callout>
+      </div>
+    );
+  }
+
+  return (
+    <ChinaOrderForm
+      key={order.id}
+      order={order}
+      onSaved={(savedId) =>
+        void navigate({
+          to: "/buying/orders/$id",
+          params: { id: String(savedId) },
+          ignoreBlocker: true,
+        })
+      }
+      onCancel={() => void navigate({ to: "/buying/orders/$id", params: { id: String(order.id) } })}
+    />
+  );
+}
+
+function BackToChinaOrders() {
+  return (
+    <Link
+      to="/buying/orders"
+      className="inline-flex w-fit items-center gap-1 type-label text-ink-muted no-underline transition-control hover:text-ink"
+    >
+      <ArrowLeftIcon className="size-4" strokeWidth={2} aria-hidden="true" />
+      Back to China orders
+    </Link>
+  );
+}
+
+function BackToOrder({ orderId }: { orderId: number }) {
+  return (
+    <Link
+      to="/buying/orders/$id"
+      params={{ id: String(orderId) }}
+      className="inline-flex w-fit items-center gap-1 type-label text-ink-muted no-underline transition-control hover:text-ink"
+    >
+      <ArrowLeftIcon className="size-4" strokeWidth={2} aria-hidden="true" />
+      Back to order
+    </Link>
+  );
+}
+
+function ChinaOrderFormSkeleton({ orderId }: { orderId: number }) {
+  return (
+    <div className="flex flex-col gap-4">
+      <BackToOrder orderId={orderId} />
+      <div className="appear-late flex flex-col gap-4">
+        <p role="status" className="sr-only">
+          Loading China order…
+        </p>
+        <div aria-hidden="true" className="flex flex-col gap-4">
+          <div className="flex items-center lg:min-h-topbar lg:py-2">
+            <Skeleton className="h-8 w-2/5" />
+          </div>
+          <div className="grid items-start gap-4 xl:grid-cols-[minmax(0,1fr)_var(--spacing-side-panel)]">
+            <Skeleton className="h-96 rounded-lg" />
+            <Skeleton className="h-80 rounded-lg" />
+          </div>
+        </div>
+      </div>
     </div>
   );
 }

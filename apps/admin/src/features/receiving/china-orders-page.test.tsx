@@ -10,6 +10,7 @@ import {
 import { act } from "react";
 import { createRoot } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, test, vi } from "vite-plus/test";
+import { chinaOrderStatusTone } from "@/features/receiving/china-order-labels";
 import { ChinaOrdersPage } from "@/features/receiving/china-orders-page";
 import { StaffSessionContext } from "@/lib/staff-session";
 
@@ -36,6 +37,8 @@ const populatedOrders: ChinaOrderPageResponse = {
       itemCount: 1,
       totalQuantity: 10,
       trackingCount: 1,
+      items: [{ productName: "Smallwolf Mouse", variantLabel: "Black", quantity: 10 }],
+      trackingNumbers: [{ carrier: "ZTO Express", trackingNo: "79166443178815" }],
       createdBy: 1,
       createdByName: "Chanthy Admin",
       createdAt: "2026-12-12T08:00:00Z",
@@ -54,6 +57,11 @@ const populatedOrders: ChinaOrderPageResponse = {
       itemCount: 2,
       totalQuantity: 100,
       trackingCount: 0,
+      items: [
+        { productName: "Baseus Charger", variantLabel: "White", quantity: 60 },
+        { productName: "Ugreen Cable", variantLabel: "1m", quantity: 40 },
+      ],
+      trackingNumbers: [],
       createdBy: 1,
       createdByName: "Chanthy Admin",
       createdAt: "2026-12-10T08:00:00Z",
@@ -80,7 +88,7 @@ async function flushUi() {
   }
 }
 
-function renderOrdersPage(initialPath = "/buying/orders") {
+function renderOrdersPage(props: { page?: number; q?: string } = {}) {
   const queryClient = new QueryClient({
     defaultOptions: { queries: { retry: false } },
   });
@@ -88,7 +96,7 @@ function renderOrdersPage(initialPath = "/buying/orders") {
   const ordersRoute = createRoute({
     getParentRoute: () => rootRoute,
     path: "/buying/orders",
-    component: () => <ChinaOrdersPage page={0} size={20} />,
+    component: () => <ChinaOrdersPage q={props.q} page={props.page ?? 0} size={20} />,
   });
   const newOrderRoute = createRoute({
     getParentRoute: () => rootRoute,
@@ -107,7 +115,7 @@ function renderOrdersPage(initialPath = "/buying/orders") {
   });
   const router = createRouter({
     routeTree: rootRoute.addChildren([ordersRoute, newOrderRoute, detailRoute, topupsRoute]),
-    history: createMemoryHistory({ initialEntries: [initialPath] }),
+    history: createMemoryHistory({ initialEntries: ["/buying/orders"] }),
   });
 
   const container = document.createElement("div");
@@ -151,7 +159,8 @@ describe("ChinaOrdersPage", () => {
     document.body.innerHTML = "";
   });
 
-  test("renders live CNY balance summary, Buying tabs and order totals in CNY and USD", async () => {
+  test("renders live CNY balance summary, products, tracking numbers, and danger Cancelled badge", async () => {
+    expect(chinaOrderStatusTone("cancelled")).toBe("danger");
     globalThis.fetch = vi.fn(async () => jsonResponse(populatedOrders)) as typeof fetch;
 
     const view = renderOrdersPage();
@@ -163,10 +172,13 @@ describe("ChinaOrdersPage", () => {
     expect(view.container.textContent).toContain("$342.68");
     expect(view.container.textContent).toContain("6.857710");
     expect(view.container.textContent).toContain("TB-261212-002");
+    expect(view.container.textContent).toContain("Smallwolf Mouse (Black) × 10");
+    expect(view.container.textContent).toContain("ZTO Express · 79166443178815");
     expect(view.container.textContent).toContain("¥1,000.00");
     expect(view.container.textContent).toContain("$145.82");
     expect(view.container.textContent).toContain("261210-1000001");
     expect(view.container.textContent).toContain("Cancelled");
+    expect(view.container.querySelector('input[type="search"]')).not.toBeNull();
 
     view.unmount();
   });
@@ -188,6 +200,28 @@ describe("ChinaOrdersPage", () => {
 
     expect(view.container.textContent).toContain("No China orders yet");
     expect(view.container.textContent).toContain("New order");
+
+    view.unmount();
+  });
+
+  test("renders Nothing on this page with Go to first page button when page is out of range", async () => {
+    globalThis.fetch = vi.fn(async () =>
+      jsonResponse({
+        balance: populatedOrders.balance,
+        items: [],
+        page: 3,
+        size: 20,
+        totalItems: 2,
+        totalPages: 1,
+      } satisfies ChinaOrderPageResponse),
+    ) as typeof fetch;
+
+    const view = renderOrdersPage({ page: 3 });
+    await flushUi();
+
+    expect(view.container.textContent).toContain("Nothing on this page");
+    expect(view.container.textContent).toContain("Go to first page");
+    expect(view.container.textContent).not.toContain("No China orders yet");
 
     view.unmount();
   });

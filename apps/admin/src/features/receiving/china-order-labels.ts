@@ -24,13 +24,18 @@ export function formatChinaOrderStatus(status: ChinaOrderStatus): string {
   }
 }
 
-export function chinaOrderStatusTone(status: ChinaOrderStatus): "brand" | "success" | "neutral" {
+export function chinaOrderStatusTone(status: ChinaOrderStatus): "brand" | "success" | "danger" {
   switch (status) {
     case "ordered":
       return "brand";
     case "arrived":
       return "success";
     case "cancelled":
-      return "neutral";
+      return "danger";
   }
+}
+
+/** Parses a positive integer route segment (rejects "abc", "0", "-1", "1.5"). */
+export function parsePositiveIntId(raw: string): number {
+  return /^[1-9]\d*$/.test(raw) ? Number(raw) : Number.NaN;
 }

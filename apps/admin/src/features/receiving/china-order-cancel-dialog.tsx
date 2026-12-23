@@ -66,8 +66,7 @@ export function ChinaOrderCancelDialog({
             Order <span className="font-semibold text-ink">{order.platformOrderNo}</span> will be
             marked cancelled and{" "}
             <span className="font-semibold text-ink tabular-nums">{formatCny(order.totalCny)}</span>{" "}
-            will return to the Alipay CNY balance. Use this when the order was cancelled and
-            refunded on the platform.
+            will return to the Alipay CNY balance. This can&apos;t be undone.
           </DialogDescription>
         </DialogHeader>
 

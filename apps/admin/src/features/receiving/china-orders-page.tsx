@@ -5,7 +5,7 @@ import {
   type ChinaPlatform,
 } from "@solid-tech/api-client";
 import { Badge } from "@solid-tech/ui/components/badge";
-import { buttonVariants } from "@solid-tech/ui/components/button";
+import { Button, buttonVariants } from "@solid-tech/ui/components/button";
 import { Card } from "@solid-tech/ui/components/card";
 import { Chip, ChipGroup } from "@solid-tech/ui/components/chip";
 import { Select } from "@solid-tech/ui/components/select";
@@ -28,6 +28,7 @@ import { ListSkeleton } from "@/components/list-skeleton";
 import { LoadError } from "@/components/load-error";
 import { Pager } from "@/components/pager";
 import { RefetchDim } from "@/components/refetch-dim";
+import { SearchBox } from "@/components/search-box";
 import { BuyingHeader } from "@/features/receiving/buying-header";
 import {
   chinaOrderStatusTone,
@@ -42,24 +43,19 @@ import { cn } from "@/lib/utils";
 type StatusFilter = "all" | ChinaOrderStatus;
 type PlatformFilter = "all" | ChinaPlatform;
 
-// Below xl the date sits under the order number, leaving room for money columns.
+// Below xl the ordered date and recorder sit under the order number, leaving room for money columns.
 const FROM_XL = "hidden xl:table-cell";
-const SKELETON_COLUMNS = [
-  {},
-  {},
-  { className: FROM_XL },
-  { numeric: true },
-  { numeric: true },
-  { numeric: true },
-];
+const SKELETON_COLUMNS = [{}, {}, {}, { className: FROM_XL }, { numeric: true }, { numeric: true }];
 
 /** Admin-only China orders list with live CNY balance summary (business-flow, step 3). */
 export function ChinaOrdersPage({
+  q = "",
   status,
   platform,
   page,
   size,
 }: {
+  q?: string;
   status?: ChinaOrderStatus;
   platform?: ChinaPlatform;
   page: number;
@@ -67,30 +63,55 @@ export function ChinaOrdersPage({
 }) {
   const titleRef = useRef<HTMLHeadingElement>(null);
   const navigate = useNavigate({ from: "/buying/orders/" });
+  const trimmedQuery = q.trim();
 
   const ordersQuery = useListChinaOrders(
-    { status, platform, page, size },
+    {
+      q: trimmedQuery.length > 0 ? trimmedQuery : undefined,
+      status,
+      platform,
+      page,
+      size,
+    },
     { query: { placeholderData: keepPreviousData } },
   );
   const data = ordersQuery.data;
 
   const updateSearch = (next: {
+    q?: string;
     status?: ChinaOrderStatus | undefined;
     platform?: ChinaPlatform | undefined;
     page?: number;
   }) => {
     void navigate({
-      search: (prev) => ({ ...prev, ...next }),
+      search: (prev) => {
+        const merged = { ...prev, ...next };
+        if (next.q !== undefined) {
+          const normalized = next.q.trim();
+          merged.q = normalized.length > 0 ? normalized : undefined;
+        }
+        return merged;
+      },
       replace: true,
     });
   };
 
+  const leaveEmptyState = (next: {
+    q?: string;
+    status?: ChinaOrderStatus | undefined;
+    platform?: ChinaPlatform | undefined;
+    page: number;
+  }) => {
+    updateSearch(next);
+    titleRef.current?.focus();
+  };
+
   const statusValue: StatusFilter = status ?? "all";
   const platformValue: PlatformFilter = platform ?? "all";
-  const hasFilters = status !== undefined || platform !== undefined;
+  const hasFilters = trimmedQuery.length > 0 || status !== undefined || platform !== undefined;
 
   return (
-    <div className="flex flex-col gap-4 pb-tabbar md:pb-0">
+    <div className="flex flex-col gap-4">
       <BuyingHeader
         titleRef={titleRef}
         ordersCount={data && !hasFilters ? data.totalItems : undefined}
@@ -129,48 +150,72 @@ export function ChinaOrdersPage({
             />
           </FigureStrip>
 
-          <div className="flex flex-wrap items-center justify-between gap-3">
-            <ChipGroup
-              aria-label="Filter by status"
-              value={statusValue}
-              onValueChange={(next) =>
-                updateSearch({
-                  status: next === "all" ? undefined : (next as ChinaOrderStatus),
-                  page: 0,
-                })
-              }
-            >
-              <Chip value="all">All</Chip>
-              <Chip value="ordered">Ordered</Chip>
-              <Chip value="arrived">Arrived</Chip>
-              <Chip value="cancelled">Cancelled</Chip>
-            </ChipGroup>
-
-            <Select
-              aria-label="Filter by platform"
-              value={platformValue}
-              onChange={(event) => {
-                const value = event.target.value as PlatformFilter;
-                updateSearch({
-                  platform: value === "all" ? undefined : value,
-                  page: 0,
-                });
-              }}
-              className="w-full sm:w-44"
-            >
-              <option value="all">All platforms</option>
-              {CHINA_PLATFORM_OPTIONS.map((opt) => (
-                <option key={opt.value} value={opt.value}>
-                  {opt.label}
-                </option>
-              ))}
-            </Select>
-          </div>
-
           <Card>
+            <div className="flex flex-col gap-3 border-b border-line px-4 py-3 md:px-5 lg:flex-row lg:items-center lg:justify-between">
+              <SearchBox
+                value={q}
+                onSearch={(next) => updateSearch({ q: next, page: 0 })}
+                label="Search China orders"
+                placeholder="Order no., tracking, courier or product"
+              />
+
+              <div className="-m-1 flex flex-wrap items-center gap-3 p-1 lg:flex-1 lg:flex-nowrap">
+                <ChipGroup
+                  aria-label="Filter by status"
+                  className="shrink-0"
+                  value={statusValue}
+                  onValueChange={(next) =>
+                    updateSearch({
+                      status: next === "all" ? undefined : (next as ChinaOrderStatus),
+                      page: 0,
+                    })
+                  }
+                >
+                  <Chip value="all">All</Chip>
+                  <Chip value="ordered">Ordered</Chip>
+                  <Chip value="arrived">Arrived</Chip>
+                  <Chip value="cancelled">Cancelled</Chip>
+                </ChipGroup>
+
+                <div className="w-full sm:w-44 lg:ms-auto lg:shrink-0">
+                  <Select
+                    aria-label="Filter by platform"
+                    value={platformValue}
+                    onChange={(event) => {
+                      const value = event.target.value as PlatformFilter;
+                      updateSearch({
+                        platform: value === "all" ? undefined : value,
+                        page: 0,
+                      });
+                    }}
+                    className="h-control-sm type-body-sm"
+                  >
+                    <option value="all">All platforms</option>
+                    {CHINA_PLATFORM_OPTIONS.map((opt) => (
+                      <option key={opt.value} value={opt.value}>
+                        {opt.label}
+                      </option>
+                    ))}
+                  </Select>
+                </div>
+              </div>
+            </div>
+
             <RefetchDim isStale={ordersQuery.isPlaceholderData}>
               {data.items.length === 0 ? (
-                <EmptyChinaOrders hasFilters={hasFilters} />
+                data.totalItems > 0 ? (
+                  <EmptyChinaOrdersPage
+                    totalItems={data.totalItems}
+                    onGoToFirstPage={() => leaveEmptyState({ page: 0 })}
+                  />
+                ) : (
+                  <EmptyChinaOrders
+                    hasFilters={hasFilters}
+                    onClearFilters={() =>
+                      leaveEmptyState({ q: "", status: undefined, platform: undefined, page: 0 })
+                    }
+                  />
+                )
               ) : (
                 <ChinaOrderRows
                   items={data.items}
@@ -180,6 +225,7 @@ export function ChinaOrdersPage({
                 />
               )}
             </RefetchDim>
+
             <Pager
               page={page}
               shown={data}
@@ -207,7 +253,40 @@ export function ChinaOrdersPage({
   );
 }
 
-function EmptyChinaOrders({ hasFilters }: { hasFilters: boolean }) {
+function EmptyChinaOrdersPage({
+  totalItems,
+  onGoToFirstPage,
+}: {
+  totalItems: number;
+  onGoToFirstPage: () => void;
+}) {
+  return (
+    <div className="flex flex-col items-center gap-3 px-6 py-12 text-center">
+      <span
+        aria-hidden="true"
+        className="grid size-14 place-items-center rounded-full bg-shelf text-ink-muted"
+      >
+        <PackageIcon className="size-6" strokeWidth={2} />
+      </span>
+      <p className="type-section-title text-ink">Nothing on this page</p>
+      <p className="max-w-sm type-body-sm text-pretty text-ink-muted">
+        There {totalItems === 1 ? "is 1 China order" : `are ${totalItems} China orders`}. Go back to
+        the first page to see {totalItems === 1 ? "it" : "them"}.
+      </p>
+      <Button type="button" variant="secondary" onClick={onGoToFirstPage} className="mt-2">
+        Go to first page
+      </Button>
+    </div>
+  );
+}
+
+function EmptyChinaOrders({
+  hasFilters,
+  onClearFilters,
+}: {
+  hasFilters: boolean;
+  onClearFilters: () => void;
+}) {
   return (
     <div className="flex flex-col items-center gap-3 px-6 py-12 text-center">
       <span
@@ -221,10 +300,14 @@ function EmptyChinaOrders({ hasFilters }: { hasFilters: boolean }) {
       </p>
       <p className="max-w-sm type-body-sm text-pretty text-ink-muted">
         {hasFilters
-          ? "Try clearing the status or platform filter."
+          ? "Try a different search or clear the filters."
           : "Enter each Pinduoduo, Taobao or 1688 order to lock its CNY rate and track what is coming."}
       </p>
-      {!hasFilters && (
+      {hasFilters ? (
+        <Button type="button" variant="secondary" onClick={onClearFilters} className="mt-2">
+          Clear filters
+        </Button>
+      ) : (
         <Link
           to="/buying/orders/new"
           className={cn(buttonVariants({ variant: "secondary" }), "mt-2")}
@@ -237,22 +320,27 @@ function EmptyChinaOrders({ hasFilters }: { hasFilters: boolean }) {
   );
 }
 
+// Text first, numbers last (DESIGN.md "Keeping things apart").
 function ChinaOrdersTableHead() {
   return (
     <TableRow>
-      <TableHead className="w-2/5">Order</TableHead>
+      <TableHead>Order</TableHead>
+      <TableHead>Items</TableHead>
       <TableHead>Status</TableHead>
-      <TableHead className={cn(FROM_XL, "w-44")}>Ordered</TableHead>
-      <TableHead numeric>Items</TableHead>
+      <TableHead className={FROM_XL}>Ordered</TableHead>
       <TableHead numeric>Total (CNY)</TableHead>
       <TableHead numeric>Cost (USD)</TableHead>
     </TableRow>
   );
 }
 
-function formatLineSummary(order: ChinaOrderSummary): string {
-  const units = `${formatCount(order.totalQuantity)} ${order.totalQuantity === 1 ? "unit" : "units"}`;
-  return `${formatCount(order.itemCount)} ${order.itemCount === 1 ? "line" : "lines"} · ${units}`;
+function formatTrackingEntry(entry: ChinaOrderSummary["trackingNumbers"][number]): string {
+  return entry.carrier ? `${entry.carrier} · ${entry.trackingNo}` : entry.trackingNo;
+}
+
+function formatItemEntry(item: ChinaOrderSummary["items"][number]): string {
+  const variant = item.variantLabel ? ` (${item.variantLabel})` : "";
+  return `${item.productName}${variant} × ${formatCount(item.quantity)}`;
 }
 
 function ChinaOrderRows({
@@ -272,13 +360,18 @@ function ChinaOrderRows({
           <TableBody>
             {items.map((order) => {
               const cancelled = order.status === "cancelled";
+              const firstItem = order.items[0];
+              const extraItems = Math.max(0, order.itemCount - 1);
+              const firstTracking = order.trackingNumbers[0];
+              const extraTracking = Math.max(0, order.trackingCount - 1);
+
               return (
                 <TableRow
                   key={order.id}
                   onClick={openOnRowClick(() => onOpen(order.id))}
                   className={cn("cursor-pointer hover:bg-shelf", cancelled && "text-ink-muted")}
                 >
-                  <TableCell className="max-w-0 whitespace-normal">
+                  <TableCell className="min-w-44 whitespace-normal wrap-anywhere">
                     <div className="flex flex-col gap-1">
                       <Link
                         to="/buying/orders/$id"
@@ -296,11 +389,39 @@ function ChinaOrderRows({
                           {" "}
                           · {formatChinaOrderDate(order.orderedOn)}
                         </span>
-                        {order.trackingCount > 0 && (
-                          <span> · {formatCount(order.trackingCount)} tracking</span>
-                        )}
                       </span>
+                      {firstTracking && (
+                        <span className="type-caption wrap-anywhere text-ink-muted tabular-nums">
+                          {formatTrackingEntry(firstTracking)}
+                          {extraTracking > 0 ? ` (+${formatCount(extraTracking)} more)` : ""}
+                        </span>
+                      )}
                     </div>
+                  </TableCell>
+                  <TableCell className="min-w-48 whitespace-normal wrap-anywhere">
+                    {firstItem ? (
+                      <div className="flex flex-col gap-1">
+                        <span
+                          title={formatItemEntry(firstItem)}
+                          className={cn(
+                            "line-clamp-2 type-body-sm",
+                            cancelled ? "text-ink-muted" : "text-ink",
+                          )}
+                        >
+                          {formatItemEntry(firstItem)}
+                        </span>
+                        <span className="type-caption text-ink-muted tabular-nums">
+                          {extraItems > 0
+                            ? `+${formatCount(extraItems)} more · ${formatCount(order.totalQuantity)} units`
+                            : `${formatCount(order.totalQuantity)} ${order.totalQuantity === 1 ? "unit" : "units"}`}
+                        </span>
+                      </div>
+                    ) : (
+                      <span className="type-caption text-ink-muted tabular-nums">
+                        {formatCount(order.totalQuantity)}{" "}
+                        {order.totalQuantity === 1 ? "unit" : "units"}
+                      </span>
+                    )}
                   </TableCell>
                   <TableCell>
                     <Badge tone={chinaOrderStatusTone(order.status)}>
@@ -314,9 +435,6 @@ function ChinaOrderRows({
                     <span className="block type-caption wrap-break-word text-ink-muted">
                       {order.createdByName}
                     </span>
-                  </TableCell>
-                  <TableCell numeric className="text-ink-muted">
-                    {formatCount(order.totalQuantity)}
                   </TableCell>
                   <TableCell numeric className="font-semibold">
                     {formatCny(order.totalCny)}
@@ -332,38 +450,63 @@ function ChinaOrderRows({
       </div>
 
       <ul className="divide-y divide-line md:hidden">
-        {items.map((order) => (
-          <li
-            key={order.id}
-            onClick={openOnRowClick(() => onOpen(order.id))}
-            className="flex cursor-pointer flex-col gap-2 p-4"
-          >
-            <div className="flex items-start justify-between gap-3">
-              <div className="min-w-0">
-                <Link
-                  to="/buying/orders/$id"
-                  params={{ id: String(order.id) }}
-                  className="type-label break-all text-ink no-underline hover:text-primary"
-                >
-                  {order.platformOrderNo}
-                </Link>
-                <p className="type-caption text-ink-muted">
-                  {formatChinaPlatform(order.platform)} · {formatChinaOrderDate(order.orderedOn)}
-                </p>
+        {items.map((order) => {
+          const firstItem = order.items[0];
+          const extraItems = Math.max(0, order.itemCount - 1);
+          const firstTracking = order.trackingNumbers[0];
+          const extraTracking = Math.max(0, order.trackingCount - 1);
+
+          return (
+            <li
+              key={order.id}
+              onClick={openOnRowClick(() => onOpen(order.id))}
+              className="flex cursor-pointer flex-col gap-2 p-4"
+            >
+              <div className="flex items-start justify-between gap-3">
+                <div className="min-w-0">
+                  <Link
+                    to="/buying/orders/$id"
+                    params={{ id: String(order.id) }}
+                    className="type-label break-all text-ink no-underline hover:text-primary"
+                  >
+                    {order.platformOrderNo}
+                  </Link>
+                  <p className="type-caption text-ink-muted">
+                    {formatChinaPlatform(order.platform)} · {formatChinaOrderDate(order.orderedOn)}
+                  </p>
+                </div>
+                <Badge tone={chinaOrderStatusTone(order.status)}>
+                  {formatChinaOrderStatus(order.status)}
+                </Badge>
               </div>
-              <Badge tone={chinaOrderStatusTone(order.status)}>
-                {formatChinaOrderStatus(order.status)}
-              </Badge>
-            </div>
-            <div className="flex items-baseline justify-between gap-3 type-body-sm tabular-nums">
-              <span className="type-caption text-ink-muted">{formatLineSummary(order)}</span>
-              <span className="font-semibold text-ink">
-                {formatCny(order.totalCny)}{" "}
-                <span className="font-normal text-ink-muted">({formatUsd(order.totalUsd)})</span>
-              </span>
-            </div>
-          </li>
-        ))}
+
+              {firstItem && (
+                <p className="line-clamp-2 type-body-sm wrap-anywhere text-ink">
+                  {formatItemEntry(firstItem)}
+                  {extraItems > 0 ? ` (+${formatCount(extraItems)} more)` : ""}
+                </p>
+              )}
+
+              {firstTracking && (
+                <p className="line-clamp-1 type-caption text-ink-muted tabular-nums">
+                  {formatTrackingEntry(firstTracking)}
+                  {extraTracking > 0 ? ` (+${formatCount(extraTracking)} more)` : ""}
+                </p>
+              )}
+
+              <div className="flex items-baseline justify-between gap-3 type-body-sm tabular-nums">
+                <span className="type-caption text-ink-muted">
+                  {formatCount(order.itemCount)} {order.itemCount === 1 ? "line" : "lines"} ·{" "}
+                  {formatCount(order.totalQuantity)} {order.totalQuantity === 1 ? "unit" : "units"}
+                </span>
+                <span className="font-semibold text-ink">
+                  {formatCny(order.totalCny)}{" "}
+                  <span className="font-normal text-ink-muted">({formatUsd(order.totalUsd)})</span>
+                </span>
+              </div>
+            </li>
+          );
+        })}
       </ul>
     </>
   );

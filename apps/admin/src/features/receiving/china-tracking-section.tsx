@@ -17,6 +17,7 @@ import { Card, CardContent, CardHeader, CardTitle } from "@solid-tech/ui/compone
 import {
   Dialog,
   DialogContent,
+  DialogDescription,
   DialogFooter,
   DialogHeader,
   DialogTitle,
@@ -27,7 +28,7 @@ import { Input } from "@solid-tech/ui/components/input";
 import { toastNotice } from "@solid-tech/ui/components/sonner";
 import { useQueryClient } from "@tanstack/react-query";
 import { CheckIcon, CopyIcon, PlusIcon, Trash2Icon, TruckIcon } from "lucide-react";
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { useForm } from "react-hook-form";
 import * as z from "zod";
 
@@ -54,27 +55,22 @@ const toSummary = (errors: FormFieldError[]): ErrorSummaryItem[] =>
 export function ChinaTrackingSection({ order }: { order: ChinaOrderDetail }) {
   const queryClient = useQueryClient();
   const [dialogOpen, setDialogOpen] = useState(false);
-  const [removingId, setRemovingId] = useState<number | null>(null);
+  const [confirmRemove, setConfirmRemove] = useState<ChinaOrderTrackingNumber | null>(null);
 
   const removeMutation = useRemoveChinaTrackingNumber({
     mutation: {
       onSuccess: () => {
         void queryClient.invalidateQueries({ queryKey: getGetChinaOrderQueryKey(order.id) });
         void queryClient.invalidateQueries({ queryKey: getListChinaOrdersQueryKey() });
+        setConfirmRemove(null);
       },
       onError: (error) => {
         toastNotice(problemNotice(error));
       },
-      onSettled: () => {
-        setRemovingId(null);
-      },
     },
   });
 
-  const handleRemove = (tracking: ChinaOrderTrackingNumber) => {
-    setRemovingId(tracking.id);
-    removeMutation.mutate({ id: order.id, trackingId: tracking.id });
-  };
+  const isRemoving = removeMutation.isPending;
 
   return (
     <>
@@ -103,8 +99,8 @@ export function ChinaTrackingSection({ order }: { order: ChinaOrderDetail }) {
                   key={tracking.id}
                   tracking={tracking}
                   editable={order.editable}
-                  removing={removingId === tracking.id}
-                  onRemove={() => handleRemove(tracking)}
+                  removing={isRemoving && confirmRemove?.id === tracking.id}
+                  onRemove={() => setConfirmRemove(tracking)}
                 />
               ))}
             </ul>
@@ -113,6 +109,52 @@ export function ChinaTrackingSection({ order }: { order: ChinaOrderDetail }) {
       </Card>
 
       <AddTrackingDialog orderId={order.id} open={dialogOpen} onOpenChange={setDialogOpen} />
+
+      <Dialog
+        open={confirmRemove !== null}
+        onOpenChange={(next) => {
+          if (!next && isRemoving) return;
+          if (!next) setConfirmRemove(null);
+        }}
+      >
+        <DialogContent role="alertdialog" showCloseButton={!isRemoving}>
+          <DialogHeader>
+            <DialogTitle>Remove tracking number?</DialogTitle>
+            <DialogDescription>
+              {confirmRemove && (
+                <>
+                  Tracking number{" "}
+                  <span className="font-semibold text-ink tabular-nums">
+                    {confirmRemove.trackingNo}
+                  </span>{" "}
+                  will be removed from this order.
+                </>
+              )}
+            </DialogDescription>
+          </DialogHeader>
+          <DialogFooter>
+            <Button
+              type="button"
+              variant="secondary"
+              disabled={isRemoving}
+              onClick={() => setConfirmRemove(null)}
+            >
+              Keep
+            </Button>
+            <Button
+              type="button"
+              variant="danger"
+              disabled={isRemoving || confirmRemove === null}
+              onClick={() => {
+                if (!confirmRemove) return;
+                removeMutation.mutate({ id: order.id, trackingId: confirmRemove.id });
+              }}
+            >
+              {isRemoving ? "Removing…" : "Remove tracking"}
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
     </>
   );
 }
@@ -129,12 +171,25 @@ function TrackingRow({
   onRemove: () => void;
 }) {
   const [copied, setCopied] = useState(false);
+  const copyTimer = useRef<number | undefined>(undefined);
+
+  useEffect(() => {
+    return () => {
+      if (copyTimer.current !== undefined) {
+        window.clearTimeout(copyTimer.current);
+      }
+    };
+  }, []);
 
   const handleCopy = async () => {
+    if (!navigator.clipboard?.writeText) return;
     try {
-      await navigator.clipboard?.writeText(tracking.trackingNo);
+      await navigator.clipboard.writeText(tracking.trackingNo);
       setCopied(true);
-      window.setTimeout(() => setCopied(false), 2000);
+      if (copyTimer.current !== undefined) {
+        window.clearTimeout(copyTimer.current);
+      }
+      copyTimer.current = window.setTimeout(() => setCopied(false), 2000);
     } catch {
       // Clipboard may be unavailable in restricted contexts.
     }

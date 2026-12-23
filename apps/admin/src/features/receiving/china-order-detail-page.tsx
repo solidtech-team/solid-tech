@@ -2,6 +2,13 @@ import { useGetChinaOrder, type ChinaOrderDetail } from "@solid-tech/api-client"
 import { Badge } from "@solid-tech/ui/components/badge";
 import { Button, buttonVariants } from "@solid-tech/ui/components/button";
 import {
+  Callout,
+  CalloutActions,
+  CalloutDescription,
+  CalloutTitle,
+  NoticeIcon,
+} from "@solid-tech/ui/components/callout";
+import {
   Card,
   CardContent,
   CardFooter,
@@ -18,7 +25,7 @@ import {
   TableRow,
 } from "@solid-tech/ui/components/table";
 import { Link } from "@tanstack/react-router";
-import { ChevronLeftIcon, ExternalLinkIcon, LockIcon, PencilIcon, XCircleIcon } from "lucide-react";
+import { ArrowLeftIcon, ExternalLinkIcon, LockIcon, PencilIcon, XCircleIcon } from "lucide-react";
 import { useState } from "react";
 import { FigureItem, FigureStrip } from "@/components/figure-strip";
 import { LoadError } from "@/components/load-error";
@@ -35,18 +42,38 @@ import { cn } from "@/lib/utils";
 
 /** Admin-only China order detail page (business-flow, step 3). */
 export function ChinaOrderDetailPage({ orderId }: { orderId: number }) {
-  const orderQuery = useGetChinaOrder(orderId);
+  const isValidOrderId = Number.isInteger(orderId) && orderId > 0;
+  const orderQuery = useGetChinaOrder(orderId, {
+    query: { enabled: isValidOrderId },
+  });
   const order = orderQuery.data;
 
+  if (!isValidOrderId) {
+    return (
+      <div className="flex w-full max-w-3xl flex-col gap-4">
+        <BackToChinaOrders />
+        <Callout tone="danger">
+          <NoticeIcon kind="problem" strokeWidth={2} />
+          <CalloutTitle>We can&apos;t find that China order.</CalloutTitle>
+          <CalloutDescription>
+            Go back to China orders and pick the order you want to open.
+          </CalloutDescription>
+          <CalloutActions>
+            <Link
+              to="/buying/orders"
+              className={buttonVariants({ variant: "secondary", size: "sm" })}
+            >
+              Go to China orders
+            </Link>
+          </CalloutActions>
+        </Callout>
+      </div>
+    );
+  }
+
   return (
-    <div className="mx-auto flex w-full max-w-4xl flex-col gap-4">
-      <Link
-        to="/buying/orders"
-        className="inline-flex min-h-tap-target w-fit items-center gap-1 type-label text-ink-muted no-underline hover:text-ink"
-      >
-        <ChevronLeftIcon className="size-4" strokeWidth={2} aria-hidden="true" />
-        China orders
-      </Link>
+    <div className="flex flex-col gap-4">
+      <BackToChinaOrders />
 
       {orderQuery.isError && (
         <LoadError
@@ -69,6 +96,18 @@ export function ChinaOrderDetailPage({ orderId }: { orderId: number }) {
         )
       )}
     </div>
+  );
+}
+
+function BackToChinaOrders() {
+  return (
+    <Link
+      to="/buying/orders"
+      className="inline-flex w-fit items-center gap-1 type-label text-ink-muted no-underline transition-control hover:text-ink"
+    >
+      <ArrowLeftIcon className="size-4" strokeWidth={2} aria-hidden="true" />
+      Back to China orders
+    </Link>
   );
 }
 
@@ -253,7 +292,9 @@ function ChinaOrderDetailContent({ order }: { order: ChinaOrderDetail }) {
 
         <CardFooter className="justify-start">
           <p className="type-body-sm text-pretty text-ink-muted">
-            Lines and China shipping lock once this order is in a costed batch.
+            {order.totalIncreaseLocked && order.editable
+              ? "A top-up was saved after this order, so edits can't raise its total. Lines and shipping lock once this order is in a costed batch."
+              : "Lines and China shipping lock once this order is in a costed batch."}
           </p>
         </CardFooter>
       </Card>

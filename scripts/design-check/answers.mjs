@@ -227,6 +227,22 @@ const chinaOrders = {
       itemCount: 3,
       totalQuantity: 120,
       trackingCount: 2,
+      items: [
+        {
+          productName: long,
+          variantLabel: "Ice Blue, Reaper edition",
+          quantity: 100,
+        },
+        {
+          productName: "Smallwolf Mouse",
+          variantLabel: "Black",
+          quantity: 20,
+        },
+      ],
+      trackingNumbers: [
+        { carrier: "ZTO Express", trackingNo: "79166443178815" },
+        { carrier: "YTO Express", trackingNo: "YT991200441122" },
+      ],
       createdBy: 1,
       createdByName: "Preah Sothearith Channarithvongsa Kim-Heng",
       createdAt: at,
@@ -245,6 +261,8 @@ const chinaOrders = {
       itemCount: 1,
       totalQuantity: 10,
       trackingCount: 0,
+      items: [{ productName: "Ugreen USB-C cable 1m", variantLabel: "Black", quantity: 10 }],
+      trackingNumbers: [],
       createdBy: 1,
       createdByName: "Chanthy Admin",
       createdAt: at,
@@ -261,6 +279,7 @@ const chinaOrderDetail = {
   note: "Store ships in two packages to LODA warehouse.",
   editable: true,
   cancellable: true,
+  totalIncreaseLocked: false,
   items: [
     {
       id: 1,
@@ -285,11 +304,28 @@ const chinaOrderDetail = {
   ],
 }
 
+const chinaOrderPreview = {
+  subtotalCny: "12450.00",
+  chinaShippingCny: "25.00",
+  totalCny: "12475.00",
+  rate: "6.857710",
+  totalUsd: "1819.12",
+  currentCnyBalance: cnyTopups.balance.cnyBalance,
+  remainingCnyBalance: cnyTopups.balance.cnyBalance,
+  shortfallCny: null,
+  hasEnoughBalance: true,
+  totalIncreaseLocked: false,
+}
+
 /**
- * The answer to a GET, as `{ status, body }` or `{ status, problem }`, or undefined when the check
- * has none yet. `as` is who is signed in.
+ * The answer to a request, as `{ status, body }` or `{ status, problem }`, or undefined when the
+ * check has none yet. `as` is who is signed in.
  */
-export function answer(path, as) {
+export function answer(path, as, method = "GET") {
+  if (method === "POST" && /^\/api\/v1\/staff\/china-orders\/preview$/.test(path)) {
+    return { status: 200, body: chinaOrderPreview }
+  }
+  if (method !== "GET") return undefined
   const routes = [
     [/^\/api\/v1\/public\/ping$/, () => ({ status: "ok" })],
     [
