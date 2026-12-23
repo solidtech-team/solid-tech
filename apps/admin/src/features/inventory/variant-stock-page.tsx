@@ -1,4 +1,9 @@
-import { problemOf, useGetVariantStock, type StockItem } from "@solid-tech/api-client";
+import {
+  problemOf,
+  useGetVariantStock,
+  type StockItem,
+  type StockMovement,
+} from "@solid-tech/api-client";
 import { Button, buttonVariants } from "@solid-tech/ui/components/button";
 import {
   Callout,
@@ -17,9 +22,12 @@ import { useState } from "react";
 import { FigureItem, FigureStrip } from "@/components/figure-strip";
 import { LoadError } from "@/components/load-error";
 import { CountDialog } from "@/features/inventory/count-dialog";
+import { movementReasons } from "@/features/inventory/movement-labels";
 import { MovementsPanel } from "@/features/inventory/movements-panel";
+import { RemovalDialog } from "@/features/inventory/removal-dialog";
 import { SaleState } from "@/features/inventory/stock-page";
 import { formatCount } from "@/lib/format";
+import { useStaffSession } from "@/lib/staff-session";
 import { cn } from "@/lib/utils";
 
 /** One variant's stock on hand, reserved and available (business-flow, Stock ledger). */
@@ -65,8 +73,22 @@ export function VariantStockPage({ variantId, page }: { variantId: number; page:
 function VariantStock({ item, page }: { item: StockItem; page: number }) {
   const navigate = useNavigate({ from: "/stock/$variantId" });
   const queryClient = useQueryClient();
+  const { role } = useStaffSession();
   const [isCounting, setIsCounting] = useState(false);
+  const [isRemoving, setIsRemoving] = useState(false);
   const [savedMessage, setSavedMessage] = useState("");
+
+  const handleSaved = (movement: StockMovement) => {
+    setIsCounting(false);
+    setIsRemoving(false);
+    setSavedMessage(
+      `${movementReasons[movement.reason].label} saved. Stock on hand is now ${formatCount(movement.stockAfter)}.`,
+    );
+    // The new movement is on the first page.
+    void navigate({ search: {}, state: true, replace: true });
+    // Products, searches and the stock pages all show stock, so none of them is fresh now.
+    void queryClient.invalidateQueries();
+  };
 
   return (
     <>
@@ -84,9 +106,15 @@ function VariantStock({ item, page }: { item: StockItem; page: number }) {
           )}
           <SaleState item={item} />
         </div>
-        <Button className="max-md:w-full" onClick={() => setIsCounting(true)}>
-          Correct count
-        </Button>
+        <div className="flex flex-wrap gap-2 max-md:w-full max-md:flex-col-reverse">
+          {/* Only an admin records damage or a gift (business-flow, Stock ledger). */}
+          {role === "admin" && (
+            <Button variant="secondary" onClick={() => setIsRemoving(true)}>
+              Record damage or gift
+            </Button>
+          )}
+          <Button onClick={() => setIsCounting(true)}>Correct count</Button>
+        </div>
       </header>
       <p role="status" className="sr-only">
         {savedMessage}
@@ -95,15 +123,16 @@ function VariantStock({ item, page }: { item: StockItem; page: number }) {
         open={isCounting}
         item={item}
         onOpenChange={setIsCounting}
-        onSaved={(movement) => {
-          setIsCounting(false);
-          setSavedMessage(`Count saved. Stock on hand is now ${formatCount(movement.stockAfter)}.`);
-          // The new movement is on the first page.
-          void navigate({ search: {}, state: true, replace: true });
-          // Products, searches and the stock pages all show stock, so none of them is fresh now.
-          void queryClient.invalidateQueries();
-        }}
+        onSaved={handleSaved}
       />
+      {role === "admin" && (
+        <RemovalDialog
+          open={isRemoving}
+          item={item}
+          onOpenChange={setIsRemoving}
+          onSaved={handleSaved}
+        />
+      )}
 
       <FigureStrip>
         <FigureItem label="On hand" value={formatCount(item.onHand)} footnote="Units in the shop" />
