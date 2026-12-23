@@ -32,8 +32,8 @@ import { useQueryClient } from "@tanstack/react-query";
 import { useEffect, useState } from "react";
 import { Controller, useForm } from "react-hook-form";
 import * as z from "zod";
-import { formatVariantChoice } from "@/features/receiving/platform-labels";
-import { PlatformSegmentedControl } from "@/features/receiving/platform-segmented-control";
+import { SegmentedControl } from "@/components/segmented-control";
+import { CHINA_PLATFORM_OPTIONS, formatVariantChoice } from "@/features/receiving/platform-labels";
 
 const productLinkFormSchema = CreateProductLinkRequest.pick({ platform: true }).extend({
   url: z
@@ -167,8 +167,9 @@ export function ProductLinkDialog({
                 control={form.control}
                 name="platform"
                 render={({ field }) => (
-                  <PlatformSegmentedControl
+                  <SegmentedControl
                     id={inputIds.platform}
+                    options={CHINA_PLATFORM_OPTIONS}
                     labelledBy="product-link-platform-label"
                     value={field.value}
                     onChange={field.onChange}
