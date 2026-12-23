@@ -59,6 +59,7 @@ function AppLayout() {
   const { session } = Route.useRouteContext();
   const queryClient = useQueryClient();
   const navigate = useNavigate();
+  const router = useRouter();
 
   const signOut = useDeleteStaffSession({
     mutation: {
@@ -73,8 +74,18 @@ function AppLayout() {
     },
   });
 
+  // A form with unsaved changes asks before it is left, so leave the page first and sign out only
+  // if it let go; signing out first would leave "Stay" on a form that can no longer save.
+  const leaveThenSignOut = async () => {
+    if (router.state.location.pathname !== "/") {
+      await navigate({ to: "/" });
+      if (router.state.location.pathname !== "/") return;
+    }
+    signOut.mutate();
+  };
+
   return (
-    <AppShell session={session} onSignOut={() => signOut.mutate()}>
+    <AppShell session={session} onSignOut={() => void leaveThenSignOut()}>
       <Outlet />
     </AppShell>
   );

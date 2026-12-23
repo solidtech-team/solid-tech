@@ -21,8 +21,8 @@
   }
 }
 
-/* A form page's header sticks from lg (DESIGN.md "Form page"): whatever focus or a link scrolls to
-   stays below it, two lines of title included. */
+/* A form page's header sticks from lg (DESIGN.md "Main column and side panel"): whatever focus
+   or a link scrolls to stays below it, two lines of title included. */
 @media (min-width: 64rem) {
   html:has([data-slot="form-header"]) {
     scroll-padding-top: calc(var(--spacing-topbar) + --spacing(12));

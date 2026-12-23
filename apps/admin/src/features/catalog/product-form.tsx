@@ -214,7 +214,8 @@ export function CreateProductPage() {
           queryClient.invalidateQueries({ queryKey: getSearchAdminVariantsQueryKey() }),
           queryClient.invalidateQueries({ queryKey: getListStockQueryKey() }),
         ]);
-        await navigate({ to: "/products" });
+        // Saved, so nothing is lost: don't ask "Leave without saving?".
+        await navigate({ to: "/products", ignoreBlocker: true });
       },
     },
   });
@@ -285,7 +286,8 @@ export function EditProductPage({
     mutation: {
       onSuccess: async () => {
         await invalidateProductCaches();
-        await navigate({ to: "/products" });
+        // Saved, so nothing is lost: don't ask "Leave without saving?".
+        await navigate({ to: "/products", ignoreBlocker: true });
       },
     },
   });
@@ -645,13 +647,14 @@ function ProductFormLayout({
   const hasChanges =
     form.formState.isDirty ||
     draftKey(options, variantRows) !== savedDraft ||
+    Object.values(valueDrafts).some((draft) => draft.trim() !== "") ||
     hasPhotoChanges(photos.changes) ||
     isPreparingPhotos;
-  // Set once a save starts, so going back to Products after it isn't held up.
-  const isLeavingAfterSave = useRef(false);
+  // While a save runs this still asks, as the save can fail. A link within the page (the skip
+  // link) doesn't leave it, so it doesn't ask.
   const leave = useBlocker({
-    shouldBlockFn: () => hasChanges && !isLeavingAfterSave.current,
-    enableBeforeUnload: () => hasChanges && !isLeavingAfterSave.current,
+    shouldBlockFn: ({ current, next }) => hasChanges && current.pathname !== next.pathname,
+    enableBeforeUnload: () => hasChanges,
     withResolver: true,
   });
 
@@ -843,7 +846,6 @@ function ProductFormLayout({
   };
 
   const handleSaveError = (error: unknown) => {
-    isLeavingAfterSave.current = false;
     const fields = applyFieldErrors(error, form.setError);
     if (fields.length > 0) {
       const nextOptErrors: Record<number, string> = {};
@@ -906,7 +908,6 @@ function ProductFormLayout({
     setValueDraftErrors({});
     setStockValueErrors({});
 
-    isLeavingAfterSave.current = true;
     const trimmedDescription = values.description.trim();
     const trimmedFee = values.flatDeliveryFee.trim();
     onSubmit(
@@ -942,6 +943,11 @@ function ProductFormLayout({
       handleSaveError,
     );
   });
+
+  // Warranty and delivery fee share label, input and hint rows, and an error row once one has
+  // an error; an empty row would still leave its gap.
+  const feeFieldRows =
+    errors.warrantyDays || errors.flatDeliveryFee ? "md:row-span-4" : "md:row-span-3";
 
   const detailsCard = (
     <Card>
@@ -995,7 +1001,7 @@ function ProductFormLayout({
             <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
               <Field
                 data-invalid={!!errors.warrantyDays}
-                className="md:row-span-4 md:grid md:grid-rows-subgrid"
+                className={cn("md:grid md:grid-rows-subgrid", feeFieldRows)}
               >
                 <FieldLabel htmlFor="product-warranty-days" className="md:self-end">
                   Warranty (days)
@@ -1014,7 +1020,7 @@ function ProductFormLayout({
 
               <Field
                 data-invalid={!!errors.flatDeliveryFee}
-                className="md:row-span-4 md:grid md:grid-rows-subgrid"
+                className={cn("md:grid md:grid-rows-subgrid", feeFieldRows)}
               >
                 <FieldLabel htmlFor="product-flat-delivery-fee" className="md:self-end">
                   Flat delivery fee, USD (Optional)
@@ -1100,20 +1106,33 @@ function ProductFormLayout({
     />
   );
 
+  // Archiving reloads the product, which would replace unsaved changes, so it waits for Save.
   const archiveAction = isEditing && product.isActive && onArchiveProduct && (
-    <div>
+    <div className="flex flex-wrap items-center gap-3">
       <Button
         type="button"
         variant="secondary"
-        disabled={isArchivingProduct || isPending}
+        disabled={isArchivingProduct || isPending || hasChanges}
+        focusableWhenDisabled
         onClick={() => setArchiveDialogOpen(true)}
       >
         Archive product
       </Button>
+      {hasChanges && <p className="type-body-sm text-ink-muted">Save your changes first.</p>}
     </div>
   );
 
   const isSaveDisabled = !hasChanges || isPending || noActiveCategories || isPreparingPhotos;
+  // Shown beside the pinned Save on phones (DESIGN.md "Main column and side panel").
+  const saveOffReason = isPending
+    ? undefined
+    : noActiveCategories
+      ? "Add a category first"
+      : isPreparingPhotos
+        ? "Preparing photos…"
+        : !hasChanges
+          ? "No changes yet"
+          : undefined;
 
   return (
     // The form holds the whole page, "Where we buy it" too: it ignores submits from forms inside
@@ -1157,9 +1176,14 @@ function ProductFormLayout({
         </div>
         <div
           data-slot="pinned-actions"
-          className="fixed inset-x-0 bottom-0 z-30 border-t border-line bg-surface pb-safe lg:static lg:z-auto lg:shrink-0 lg:border-0 lg:bg-transparent lg:pb-0"
+          className="fixed inset-x-0 bottom-0 z-30 bg-surface-raised pb-safe shadow-sheet lg:static lg:z-auto lg:shrink-0 lg:bg-transparent lg:pb-0 lg:shadow-none"
         >
-          <div className="flex gap-2 px-4 py-3 lg:p-0">
+          <div className="flex items-center gap-3 px-4 py-3 lg:gap-2 lg:p-0">
+            {saveOffReason && (
+              <p className="min-w-0 flex-1 type-body-sm text-ink-muted lg:hidden">
+                {saveOffReason}
+              </p>
+            )}
             <Link
               to="/products"
               className={cn(buttonVariants({ variant: "secondary" }), "hidden lg:inline-flex")}
@@ -1170,7 +1194,10 @@ function ProductFormLayout({
               type="submit"
               disabled={isSaveDisabled}
               focusableWhenDisabled
-              className="w-full max-lg:active:not-disabled:not-aria-disabled:scale-98 lg:w-auto"
+              className={cn(
+                "max-lg:active:not-disabled:not-aria-disabled:scale-98 lg:w-auto",
+                saveOffReason === undefined && "w-full",
+              )}
             >
               {isPending ? "Saving…" : isEditing ? "Save changes" : "Save product"}
             </Button>
@@ -1187,16 +1214,20 @@ function ProductFormLayout({
             stay intact.
           </CalloutDescription>
           {onUnarchiveProduct && (
-            <CalloutActions>
+            <CalloutActions className="flex-wrap items-center">
               <Button
                 type="button"
                 variant="secondary"
                 size="sm"
-                disabled={isUnarchivingProduct}
+                disabled={isUnarchivingProduct || hasChanges}
+                focusableWhenDisabled
                 onClick={onUnarchiveProduct}
               >
                 {isUnarchivingProduct ? "Unarchiving…" : "Unarchive product"}
               </Button>
+              {hasChanges && (
+                <p className="type-body-sm text-ink-muted">Save your changes first.</p>
+              )}
             </CalloutActions>
           )}
         </Callout>

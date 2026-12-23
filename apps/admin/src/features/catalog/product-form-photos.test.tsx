@@ -70,6 +70,8 @@ let product: ProductDetail;
 /** Every change sent to the API, in order. */
 let changes: string[];
 let createAnswer: () => Response;
+/** Answers PATCH /products/7 when set, for a save that is slow or fails. */
+let updateAnswer: (() => Promise<Response>) | undefined;
 let offline: boolean;
 let queryClient: QueryClient;
 let unmount = () => {};
@@ -79,6 +81,7 @@ beforeEach(() => {
   product = savedProduct;
   changes = [];
   createAnswer = () => Response.json(savedProduct, { status: 201 });
+  updateAnswer = undefined;
   offline = false;
   vi.stubGlobal(
     "URL",
@@ -89,6 +92,7 @@ beforeEach(() => {
     const method = init?.method ?? "GET";
     if (method !== "GET") changes.push(`${method} ${path}`);
     if (offline && method !== "GET") return Promise.reject(new TypeError("Failed to fetch"));
+    if (method === "PATCH" && updateAnswer) return updateAnswer();
     return Promise.resolve(answer(method, path));
   });
 });
@@ -338,6 +342,79 @@ describe("the product form page", () => {
     await settled(() => expect(router.state.location.pathname).toBe("/products"));
     expect(changes).toEqual(["PATCH /products/7"]);
     expect(button("Leave")).toBeUndefined();
+  });
+
+  test("leaving while a save runs still asks, and a failed save keeps the changes", async () => {
+    let fail = () => {};
+    updateAnswer = () =>
+      new Promise((resolve) => {
+        fail = () => resolve(Response.json({ code: "INTERNAL_ERROR" }, { status: 500 }));
+      });
+    const router = await openPage("/products/7/edit");
+    await fill("product-name", "Smallwolf Mouse Pro");
+    await save();
+
+    act(() => void router.navigate({ to: "/products" }));
+    await act(() => new Promise((resolve) => setTimeout(resolve)));
+    await settled(() => expect(button("Stay")).toBeTruthy());
+    await act(async () => button("Stay")!.click());
+    await act(async () => fail());
+
+    await settled(() =>
+      expect(document.querySelector('[data-slot="error-summary"]')?.textContent).toBeTruthy(),
+    );
+    expect(router.state.location.pathname).toBe("/products/7/edit");
+    expect(document.querySelector<HTMLInputElement>("#product-name")?.value).toBe(
+      "Smallwolf Mouse Pro",
+    );
+  });
+
+  test("signing out with changes asks first, and Stay keeps the person signed in", async () => {
+    const router = await openPage("/products/7/edit");
+    await fill("product-name", "Smallwolf Mouse Pro");
+
+    await act(async () =>
+      document.querySelector<HTMLElement>('[aria-label="Chanthy Admin, Admin"]')!.click(),
+    );
+    const signOut = [...document.querySelectorAll<HTMLElement>('[role="menuitem"]')].find(
+      (item) => item.textContent === "Sign out",
+    );
+    await act(async () => signOut!.click());
+    await act(() => new Promise((resolve) => setTimeout(resolve)));
+    await settled(() => expect(button("Stay")).toBeTruthy());
+    await act(async () => button("Stay")!.click());
+    await act(() => new Promise((resolve) => setTimeout(resolve)));
+
+    expect(changes).toEqual([]);
+    expect(router.state.location.pathname).toBe("/products/7/edit");
+  });
+
+  test("a value typed but not added yet counts as a change", async () => {
+    await openPage("/products/7/edit");
+
+    await fill("product-option-value-0", "Red");
+
+    expect(canSave()).toBe(true);
+  });
+
+  test("the skip link moves within the page without asking", async () => {
+    const router = await openPage("/products/7/edit");
+    await fill("product-name", "Smallwolf Mouse Pro");
+
+    await act(() =>
+      router.navigate({ to: "/products/$id/edit", params: { id: "7" }, hash: "main-content" }),
+    );
+
+    expect(button("Stay")).toBeUndefined();
+    expect(router.state.location.hash).toBe("main-content");
+  });
+
+  test("archiving waits until the changes are saved, and says so", async () => {
+    await openPage("/products/7/edit");
+    await fill("product-name", "Smallwolf Mouse Pro");
+
+    expect(button("Archive product")?.getAttribute("aria-disabled")).toBe("true");
+    expect(document.body.textContent).toContain("Save your changes first.");
   });
 
   test("Enter in a field doesn't save a product nothing changed in", async () => {
