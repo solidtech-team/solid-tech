@@ -836,6 +836,69 @@ class ChinaOrderApiTest {
                 .isEqualTo(1);
     }
 
+    // AC6 + AC9: cancelling an order restores its CNY to the balance, unlocks earlier top-ups,
+    // refuses double cancel, and blocks employees.
+    @Test
+    void adminCancelsOrderAndRestoresCnyBalanceAndTopupEditability() throws Exception {
+        Long topupId = createTopup("2026-12-20", "500.00", "3280.00");
+        Long orderId = createSimpleOrder("taobao", "TB-CANCEL-1", "1000.00");
+
+        // Employee gets 403.
+        assertThat(
+                        mvc.post()
+                                .uri(ORDERS + "/{id}/cancel", orderId)
+                                .cookie(employeeSession)
+                                .with(csrf()))
+                .hasStatus(HttpStatus.FORBIDDEN);
+
+        // Cancel order as admin.
+        var cancelled =
+                mvc.post().uri(ORDERS + "/{id}/cancel", orderId).cookie(adminSession).with(csrf());
+        assertThat(cancelled)
+                .hasStatusOk()
+                .bodyJson()
+                .isLenientlyEqualTo(
+                        """
+                        {
+                          "id": %d,
+                          "status": "cancelled",
+                          "editable": false,
+                          "cancellable": false
+                        }
+                        """
+                                .formatted(orderId));
+
+        // Full CNY balance and USD value are back, and the top-up is editable again.
+        assertThat(mvc.get().uri(TOPUPS).cookie(adminSession))
+                .hasStatusOk()
+                .bodyJson()
+                .isLenientlyEqualTo(
+                        """
+                        {
+                          "balance": {
+                            "cnyBalance": "3280.00",
+                            "usdValue": "500.00",
+                            "averageRate": "6.560000"
+                          },
+                          "items": [
+                            { "id": %d, "editable": true }
+                          ]
+                        }
+                        """
+                                .formatted(topupId));
+
+        // Double cancel -> 409 CHINA_ORDER_NOT_CANCELLABLE.
+        assertThat(
+                        mvc.post()
+                                .uri(ORDERS + "/{id}/cancel", orderId)
+                                .cookie(adminSession)
+                                .with(csrf()))
+                .hasStatus(HttpStatus.CONFLICT)
+                .bodyJson()
+                .extractingPath("$.code")
+                .isEqualTo("CHINA_ORDER_NOT_CANCELLABLE");
+    }
+
     private Long createSimpleOrder(String platform, String orderNo, String unitPriceCny)
             throws Exception {
         MvcTestResult result =

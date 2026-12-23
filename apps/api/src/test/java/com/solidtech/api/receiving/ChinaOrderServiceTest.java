@@ -291,6 +291,62 @@ class ChinaOrderServiceTest {
                 });
     }
 
+    @Test
+    void cancelIsRefusedWith409WhenOrderIsInABatch() throws Exception {
+        AtomicBoolean locked = new AtomicBoolean(false);
+        ChinaOrderRepository orderRepo = mock(ChinaOrderRepository.class);
+        ChinaOrderItemRepository itemRepo = mock(ChinaOrderItemRepository.class);
+        ChinaTrackingNumberRepository trackingRepo = mock(ChinaTrackingNumberRepository.class);
+        ProductLinkRepository linkRepo = mock(ProductLinkRepository.class);
+        CnyTopupRepository topupRepo = mock(CnyTopupRepository.class);
+        CnyBalanceService balanceService = mock(CnyBalanceService.class);
+        ChinaOrderBatchLookup batchLookup = mock(ChinaOrderBatchLookup.class);
+        ProductService productService = mock(ProductService.class);
+        StaffService staffService = mock(StaffService.class);
+
+        org.mockito.Mockito.doAnswer(
+                        inv -> {
+                            locked.set(true);
+                            return null;
+                        })
+                .when(balanceService)
+                .lockBalance();
+        ChinaOrder inBatch =
+                new ChinaOrder(
+                        ChinaPlatform.taobao,
+                        "TB-IN-BATCH",
+                        LocalDate.of(2026, 12, 20),
+                        new BigDecimal("6.560000"),
+                        null,
+                        null,
+                        1L);
+        setField(inBatch, "id", 57L);
+        when(orderRepo.findById(57L)).thenReturn(Optional.of(inBatch));
+        when(batchLookup.isInAnyBatch(57L)).thenReturn(true);
+
+        ChinaOrderService service =
+                new ChinaOrderService(
+                        orderRepo,
+                        itemRepo,
+                        trackingRepo,
+                        linkRepo,
+                        topupRepo,
+                        balanceService,
+                        batchLookup,
+                        productService,
+                        staffService,
+                        null);
+
+        assertThatThrownBy(() -> service.cancel(57L))
+                .isInstanceOf(ApiException.class)
+                .satisfies(ex -> {
+                    ApiException api = (ApiException) ex;
+                    assertThat(api.getStatus()).isEqualTo(HttpStatus.CONFLICT);
+                    assertThat(api.getCode()).isEqualTo("CHINA_ORDER_IN_BATCH");
+                });
+        assertThat(locked.get()).isTrue();
+    }
+
     private static void setField(Object target, String name, Object value) throws Exception {
         Field field = target.getClass().getDeclaredField(name);
         field.setAccessible(true);

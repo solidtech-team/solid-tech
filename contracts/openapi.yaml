@@ -1497,6 +1497,55 @@ paths:
             application/problem+json:
               schema:
                 $ref: "#/components/schemas/ProblemDetail"
+  /api/v1/staff/china-orders/{id}/cancel:
+    post:
+      tags: [chinaOrders]
+      operationId: cancelChinaOrder
+      summary: Cancel a China order and return its CNY to the balance (admin only)
+      description: |
+        Marks an ordered China order as cancelled under the CNY balance lock, returning its CNY
+        (and rounded USD value) to the Alipay balance. Refused with 409 if the order is already
+        in any batch (CHINA_ORDER_IN_BATCH) or is no longer ordered (CHINA_ORDER_NOT_CANCELLABLE).
+        Employees receive 403 FORBIDDEN.
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: integer
+            format: int64
+            minimum: 1
+      responses:
+        "200":
+          description: Cancelled China order.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ChinaOrderDetail"
+        "401":
+          description: Not signed in.
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+        "403":
+          description: Signed in, but not an admin.
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+        "404":
+          description: China order not found.
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+        "409":
+          description: Order is in a batch (CHINA_ORDER_IN_BATCH) or already arrived/cancelled (CHINA_ORDER_NOT_CANCELLABLE).
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
   /api/v1/staff/stock:
     get:
       tags: [stock]

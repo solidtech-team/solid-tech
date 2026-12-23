@@ -94,7 +94,8 @@ describe("ChinaOrderForm", () => {
       balance: { cnyBalance: "100.00", usdValue: "15.24", averageRate: "6.561680" },
       items: [],
     };
-    let createdPayloads: unknown[] = [];
+    let toppedUp = false;
+    const createdPayloads: unknown[] = [];
 
     globalThis.fetch = vi.fn(async (input, init) => {
       const url = typeof input === "string" ? input : input instanceof URL ? input.href : input.url;
@@ -104,6 +105,7 @@ describe("ChinaOrderForm", () => {
         return jsonResponse(balanceState);
       }
       if (url.includes("/api/v1/staff/cny-topups") && method === "POST") {
+        toppedUp = true;
         balanceState = {
           balance: { cnyBalance: "2170.00", usdValue: "315.24", averageRate: "6.883644" },
           items: [],
@@ -132,7 +134,7 @@ describe("ChinaOrderForm", () => {
       }
       if (url.includes("/api/v1/staff/china-orders") && method === "POST") {
         createdPayloads.push(JSON.parse(String(init?.body)));
-        if (Number(balanceState.balance.cnyBalance) < 1000) {
+        if (!toppedUp) {
           return jsonResponse(
             { status: 409, code: "INSUFFICIENT_CNY_BALANCE", detail: "Not enough" },
             409,

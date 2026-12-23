@@ -374,6 +374,38 @@ public class ChinaOrderService {
         trackingRepository.flush();
     }
 
+    /**
+     * Cancels an {@code ordered} China order under the CNY balance lock, returning its CNY to the
+     * Alipay balance. Refused with 409 if the order is already in any batch ({@code
+     * CHINA_ORDER_IN_BATCH}) or no longer {@code ordered} ({@code CHINA_ORDER_NOT_CANCELLABLE}).
+     */
+    @Transactional
+    public ChinaOrderDetailView cancel(Long id) {
+        balanceService.lockBalance();
+
+        ChinaOrder order = findOrder(id);
+        if (order.getStatus() != ChinaOrderStatus.ordered) {
+            throw new ApiException(
+                    HttpStatus.CONFLICT,
+                    "CHINA_ORDER_NOT_CANCELLABLE",
+                    "China order " + id + " is " + order.getStatus() + " and cannot be cancelled");
+        }
+        if (batchLookup.isInAnyBatch(id)) {
+            throw new ApiException(
+                    HttpStatus.CONFLICT,
+                    "CHINA_ORDER_IN_BATCH",
+                    "China order " + id + " is already in a batch and cannot be cancelled");
+        }
+
+        order.markCancelled();
+        orderRepository.saveAndFlush(order);
+
+        List<ChinaOrderItem> items = itemRepository.findAllByChinaOrderIdOrderByIdAsc(id);
+        List<ChinaTrackingNumber> trackings =
+                trackingRepository.findAllByChinaOrderIdOrderByCreatedAtAscIdAsc(id);
+        return buildDetailView(order, items, trackings);
+    }
+
     private void ensureEditable(ChinaOrder order) {
         if (order.getStatus() != ChinaOrderStatus.ordered) {
             throw new ApiException(

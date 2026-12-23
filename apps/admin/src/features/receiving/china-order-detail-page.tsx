@@ -1,6 +1,6 @@
 import { useGetChinaOrder, type ChinaOrderDetail } from "@solid-tech/api-client";
 import { Badge } from "@solid-tech/ui/components/badge";
-import { buttonVariants } from "@solid-tech/ui/components/button";
+import { Button, buttonVariants } from "@solid-tech/ui/components/button";
 import {
   Card,
   CardContent,
@@ -18,9 +18,11 @@ import {
   TableRow,
 } from "@solid-tech/ui/components/table";
 import { Link } from "@tanstack/react-router";
-import { ChevronLeftIcon, ExternalLinkIcon, LockIcon, PencilIcon } from "lucide-react";
+import { ChevronLeftIcon, ExternalLinkIcon, LockIcon, PencilIcon, XCircleIcon } from "lucide-react";
+import { useState } from "react";
 import { FigureItem, FigureStrip } from "@/components/figure-strip";
 import { LoadError } from "@/components/load-error";
+import { ChinaOrderCancelDialog } from "@/features/receiving/china-order-cancel-dialog";
 import {
   chinaOrderStatusTone,
   formatChinaOrderDate,
@@ -71,6 +73,7 @@ export function ChinaOrderDetailPage({ orderId }: { orderId: number }) {
 }
 
 function ChinaOrderDetailContent({ order }: { order: ChinaOrderDetail }) {
+  const [cancelOpen, setCancelOpen] = useState(false);
   const shippingFootnote =
     order.chinaShippingCny != null
       ? `Items ${formatCny(order.subtotalCny)} + shipping ${formatCny(order.chinaShippingCny)}`
@@ -107,6 +110,17 @@ function ChinaOrderDetailContent({ order }: { order: ChinaOrderDetail }) {
               <LockIcon className="size-4" strokeWidth={2} aria-hidden="true" />
               Locked
             </span>
+          )}
+          {order.cancellable && (
+            <Button
+              type="button"
+              variant="secondary"
+              onClick={() => setCancelOpen(true)}
+              className="text-danger hover:text-danger"
+            >
+              <XCircleIcon strokeWidth={2} aria-hidden="true" data-icon="inline-start" />
+              Cancel order
+            </Button>
           )}
         </div>
       </header>
@@ -245,6 +259,8 @@ function ChinaOrderDetailContent({ order }: { order: ChinaOrderDetail }) {
       </Card>
 
       <ChinaTrackingSection order={order} />
+
+      <ChinaOrderCancelDialog order={order} open={cancelOpen} onOpenChange={setCancelOpen} />
     </>
   );
 }

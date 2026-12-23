@@ -277,4 +277,51 @@ describe("ChinaOrderDetailPage and edit flow", () => {
 
     view.unmount();
   });
+
+  test("confirms cancelling a China order in an alertdialog and updates status to Cancelled", async () => {
+    let currentOrder: ChinaOrderDetail = { ...editableOrder };
+    globalThis.fetch = vi.fn(async (input, init) => {
+      const url = typeof input === "string" ? input : input instanceof URL ? input.href : input.url;
+      const method = init?.method ?? "GET";
+      if (url.endsWith("/api/v1/staff/china-orders/7") && method === "GET") {
+        return jsonResponse(currentOrder);
+      }
+      if (url.endsWith("/api/v1/staff/china-orders/7/cancel") && method === "POST") {
+        currentOrder = {
+          ...currentOrder,
+          status: "cancelled",
+          editable: false,
+          cancellable: false,
+        };
+        return jsonResponse(currentOrder);
+      }
+      return jsonResponse({ status: 404, code: "NOT_FOUND" }, 404);
+    }) as typeof fetch;
+
+    const view = renderDetail(7);
+    await flushUi();
+
+    const openCancelBtn = Array.from(view.container.querySelectorAll("button")).find((b) =>
+      b.textContent?.includes("Cancel order"),
+    );
+    expect(openCancelBtn).toBeDefined();
+    act(() => openCancelBtn!.click());
+    await flushUi();
+
+    const alertDialog = document.querySelector('[role="alertdialog"]');
+    expect(alertDialog).not.toBeNull();
+    expect(alertDialog?.textContent).toContain("¥1,015.00");
+
+    const confirmBtn = Array.from(alertDialog!.querySelectorAll("button")).find(
+      (b) => b.textContent?.trim() === "Cancel order",
+    );
+    act(() => confirmBtn!.click());
+    await flushUi();
+
+    expect(view.container.textContent).toContain("Cancelled");
+    expect(view.container.textContent).toContain("Locked");
+    expect(view.container.textContent).not.toContain("Edit order");
+
+    view.unmount();
+  });
 });

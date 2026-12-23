@@ -137,6 +137,12 @@ class ChinaOrderController implements ChinaOrdersApi {
         return ResponseEntity.noContent().build();
     }
 
+    @Override
+    @PreAuthorize("hasRole('ADMIN')")
+    public ResponseEntity<ChinaOrderDetail> cancelChinaOrder(Long id) {
+        return ResponseEntity.ok(toDetailModel(service.cancel(id)));
+    }
+
     private static ChinaPlatform toPlatform(
             com.solidtech.api.generated.model.ChinaPlatform platform) {
         return switch (platform) {

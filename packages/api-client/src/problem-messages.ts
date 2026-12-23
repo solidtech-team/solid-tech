@@ -212,6 +212,14 @@ export const problemMessages: Record<string, Message> = {
     title: "That tracking number is already on this order.",
     description: "Check the tracking number, or enter the other package's number.",
   },
+  CHINA_ORDER_IN_BATCH: {
+    title: "This order is already in a batch.",
+    description: "Remove it from the batch before cancelling it.",
+  },
+  CHINA_ORDER_NOT_CANCELLABLE: {
+    title: "This order can't be cancelled.",
+    description: "Only orders that are still ordered can be cancelled.",
+  },
   INTERNAL_ERROR: unexpected,
 };
 

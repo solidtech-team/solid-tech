@@ -291,6 +291,16 @@ describe("problemNotice", () => {
       title: "That tracking number is already on this order.",
       description: "Check the tracking number, or enter the other package's number.",
     });
+    expect(problemNotice(problem("CHINA_ORDER_IN_BATCH", 409))).toEqual({
+      kind: "problem",
+      title: "This order is already in a batch.",
+      description: "Remove it from the batch before cancelling it.",
+    });
+    expect(problemNotice(problem("CHINA_ORDER_NOT_CANCELLABLE", 409))).toEqual({
+      kind: "problem",
+      title: "This order can't be cancelled.",
+      description: "Only orders that are still ordered can be cancelled.",
+    });
   });
 
   it("never shows the server's detail", () => {
