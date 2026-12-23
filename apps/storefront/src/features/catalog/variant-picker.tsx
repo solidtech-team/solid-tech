@@ -32,7 +32,9 @@ export function VariantPicker({
         return (
           <div key={option.id} className="flex flex-col gap-2">
             <div className="flex items-baseline gap-2">
-              <span className="type-label text-ink">{option.name}</span>
+              <span className="type-label text-ink">
+                {currentValue ? `${option.name}:` : option.name}
+              </span>
               {currentValue ? (
                 <span className="type-body-sm text-ink-muted">{currentValue.value}</span>
               ) : null}
@@ -62,7 +64,9 @@ export function VariantPicker({
                     value={String(optionValue.id)}
                     data-soldout={outOfStock ? "" : undefined}
                     className={
-                      outOfStock ? "border-dashed not-data-pressed:text-ink-muted" : undefined
+                      outOfStock
+                        ? "h-control-md border-dashed px-4 line-through not-data-pressed:text-ink-muted"
+                        : "h-control-md px-4"
                     }
                   >
                     {optionValue.value}

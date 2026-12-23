@@ -175,6 +175,7 @@ describe("ProductPage (/p/$productSlug)", () => {
   });
 
   afterEach(() => {
+    vi.useRealTimers();
     activeUnmount?.();
     activeUnmount = null;
     vi.restoreAllMocks();
@@ -184,30 +185,44 @@ describe("ProductPage (/p/$productSlug)", () => {
   it("pre-selects the first in-stock variant, updates price and stock when picking options, and shows warranty", async () => {
     const { container } = await openProductPage(cableProduct.slug, jsonResponse(cableProduct));
 
-    // Pre-selected: Black / 2m (first in-stock variant: $7.50, 2 left)
+    // Pre-selected: Black / 2m (first in-stock variant: $7.50, 2 left in Black, 2m)
     expect(container.querySelector('[data-testid="variant-price"]')?.textContent).toBe("$7.50");
-    expect(container.querySelector('[data-testid="variant-stock"]')?.textContent).toBe("2 left");
+    expect(container.querySelector('[data-testid="variant-stock"]')?.textContent).toBe(
+      "2 left in Black, 2m",
+    );
+    expect(container.querySelector('[data-testid="phone-variant-stock"]')?.textContent).toBe(
+      "2 left",
+    );
+    expect(container.querySelector('[data-slot="badge"]')).toBeNull();
     expect(container.textContent).toContain("Warranty 6 months from the day you buy");
+    expect(container.textContent).toContain("Delivery in Phnom Penh and provinces, or pick up");
+    expect(container.textContent).toContain("About it");
     expect(container.textContent).toContain("100W fast charging.");
 
-    // Thumbnail photo (#51) is selected initially in gallery; clicking first thumbnail switches main photo
-    const mainImg = container.querySelector('[data-slot="photo-tile"] img') as HTMLImageElement;
-    expect(mainImg?.getAttribute("src")).toBe("/media/products/10/second.webp");
+    // Thumbnail photo (#51) is selected initially in carousel; clicking first thumbnail switches active slide
+    expect(
+      container.querySelector('[data-slot="photo-tile"][data-active] img')?.getAttribute("src"),
+    ).toBe("/media/products/10/second.webp");
     const firstThumb = container.querySelector(
       'button[aria-label="Photo 1 of 2"]',
     ) as HTMLButtonElement;
     await act(async () => {
       firstThumb.click();
     });
-    expect(mainImg?.getAttribute("src")).toBe("/media/products/10/first.webp");
+    expect(
+      container.querySelector('[data-slot="photo-tile"][data-active] img')?.getAttribute("src"),
+    ).toBe("/media/products/10/first.webp");
 
-    // Pick Color = White -> with Length = 2m, White / 2m is $7.50 and Out of stock
+    // Pick Color = White -> with Length = 2m, White / 2m is $7.50 and Out of stock in White, 2m
     const whiteChip = findButtonByText(container, "White");
     await act(async () => {
       whiteChip.click();
     });
     expect(container.querySelector('[data-testid="variant-price"]')?.textContent).toBe("$7.50");
     expect(container.querySelector('[data-testid="variant-stock"]')?.textContent).toBe(
+      "Out of stock in White, 2m",
+    );
+    expect(container.querySelector('[data-testid="phone-variant-stock"]')?.textContent).toBe(
       "Out of stock",
     );
 
@@ -218,6 +233,9 @@ describe("ProductPage (/p/$productSlug)", () => {
     });
     expect(container.querySelector('[data-testid="variant-price"]')?.textContent).toBe("$5");
     expect(container.querySelector('[data-testid="variant-stock"]')?.textContent).toBe("In stock");
+    expect(container.querySelector('[data-testid="phone-variant-stock"]')?.textContent).toBe(
+      "In stock",
+    );
   });
 
   it("blocks adding an out-of-stock variant to the cart and allows adding an in-stock variant up to stock limit", async () => {
@@ -229,6 +247,9 @@ describe("ProductPage (/p/$productSlug)", () => {
       oneMeterChip.click();
     });
     expect(container.querySelector('[data-testid="variant-stock"]')?.textContent).toBe(
+      "Out of stock in Black, 1m",
+    );
+    expect(container.querySelector('[data-testid="phone-variant-stock"]')?.textContent).toBe(
       "Out of stock",
     );
 
@@ -245,6 +266,7 @@ describe("ProductPage (/p/$productSlug)", () => {
     expect(useCartStore.getState().items).toEqual([]);
 
     // Switch back to Black / 2m (2 available) and add to cart twice -> caps at 2
+    vi.useFakeTimers();
     const twoMeterChip = findButtonByText(container, "2m");
     await act(async () => {
       twoMeterChip.click();
@@ -256,15 +278,70 @@ describe("ProductPage (/p/$productSlug)", () => {
       addButton.click();
     });
     expect(useCartStore.getState().items).toEqual([{ variantId: 1002, quantity: 1 }]);
+    expect(addButton.textContent?.trim()).toBe("Added");
+    expect(addButton.querySelector('[data-slot="added-check"]')).not.toBeNull();
+    expect(document.querySelector("[data-sonner-toast]")).toBeNull();
 
     await act(async () => {
       addButton.click();
     });
     expect(useCartStore.getState().items).toEqual([{ variantId: 1002, quantity: 2 }]);
+    expect(addButton.textContent?.trim()).toBe("Added");
 
-    // At stock limit (2 of 2 in cart): button is disabled
+    // After 2 seconds at stock limit (2 of 2 in cart): button becomes disabled "All available in cart"
+    await act(async () => {
+      vi.advanceTimersByTime(2000);
+    });
     const limitButton = findButtonByText(container, "All available in cart");
     expect(limitButton.disabled).toBe(true);
+  });
+
+  it("shows Added with a check for 2 seconds with no toast, and resets on variant switch", async () => {
+    const { container } = await openProductPage(cableProduct.slug, jsonResponse(cableProduct));
+
+    // Switch to White / 1m (8 in stock)
+    const whiteChip = findButtonByText(container, "White");
+    const oneMeterChip = findButtonByText(container, "1m");
+    await act(async () => {
+      whiteChip.click();
+    });
+    await act(async () => {
+      oneMeterChip.click();
+    });
+
+    vi.useFakeTimers();
+    const addButton = findButtonByText(container, "Add to cart");
+    await act(async () => {
+      addButton.click();
+    });
+    expect(addButton.textContent?.trim()).toBe("Added");
+    expect(addButton.querySelector('[data-slot="added-check"]')).not.toBeNull();
+    expect(document.querySelector("[data-sonner-toast]")).toBeNull();
+
+    // Still "Added" just before 2 seconds
+    await act(async () => {
+      vi.advanceTimersByTime(1999);
+    });
+    expect(addButton.textContent?.trim()).toBe("Added");
+
+    // Reverts to "Add to cart" at 2 seconds
+    await act(async () => {
+      vi.advanceTimersByTime(1);
+    });
+    expect(addButton.textContent?.trim()).toBe("Add to cart");
+    expect(addButton.querySelector('[data-slot="added-check"]')).toBeNull();
+
+    // Tapping again then switching variant clears "Added" immediately
+    await act(async () => {
+      addButton.click();
+    });
+    expect(addButton.textContent?.trim()).toBe("Added");
+
+    const blackChip = findButtonByText(container, "Black");
+    await act(async () => {
+      blackChip.click();
+    });
+    expect(findButtonByText(container, "Out of stock").disabled).toBe(true);
   });
 
   it("hides the variant picker for a single active variant and shows flat delivery fee and warranty", async () => {
@@ -298,5 +375,117 @@ describe("ProductPage (/p/$productSlug)", () => {
       });
     });
     expect(container.textContent).toContain("Back to store");
+  });
+
+  it("shows no thumbnail strip, arrows or dots for a single photo and a box outline for zero photos", async () => {
+    const onePhotoProduct: PublicProductDetail = {
+      ...singleVariantProduct,
+      photos: [
+        {
+          id: 90,
+          url: "/media/products/20/only.webp",
+          smallUrl: "/media/products/20/only-640.webp",
+        },
+      ],
+      thumbnailPhotoId: 90,
+    };
+
+    const { container: oneContainer } = await openProductPage(
+      onePhotoProduct.slug,
+      jsonResponse(onePhotoProduct),
+    );
+    expect(oneContainer.querySelector('[data-slot="photo-tile"] img')?.getAttribute("src")).toBe(
+      "/media/products/20/only.webp",
+    );
+    expect(oneContainer.querySelector('button[aria-label="Previous photo"]')).toBeNull();
+    expect(oneContainer.querySelector('button[aria-label="Next photo"]')).toBeNull();
+    expect(oneContainer.querySelector('[data-slot="carousel-dots"]')).toBeNull();
+    expect(oneContainer.querySelector('[role="list"][aria-label="Product photos"]')).toBeNull();
+
+    activeUnmount?.();
+    activeUnmount = null;
+    document.body.innerHTML = "";
+
+    const { container: zeroContainer } = await openProductPage(
+      singleVariantProduct.slug,
+      jsonResponse(singleVariantProduct),
+    );
+    expect(zeroContainer.querySelector('[data-slot="photo-tile"] svg')).not.toBeNull();
+    expect(zeroContainer.querySelector('[data-slot="photo-tile"] img')).toBeNull();
+    expect(zeroContainer.querySelector('button[aria-label="Previous photo"]')).toBeNull();
+    expect(zeroContainer.querySelector('[data-slot="carousel-dots"]')).toBeNull();
+  });
+
+  it("navigates carousel photos with arrows, keyboard, dots and thumbnails and stops at both ends", async () => {
+    const tenPhotos = Array.from({ length: 10 }, (_, i) => ({
+      id: 500 + i,
+      url: `/media/products/10/photo-${i + 1}.webp`,
+      smallUrl: `/media/products/10/photo-${i + 1}-640.webp`,
+    }));
+    const manyPhotosProduct: PublicProductDetail = {
+      ...cableProduct,
+      photos: tenPhotos,
+      thumbnailPhotoId: 500,
+    };
+
+    const { container } = await openProductPage(
+      manyPhotosProduct.slug,
+      jsonResponse(manyPhotosProduct),
+    );
+
+    const thumbs = container.querySelectorAll('[role="list"][aria-label="Product photos"] button');
+    const dots = container.querySelectorAll('[data-slot="carousel-dots"] button');
+    expect(thumbs).toHaveLength(10);
+    expect(dots).toHaveLength(10);
+
+    // Starts on photo 1 of 10: previous buttons disabled, next buttons enabled
+    const prevButtons = Array.from(
+      container.querySelectorAll<HTMLButtonElement>('button[aria-label="Previous photo"]'),
+    );
+    const nextButtons = Array.from(
+      container.querySelectorAll<HTMLButtonElement>('button[aria-label="Next photo"]'),
+    );
+    expect(prevButtons.length).toBe(2);
+    expect(nextButtons.length).toBe(2);
+    for (const btn of prevButtons) expect(btn.disabled).toBe(true);
+    for (const btn of nextButtons) expect(btn.disabled).toBe(false);
+    expect(container.textContent).toContain("Photo 1 of 10");
+
+    // Next button advances to photo 2
+    await act(async () => {
+      nextButtons[0].click();
+    });
+    expect(
+      container.querySelector('[data-slot="photo-tile"][data-active] img')?.getAttribute("src"),
+    ).toBe("/media/products/10/photo-2.webp");
+    expect(container.textContent).toContain("Photo 2 of 10");
+
+    // Keyboard ArrowRight / ArrowLeft on the carousel track
+    const track = container.querySelector('[data-slot="photo-carousel-track"]') as HTMLDivElement;
+    expect(track.tabIndex).toBe(0);
+    await act(async () => {
+      track.dispatchEvent(new KeyboardEvent("keydown", { key: "ArrowRight", bubbles: true }));
+    });
+    expect(
+      container.querySelector('[data-slot="photo-tile"][data-active] img')?.getAttribute("src"),
+    ).toBe("/media/products/10/photo-3.webp");
+    expect(container.textContent).toContain("Photo 3 of 10");
+
+    await act(async () => {
+      track.dispatchEvent(new KeyboardEvent("keydown", { key: "ArrowLeft", bubbles: true }));
+    });
+    expect(
+      container.querySelector('[data-slot="photo-tile"][data-active] img')?.getAttribute("src"),
+    ).toBe("/media/products/10/photo-2.webp");
+
+    // Jump to last photo via dot -> next buttons disabled
+    await act(async () => {
+      (dots[9] as HTMLButtonElement).click();
+    });
+    expect(
+      container.querySelector('[data-slot="photo-tile"][data-active] img')?.getAttribute("src"),
+    ).toBe("/media/products/10/photo-10.webp");
+    expect(container.textContent).toContain("Photo 10 of 10");
+    for (const btn of nextButtons) expect(btn.disabled).toBe(true);
   });
 });
