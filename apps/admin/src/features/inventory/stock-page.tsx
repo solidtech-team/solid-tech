@@ -27,6 +27,7 @@ import { Pager } from "@/components/pager";
 import { RefetchDim } from "@/components/refetch-dim";
 import { SearchBox } from "@/components/search-box";
 import { Change, ReasonBadge } from "@/features/inventory/movements-panel";
+import { StockHeader } from "@/features/inventory/stock-header";
 import { formatCount } from "@/lib/format";
 import { formatShopDateTime } from "@/lib/phnom-penh-time";
 import { openOnRowClick } from "@/lib/row-click";
@@ -79,15 +80,7 @@ export function StockPage({ q, show, page }: { q: string; show: StockFilter; pag
 
   return (
     <div className="flex flex-col gap-4">
-      {/* What is shown sits beside the title, so the list doesn't move when a filter turns on. */}
-      <header className="flex flex-wrap items-baseline gap-x-3 gap-y-1 md:min-h-control-md md:content-center">
-        <h1
-          ref={titleRef}
-          tabIndex={-1}
-          className="type-page-title text-balance text-ink outline-none"
-        >
-          Stock
-        </h1>
+      <StockHeader titleRef={titleRef}>
         {/* With no filter the list's footer has the count, so it is only read out. */}
         <p
           role="status"
@@ -102,7 +95,7 @@ export function StockPage({ q, show, page }: { q: string; show: StockFilter; pag
               ? "Loading stock…"
               : summary(data.totalItems, show, query))}
         </p>
-      </header>
+      </StockHeader>
 
       <Card>
         <div className="flex flex-col gap-3 border-b border-line px-4 py-3 md:px-5 lg:flex-row lg:items-center lg:justify-between">
@@ -379,7 +372,12 @@ export function SaleState({ item }: { item: StockItem }) {
   return item.available === 0 && <Badge tone="danger">Out of stock</Badge>;
 }
 
-function VariantName({ item }: { item: StockItem }) {
+/** A variant's photo, product name and option values, as every stock list shows them. */
+export function VariantName({
+  item,
+}: {
+  item: Pick<StockItem, "thumbnailUrl" | "productName" | "variantLabel" | "isActive">;
+}) {
   return (
     <div className="flex min-w-0 items-center gap-3">
       <PhotoTile
@@ -454,7 +452,7 @@ function NoVariants() {
   );
 }
 
-function EmptyState({
+export function EmptyState({
   icon,
   title,
   action,
