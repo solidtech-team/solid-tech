@@ -1,3 +1,4 @@
+import type { ProductVariantSummary } from "@solid-tech/api-client";
 import { MoneyRegExp } from "@solid-tech/api-client/zod";
 import { Badge } from "@solid-tech/ui/components/badge";
 import { Button } from "@solid-tech/ui/components/button";
@@ -8,6 +9,8 @@ import { Input } from "@solid-tech/ui/components/input";
 import { Select } from "@solid-tech/ui/components/select";
 import { AlertTriangleIcon, PlusIcon, Trash2Icon, XIcon } from "lucide-react";
 import type { KeyboardEvent } from "react";
+import { formatCount, formatUsd } from "@/lib/format";
+import { cn } from "@/lib/utils";
 
 export const MAX_PRODUCT_OPTIONS = 10;
 export const MAX_OPTION_VALUES = 50;
@@ -37,6 +40,7 @@ export interface VariantRowDraft {
   price: string;
   stockOnHand: number;
   existingId?: number;
+  isArchived?: boolean;
 }
 
 export function normalizeKey(text: string): string {
@@ -121,7 +125,9 @@ export function buildVariantRows(
 
   const findPromotedSource = (
     optionValues: VariantSelectionDraft[],
-  ): { existingId?: number; price: string; stockOnHand: number } | undefined => {
+  ):
+    | { existingId?: number; price: string; stockOnHand: number; isArchived?: boolean }
+    | undefined => {
     if (!canPromoteExistingVariants) return undefined;
     const matchesExistingStockValues = optionValues.every((sel) => {
       if (!newOptionIdSet.has(sel.optionId)) return true;
@@ -134,7 +140,12 @@ export function buildVariantRows(
       );
       const base = hydratedByKey.get(baseKey);
       return base
-        ? { existingId: base.existingId, price: base.price, stockOnHand: base.stockOnHand }
+        ? {
+            existingId: base.existingId,
+            price: base.price,
+            stockOnHand: base.stockOnHand,
+            isArchived: base.isArchived,
+          }
         : undefined;
     }
     if (legacyDefaultVariant != null) {
@@ -251,6 +262,7 @@ export function buildVariantRows(
       const promoted = hydrated == null ? findPromotedSource(optionValues) : undefined;
       const stockOnHand = hydrated?.stockOnHand ?? promoted?.stockOnHand ?? 0;
       const existingId = hydrated?.existingId ?? promoted?.existingId;
+      const isArchived = prev?.isArchived ?? hydrated?.isArchived ?? promoted?.isArchived ?? false;
       const price =
         prev?.price ??
         hydrated?.price ??
@@ -265,6 +277,7 @@ export function buildVariantRows(
         price,
         stockOnHand,
         ...(existingId != null ? { existingId } : {}),
+        ...(isArchived ? { isArchived: true } : {}),
       });
       return;
     }
@@ -395,8 +408,10 @@ export function ProductOptionsEditor({
   lockedOptionIds,
   lockedValuesByOptionId,
   isEditing,
+  isProductArchived = false,
   hasExistingStock,
   isLegacyOptionless,
+  extraArchivedVariants = [],
   onAddOption,
   onRenameOption,
   onRemoveOption,
@@ -405,6 +420,7 @@ export function ProductOptionsEditor({
   onRemoveValue,
   onChangeExistingStockValue,
   onChangeVariantPrice,
+  onToggleVariantArchived,
 }: {
   options: OptionDraft[];
   variants: VariantRowDraft[];
@@ -417,8 +433,10 @@ export function ProductOptionsEditor({
   lockedOptionIds: Set<string>;
   lockedValuesByOptionId: Map<string, Set<string>>;
   isEditing: boolean;
+  isProductArchived?: boolean;
   hasExistingStock: boolean;
   isLegacyOptionless: boolean;
+  extraArchivedVariants?: ProductVariantSummary[];
   onAddOption: () => void;
   onRenameOption: (index: number, name: string) => void;
   onRemoveOption: (index: number) => void;
@@ -427,6 +445,7 @@ export function ProductOptionsEditor({
   onRemoveValue: (optionIndex: number, valueIndex: number) => void;
   onChangeExistingStockValue: (optionIndex: number, value: string) => void;
   onChangeVariantPrice: (variantIndex: number, price: string) => void;
+  onToggleVariantArchived?: (variantIndex: number) => void;
 }) {
   const combinationTotal = countCombinations(options);
   const tooManyVariants = combinationTotal > MAX_PRODUCT_VARIANTS;
@@ -704,10 +723,14 @@ export function ProductOptionsEditor({
                   <span className="flex-1">Variant</span>
                   <span className="w-32 text-right">Price (USD)</span>
                   <span className="w-28">Stock</span>
+                  {isEditing && onToggleVariantArchived && (
+                    <span className="w-24 text-right">Action</span>
+                  )}
                 </div>
                 <ul className="divide-y divide-line">
                   {variants.map((variant, index) => {
                     const error = variantErrors[index];
+                    const archived = Boolean(variant.isArchived);
                     const badge = stockBadgeTone(variant.stockOnHand);
                     return (
                       <li
@@ -715,11 +738,22 @@ export function ProductOptionsEditor({
                         className="flex flex-col gap-3 py-3 first:pt-0 last:pb-0 md:flex-row md:items-center md:gap-6 md:first:pt-3"
                       >
                         <div className="flex items-center justify-between gap-3 md:contents">
-                          <span className="type-label text-ink md:order-1 md:flex-1">
-                            {variant.label}
-                          </span>
+                          <div className="flex min-w-0 flex-wrap items-center gap-2 md:order-1 md:flex-1">
+                            <span
+                              className={cn("type-label", archived ? "text-ink-muted" : "text-ink")}
+                            >
+                              {variant.label}
+                            </span>
+                            {archived && <Badge tone="neutral">Archived</Badge>}
+                          </div>
                           <div className="md:order-3 md:w-28">
-                            <Badge tone={badge.tone}>{badge.label}</Badge>
+                            {archived ? (
+                              <span className="type-caption text-ink-muted tabular-nums">
+                                {formatCount(variant.stockOnHand)} on hand
+                              </span>
+                            ) : (
+                              <Badge tone={badge.tone}>{badge.label}</Badge>
+                            )}
                           </div>
                         </div>
                         <div className="flex w-full flex-col gap-1 md:order-2 md:w-auto md:items-end">
@@ -742,6 +776,7 @@ export function ProductOptionsEditor({
                               placeholder="0.00"
                               autoComplete="off"
                               value={variant.price}
+                              disabled={archived}
                               aria-label={`Price for ${variant.label} (USD)`}
                               aria-invalid={!!error}
                               onChange={(event) => onChangeVariantPrice(index, event.target.value)}
@@ -750,12 +785,69 @@ export function ProductOptionsEditor({
                           </div>
                           {error && <FieldError errors={[{ message: error }]} />}
                         </div>
+                        {isEditing && onToggleVariantArchived && (
+                          <div className="flex justify-end md:order-4 md:w-24">
+                            <Button
+                              type="button"
+                              variant="ghost"
+                              size="sm"
+                              disabled={archived && isProductArchived}
+                              title={
+                                archived && isProductArchived
+                                  ? "Unarchive the product first."
+                                  : undefined
+                              }
+                              aria-label={
+                                archived ? `Unarchive ${variant.label}` : `Archive ${variant.label}`
+                              }
+                              onClick={() => onToggleVariantArchived(index)}
+                            >
+                              {archived ? "Unarchive" : "Archive"}
+                            </Button>
+                          </div>
+                        )}
                       </li>
                     );
                   })}
                 </ul>
               </div>
             )}
+          </CardContent>
+        </Card>
+      )}
+
+      {isEditing && extraArchivedVariants.length > 0 && (
+        <Card>
+          <CardHeader>
+            <CardTitle>Archived variants</CardTitle>
+            <p className="type-body-sm text-pretty text-ink-muted">
+              Variants from removed option values stay in past orders and stock history. Add their
+              values back above and save to bring them back.
+            </p>
+          </CardHeader>
+          <CardContent>
+            <ul className="divide-y divide-line">
+              {extraArchivedVariants.map((variant) => {
+                const label =
+                  variant.optionValues.length > 0
+                    ? variant.optionValues.map((sel) => sel.value).join(" / ")
+                    : "Default";
+                return (
+                  <li
+                    key={variant.id}
+                    className="flex flex-wrap items-center justify-between gap-3 py-3 first:pt-0 last:pb-0 text-ink-muted"
+                  >
+                    <div className="flex flex-wrap items-center gap-2">
+                      <span className="type-label text-ink-muted">{label}</span>
+                      <Badge tone="neutral">Archived</Badge>
+                    </div>
+                    <span className="type-body-sm text-ink-muted tabular-nums">
+                      {formatUsd(variant.price)} · {formatCount(variant.stockOnHand)} on hand
+                    </span>
+                  </li>
+                );
+              })}
+            </ul>
           </CardContent>
         </Card>
       )}

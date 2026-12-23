@@ -19,6 +19,7 @@ import com.solidtech.api.generated.model.UpdateProductRequest;
 import com.solidtech.api.generated.model.VariantOptionSelection;
 import com.solidtech.api.generated.model.VariantSearchItem;
 import com.solidtech.api.generated.model.VariantSearchPage;
+import com.solidtech.api.platform.security.CurrentStaff;
 import com.solidtech.api.platform.web.ApiException;
 import java.math.BigDecimal;
 import java.math.RoundingMode;
@@ -38,9 +39,11 @@ import org.springframework.web.bind.annotation.RestController;
 class ProductController implements ProductsApi {
 
     private final ProductService service;
+    private final CurrentStaff currentStaff;
 
-    ProductController(ProductService service) {
+    ProductController(ProductService service, CurrentStaff currentStaff) {
         this.service = service;
+        this.currentStaff = currentStaff;
     }
 
     @Override
@@ -49,12 +52,18 @@ class ProductController implements ProductsApi {
     }
 
     @Override
-    public ResponseEntity<ProductPage> listStaffProducts(Integer page, Integer size, String sort) {
+    public ResponseEntity<ProductPage> listStaffProducts(
+            Integer page, Integer size, String sort, String status) {
         int pageNumber = page != null ? page : 0;
         int pageSize = size != null ? size : 20;
         Sort resolvedSort = parseSort(sort);
+        boolean activeOnly = parseStatus(status);
+        if (!activeOnly && !currentStaff.isAdmin()) {
+            throw new ApiException(
+                    HttpStatus.FORBIDDEN, "FORBIDDEN", "Only admins can list archived products");
+        }
         ProductService.ProductPageView result =
-                service.list(PageRequest.of(pageNumber, pageSize, resolvedSort));
+                service.list(activeOnly, PageRequest.of(pageNumber, pageSize, resolvedSort));
         return ResponseEntity.ok(toPageModel(result));
     }
 
@@ -96,7 +105,8 @@ class ProductController implements ProductsApi {
 
     @Override
     public ResponseEntity<ProductDetail> getStaffProduct(Long id) {
-        return ResponseEntity.ok(toDetailModel(service.getById(id)));
+        return ResponseEntity.ok(
+                toDetailModel(service.getByIdForStaff(id, currentStaff.isAdmin())));
     }
 
     @Override
@@ -113,6 +123,31 @@ class ProductController implements ProductsApi {
                         toOptionInputs(request.getOptions()),
                         toVariantInputs(request.getVariants()));
         return ResponseEntity.ok(toDetailModel(updated));
+    }
+
+    @Override
+    @PreAuthorize("hasRole('ADMIN')")
+    public ResponseEntity<ProductDetail> archiveProduct(Long id) {
+        return ResponseEntity.ok(toDetailModel(service.archive(id)));
+    }
+
+    @Override
+    @PreAuthorize("hasRole('ADMIN')")
+    public ResponseEntity<ProductDetail> unarchiveProduct(Long id) {
+        return ResponseEntity.ok(toDetailModel(service.unarchive(id)));
+    }
+
+    private static boolean parseStatus(String status) {
+        String value = status == null ? "active" : status;
+        return switch (value) {
+            case "active" -> true;
+            case "archived" -> false;
+            default ->
+                    throw new ApiException(
+                            HttpStatus.BAD_REQUEST,
+                            "VALIDATION_FAILED",
+                            "Unsupported status value: " + value);
+        };
     }
 
     private static Sort parseSort(String sort) {
@@ -181,7 +216,8 @@ class ProductController implements ProductsApi {
                                                                                 sel.getOptionName(),
                                                                                 sel.getValue()))
                                                         .toList(),
-                                        parseMoney(variant.getPrice())))
+                                        parseMoney(variant.getPrice()),
+                                        variant.getArchived()))
                 .toList();
     }
 
@@ -309,6 +345,16 @@ class ProductController implements ProductsApi {
                 sel.optionId(), sel.optionName(), sel.optionValueId(), sel.value());
     }
 
+    private static ProductVariantSummary toVariantSummaryModel(
+            ProductService.ProductVariantView variant) {
+        return new ProductVariantSummary(
+                variant.id(),
+                formatMoney(variant.price()),
+                variant.stockOnHand(),
+                variant.isActive(),
+                variant.optionValues().stream().map(ProductController::toSelectionModel).toList());
+    }
+
     private static ProductDetail toDetailModel(ProductService.ProductDetailView view) {
         return new ProductDetail(
                         view.id(),
@@ -320,15 +366,10 @@ class ProductController implements ProductsApi {
                         view.isActive(),
                         view.options().stream().map(ProductController::toOptionModel).toList(),
                         view.variants().stream()
-                                .map(variant ->
-                                        new ProductVariantSummary(
-                                                variant.id(),
-                                                formatMoney(variant.price()),
-                                                variant.stockOnHand(),
-                                                variant.isActive(),
-                                                variant.optionValues().stream()
-                                                        .map(ProductController::toSelectionModel)
-                                                        .toList()))
+                                .map(ProductController::toVariantSummaryModel)
+                                .toList(),
+                        view.archivedVariants().stream()
+                                .map(ProductController::toVariantSummaryModel)
                                 .toList(),
                         view.photos().stream().map(ProductPhotoController::toModel).toList())
                 .description(view.description())

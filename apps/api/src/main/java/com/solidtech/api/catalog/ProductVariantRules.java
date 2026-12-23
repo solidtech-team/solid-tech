@@ -23,10 +23,12 @@ final class ProductVariantRules {
 
     record NormalizedOption(String name, List<String> values, String existingStockValue) {}
 
-    record NormalizedVariant(List<String> orderedValues, BigDecimal price) {}
+    record NormalizedVariant(List<String> orderedValues, BigDecimal price, Boolean archived) {}
 
     record NormalizedVariantPlan(
             List<NormalizedOption> options, List<NormalizedVariant> variants) {}
+
+    private record VariantSpec(BigDecimal price, Boolean archived) {}
 
     private ProductVariantRules() {}
 
@@ -121,7 +123,7 @@ final class ProductVariantRules {
                     "Every option combination must be provided with a price");
         }
 
-        Map<List<String>, BigDecimal> priceByCombination = new HashMap<>();
+        Map<List<String>, VariantSpec> specByCombination = new HashMap<>();
         int optionCount = normalizedOptions.size();
 
         for (ProductService.VariantInput variant : rawVariants) {
@@ -180,7 +182,9 @@ final class ProductVariantRules {
             }
 
             List<String> combination = List.of(orderedValues);
-            if (priceByCombination.putIfAbsent(combination, normalizedPrice) != null) {
+            if (specByCombination.putIfAbsent(
+                            combination, new VariantSpec(normalizedPrice, variant.archived()))
+                    != null) {
                 throw new ApiException(
                         HttpStatus.CONFLICT,
                         "PRODUCT_VARIANTS_MISMATCH",
@@ -188,14 +192,14 @@ final class ProductVariantRules {
             }
         }
 
-        if (priceByCombination.size() != expectedCombinations) {
+        if (specByCombination.size() != expectedCombinations) {
             throw new ApiException(
                     HttpStatus.CONFLICT,
                     "PRODUCT_VARIANTS_MISMATCH",
                     "Expected "
                             + expectedCombinations
                             + " variant combinations, got "
-                            + priceByCombination.size());
+                            + specByCombination.size());
         }
 
         // Order variants deterministically in option Cartesian order (e.g. Black/1m, Black/2m,
@@ -205,7 +209,7 @@ final class ProductVariantRules {
                 normalizedOptions,
                 0,
                 new ArrayList<>(optionCount),
-                priceByCombination,
+                specByCombination,
                 orderedVariants);
 
         return new NormalizedVariantPlan(
@@ -220,16 +224,17 @@ final class ProductVariantRules {
             List<NormalizedOption> options,
             int depth,
             List<String> current,
-            Map<List<String>, BigDecimal> priceByCombination,
+            Map<List<String>, VariantSpec> specByCombination,
             List<NormalizedVariant> out) {
         if (depth == options.size()) {
             List<String> combination = List.copyOf(current);
-            out.add(new NormalizedVariant(combination, priceByCombination.get(combination)));
+            VariantSpec spec = specByCombination.get(combination);
+            out.add(new NormalizedVariant(combination, spec.price(), spec.archived()));
             return;
         }
         for (String value : options.get(depth).values()) {
             current.add(value);
-            collectOrderedCombinations(options, depth + 1, current, priceByCombination, out);
+            collectOrderedCombinations(options, depth + 1, current, specByCombination, out);
             current.removeLast();
         }
     }

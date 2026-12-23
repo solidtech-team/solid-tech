@@ -331,6 +331,14 @@ paths:
             type: string
             enum: ["name,asc", "name,desc", "createdAt,desc", "createdAt,asc"]
             default: "name,asc"
+        - name: status
+          in: query
+          required: false
+          description: Filter by active or archived products. Defaults to active. Only admins can list archived products (employees receive 403 FORBIDDEN).
+          schema:
+            type: string
+            enum: [active, archived]
+            default: active
       responses:
         "200":
           description: A page of products with lowest active variant price and total stock on hand.
@@ -339,13 +347,19 @@ paths:
               schema:
                 $ref: "#/components/schemas/ProductPage"
         "400":
-          description: Invalid paging or sort parameters.
+          description: Invalid paging, sort or status parameters.
           content:
             application/problem+json:
               schema:
                 $ref: "#/components/schemas/ProblemDetail"
         "401":
           description: Not signed in.
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+        "403":
+          description: Signed in, but not an admin (when requesting status=archived).
           content:
             application/problem+json:
               schema:
@@ -477,7 +491,95 @@ paths:
               schema:
                 $ref: "#/components/schemas/ProblemDetail"
         "409":
-          description: Target category is archived (CATEGORY_ARCHIVED) or invalid option/variant update (PRODUCT_OPTION_REQUIRED, PRODUCT_STOCK_VALUE_REQUIRED, PRODUCT_VARIANT_HAS_STOCK, PRODUCT_OPTION_DUPLICATE, PRODUCT_VARIANTS_MISMATCH, PRODUCT_TOO_MANY_VARIANTS).
+          description: Target category is archived (CATEGORY_ARCHIVED), product is archived when unarchiving a variant (PRODUCT_ARCHIVED), or invalid option/variant update (PRODUCT_OPTION_REQUIRED, PRODUCT_STOCK_VALUE_REQUIRED, PRODUCT_VARIANT_HAS_STOCK, PRODUCT_OPTION_DUPLICATE, PRODUCT_VARIANTS_MISMATCH, PRODUCT_TOO_MANY_VARIANTS).
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+  /api/v1/staff/products/{id}/archive:
+    post:
+      tags: [products]
+      operationId: archiveProduct
+      summary: Archive a product (admin only)
+      description: |
+        Marks the product inactive without deleting it or modifying individual variants' active
+        flags, so past orders and stock history stay intact while the product disappears from the
+        storefront, POS and employee views. Idempotent when already archived.
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: integer
+            format: int64
+      responses:
+        "200":
+          description: Product archived.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ProductDetail"
+        "401":
+          description: Not signed in.
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+        "403":
+          description: Signed in, but not an admin.
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+        "404":
+          description: Product not found.
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+  /api/v1/staff/products/{id}/unarchive:
+    post:
+      tags: [products]
+      operationId: unarchiveProduct
+      summary: Unarchive a product (admin only)
+      description: |
+        Brings an archived product back on sale without changing individual variants' active flags.
+        Refused with 409 CATEGORY_ARCHIVED while the product's category is archived. Idempotent when
+        already active.
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: integer
+            format: int64
+      responses:
+        "200":
+          description: Product unarchived.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ProductDetail"
+        "401":
+          description: Not signed in.
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+        "403":
+          description: Signed in, but not an admin.
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+        "404":
+          description: Product not found.
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+        "409":
+          description: Product's category is archived (CATEGORY_ARCHIVED).
           content:
             application/problem+json:
               schema:
@@ -1933,6 +2035,9 @@ components:
             $ref: "#/components/schemas/VariantOptionValueInput"
         price:
           $ref: "#/components/schemas/Money"
+        archived:
+          type: boolean
+          description: Optional on update. True archives this variant on Save, false unarchives it (requires the product to be active), and omitting it preserves an individually archived variant's archived state.
     ProductVariantSummary:
       type: object
       required: [id, price, stockOnHand, isActive, optionValues]
@@ -2057,6 +2162,7 @@ components:
           isActive,
           options,
           variants,
+          archivedVariants,
           photos,
         ]
       properties:
@@ -2096,6 +2202,11 @@ components:
             $ref: "#/components/schemas/ProductOption"
         variants:
           type: array
+          items:
+            $ref: "#/components/schemas/ProductVariantSummary"
+        archivedVariants:
+          type: array
+          description: Archived variants of this product for admins (empty for employees).
           items:
             $ref: "#/components/schemas/ProductVariantSummary"
         photos:

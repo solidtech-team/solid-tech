@@ -56,6 +56,7 @@ const sampleProduct: ProductDetail = {
   isActive: true,
   options: [],
   variants: [{ id: 10, price: "25.00", stockOnHand: 4, isActive: true, optionValues: [] }],
+  archivedVariants: [],
   photos: [],
 };
 
@@ -491,6 +492,7 @@ describe("CreateProductPage with options and variants", () => {
                 isActive: true,
                 options: [],
                 variants: [],
+                archivedVariants: [],
               },
               201,
             ),
@@ -1063,6 +1065,7 @@ describe("EditProductPage with options and variants", () => {
       },
     ],
     photos: [],
+    archivedVariants: [],
     variants: [
       {
         id: 201,
@@ -1248,6 +1251,7 @@ describe("EditProductPage with options and variants", () => {
             { optionName: "Length", value: "1m" },
           ],
           price: "4.75",
+          archived: false,
         },
         {
           optionValues: [
@@ -1255,6 +1259,7 @@ describe("EditProductPage with options and variants", () => {
             { optionName: "Length", value: "1m" },
           ],
           price: "4.25",
+          archived: false,
         },
       ],
     });
@@ -1479,6 +1484,7 @@ describe("EditProductPage with options and variants", () => {
           optionValues: [{ optionId: 11, optionName: "Color", optionValueId: 101, value: "Black" }],
         },
       ],
+      archivedVariants: [],
       photos: [],
     };
 
@@ -1758,6 +1764,337 @@ describe("EditProductPage with options and variants", () => {
         { optionValues: [{ optionName: "Color", value: "White" }], price: "25.00" },
       ],
     });
+
+    await act(async () => {
+      root.unmount();
+    });
+  });
+});
+
+describe("EditProductPage archive and unarchive", () => {
+  const twoVariantProduct: ProductDetail = {
+    id: 55,
+    categoryId: 1,
+    categoryName: "Mice",
+    name: "Braided Cable",
+    slug: "braided-cable",
+    description: "Durable cable",
+    warrantyDays: 90,
+    flatDeliveryFee: null,
+    isActive: true,
+    options: [
+      {
+        id: 1,
+        name: "Color",
+        position: 0,
+        values: [
+          { id: 10, value: "Black", position: 0 },
+          { id: 11, value: "White", position: 1 },
+        ],
+      },
+    ],
+    variants: [
+      {
+        id: 100,
+        price: "5.00",
+        stockOnHand: 4,
+        isActive: true,
+        optionValues: [{ optionId: 1, optionName: "Color", optionValueId: 10, value: "Black" }],
+      },
+      {
+        id: 101,
+        price: "5.50",
+        stockOnHand: 0,
+        isActive: true,
+        optionValues: [{ optionId: 1, optionName: "Color", optionValueId: 11, value: "White" }],
+      },
+    ],
+    archivedVariants: [],
+    photos: [],
+    thumbnailPhotoId: null,
+  };
+
+  test("confirms before archiving a product and shows no Delete button", async () => {
+    let archivedCalled = false;
+
+    vi.stubGlobal(
+      "fetch",
+      vi.fn((input: RequestInfo | URL, init?: RequestInit) => {
+        const url =
+          typeof input === "string" ? input : input instanceof URL ? input.href : input.url;
+        const method = init?.method?.toUpperCase() ?? "GET";
+        if (url.endsWith("/api/v1/staff/session"))
+          return Promise.resolve(jsonResponse(adminSession));
+        if (url.endsWith("/api/v1/staff/categories"))
+          return Promise.resolve(jsonResponse(sampleCategories));
+        if (url.endsWith("/api/v1/staff/products/55/archive") && method === "POST") {
+          archivedCalled = true;
+          return Promise.resolve(jsonResponse({ ...twoVariantProduct, isActive: false }));
+        }
+        if (url.endsWith("/api/v1/staff/products/55/links"))
+          return Promise.resolve(jsonResponse({ items: [] }));
+        if (url.endsWith("/api/v1/staff/products/55"))
+          return Promise.resolve(jsonResponse(twoVariantProduct));
+        if (url.includes("/api/v1/staff/products"))
+          return Promise.resolve(
+            jsonResponse({ items: [], page: 0, size: 20, totalItems: 0, totalPages: 0 }),
+          );
+        return Promise.resolve(jsonResponse({ code: "NOT_FOUND" }, 404));
+      }),
+    );
+
+    const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+    const router = createRouter({
+      routeTree,
+      history: createMemoryHistory({ initialEntries: ["/products/55/edit"] }),
+      context: { queryClient },
+    });
+    const container = document.createElement("div");
+    document.body.appendChild(container);
+    const root = createRoot(container);
+
+    await act(async () => {
+      root.render(
+        <QueryClientProvider client={queryClient}>
+          <RouterProvider router={router} />
+        </QueryClientProvider>,
+      );
+    });
+    await flushUi();
+
+    expect(container.textContent).not.toContain("Delete");
+
+    const archiveButton = [...container.querySelectorAll("button")].find(
+      (b) => b.textContent?.trim() === "Archive product",
+    );
+    expect(archiveButton).toBeDefined();
+
+    await act(async () => {
+      archiveButton?.click();
+    });
+    await flushUi();
+
+    const dialog = document.querySelector('[role="alertdialog"]');
+    expect(dialog).not.toBeNull();
+    expect(dialog?.textContent).toContain("Archive Braided Cable?");
+    expect(archivedCalled).toBe(false);
+
+    const confirmButton = [...(dialog?.querySelectorAll("button") ?? [])].find(
+      (b) => b.textContent?.trim() === "Archive product",
+    );
+    await act(async () => {
+      confirmButton?.click();
+    });
+    await flushUi();
+
+    expect(archivedCalled).toBe(true);
+
+    await act(async () => {
+      root.unmount();
+    });
+  });
+
+  test("toggles variant archive state locally and submits archived flags on Save, including archiving all variants", async () => {
+    let submittedBody: Record<string, unknown> | null = null;
+    const calls: string[] = [];
+
+    vi.stubGlobal(
+      "fetch",
+      vi.fn((input: RequestInfo | URL, init?: RequestInit) => {
+        const url =
+          typeof input === "string" ? input : input instanceof URL ? input.href : input.url;
+        const method = init?.method?.toUpperCase() ?? "GET";
+        calls.push(`${method} ${url}`);
+        if (url.endsWith("/api/v1/staff/session"))
+          return Promise.resolve(jsonResponse(adminSession));
+        if (url.endsWith("/api/v1/staff/categories"))
+          return Promise.resolve(jsonResponse(sampleCategories));
+        if (url.endsWith("/api/v1/staff/products/55/links"))
+          return Promise.resolve(jsonResponse({ items: [] }));
+        if (url.endsWith("/api/v1/staff/products/55") && method === "PATCH") {
+          submittedBody = JSON.parse(typeof init?.body === "string" ? init.body : "{}") as Record<
+            string,
+            unknown
+          >;
+          return Promise.resolve(jsonResponse(twoVariantProduct));
+        }
+        if (url.endsWith("/api/v1/staff/products/55"))
+          return Promise.resolve(jsonResponse(twoVariantProduct));
+        if (url.includes("/api/v1/staff/products"))
+          return Promise.resolve(
+            jsonResponse({ items: [], page: 0, size: 20, totalItems: 0, totalPages: 0 }),
+          );
+        return Promise.resolve(jsonResponse({ code: "NOT_FOUND" }, 404));
+      }),
+    );
+
+    const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+    const router = createRouter({
+      routeTree,
+      history: createMemoryHistory({ initialEntries: ["/products/55/edit"] }),
+      context: { queryClient },
+    });
+    const container = document.createElement("div");
+    document.body.appendChild(container);
+    const root = createRoot(container);
+
+    await act(async () => {
+      root.render(
+        <QueryClientProvider client={queryClient}>
+          <RouterProvider router={router} />
+        </QueryClientProvider>,
+      );
+    });
+    await flushUi();
+
+    const archiveWhite = container.querySelector<HTMLButtonElement>(
+      'button[aria-label="Archive White"]',
+    );
+    const archiveBlack = container.querySelector<HTMLButtonElement>(
+      'button[aria-label="Archive Black"]',
+    );
+    expect(archiveWhite).not.toBeNull();
+    expect(archiveBlack).not.toBeNull();
+
+    // Archive both variants locally — no API call happens until Save.
+    const callsBeforeToggle = calls.length;
+    await act(async () => {
+      archiveWhite?.click();
+      archiveBlack?.click();
+    });
+    await flushUi();
+
+    expect(calls.length).toBe(callsBeforeToggle);
+    expect(container.querySelector<HTMLInputElement>("#product-variant-price-0")?.disabled).toBe(
+      true,
+    );
+    expect(container.querySelector<HTMLInputElement>("#product-variant-price-1")?.disabled).toBe(
+      true,
+    );
+    expect(
+      container.querySelector<HTMLButtonElement>('button[aria-label="Unarchive Black"]'),
+    ).not.toBeNull();
+
+    // Save sends archived: true on both variants while preserving the option.
+    await act(async () => {
+      const form = container.querySelector("form");
+      form?.dispatchEvent(new Event("submit", { bubbles: true, cancelable: true }));
+    });
+    await flushUi();
+
+    expect(submittedBody).toMatchObject({
+      options: [{ name: "Color", values: ["Black", "White"] }],
+      variants: [
+        { optionValues: [{ optionName: "Color", value: "Black" }], price: "5.00", archived: true },
+        { optionValues: [{ optionName: "Color", value: "White" }], price: "5.50", archived: true },
+      ],
+    });
+
+    await act(async () => {
+      root.unmount();
+    });
+  });
+
+  test("shows Archived badge, Unarchive callout (with 409 feedback), disabled variant Unarchive, and read-only removed-option archived variants", async () => {
+    const archivedProduct: ProductDetail = {
+      ...twoVariantProduct,
+      isActive: false,
+      variants: [twoVariantProduct.variants[0]],
+      archivedVariants: [
+        {
+          ...twoVariantProduct.variants[1],
+          isActive: false,
+        },
+        {
+          id: 199,
+          price: "4.00",
+          stockOnHand: 0,
+          isActive: false,
+          optionValues: [{ optionId: 1, optionName: "Color", optionValueId: 99, value: "Red" }],
+        },
+      ],
+    };
+
+    let unarchiveCalls = 0;
+    vi.stubGlobal(
+      "fetch",
+      vi.fn((input: RequestInfo | URL, init?: RequestInit) => {
+        const url =
+          typeof input === "string" ? input : input instanceof URL ? input.href : input.url;
+        const method = init?.method?.toUpperCase() ?? "GET";
+        if (url.endsWith("/api/v1/staff/session"))
+          return Promise.resolve(jsonResponse(adminSession));
+        if (url.endsWith("/api/v1/staff/categories"))
+          return Promise.resolve(jsonResponse(sampleCategories));
+        if (url.endsWith("/api/v1/staff/products/55/links"))
+          return Promise.resolve(jsonResponse({ items: [] }));
+        if (url.endsWith("/api/v1/staff/products/55/unarchive") && method === "POST") {
+          unarchiveCalls += 1;
+          return Promise.resolve(
+            jsonResponse(
+              {
+                status: 409,
+                code: "CATEGORY_ARCHIVED",
+                detail: "Unarchive or change the product's category first.",
+              },
+              409,
+            ),
+          );
+        }
+        if (url.endsWith("/api/v1/staff/products/55"))
+          return Promise.resolve(jsonResponse(archivedProduct));
+        return Promise.resolve(jsonResponse({ code: "NOT_FOUND" }, 404));
+      }),
+    );
+
+    const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+    const router = createRouter({
+      routeTree,
+      history: createMemoryHistory({ initialEntries: ["/products/55/edit"] }),
+      context: { queryClient },
+    });
+    const container = document.createElement("div");
+    document.body.appendChild(container);
+    const root = createRoot(container);
+
+    await act(async () => {
+      root.render(
+        <QueryClientProvider client={queryClient}>
+          <RouterProvider router={router} />
+        </QueryClientProvider>,
+      );
+    });
+    await flushUi();
+
+    // Header has Archived badge beside h1, and archived banner has Unarchive product button.
+    const header = container.querySelector("header");
+    expect(header?.textContent).toContain("Edit Braided Cable");
+    expect(header?.textContent).toContain("Archived");
+    expect(container.textContent).toContain("This product is archived");
+
+    // In-matrix archived variant (White) has Unarchive disabled while product is archived.
+    const unarchiveWhite = container.querySelector<HTMLButtonElement>(
+      'button[aria-label="Unarchive White"]',
+    );
+    expect(unarchiveWhite?.disabled).toBe(true);
+
+    // Removed-option archived variant (Red) appears in read-only Archived variants card with no Unarchive button.
+    expect(container.textContent).toContain("Archived variants");
+    expect(container.textContent).toContain("Red");
+    expect(container.querySelector('button[aria-label="Unarchive Red"]')).toBeNull();
+
+    // Clicking Unarchive product sends POST and displays CATEGORY_ARCHIVED error cleanly.
+    const unarchiveProductBtn = [...container.querySelectorAll("button")].find(
+      (b) => b.textContent?.trim() === "Unarchive product",
+    );
+    expect(unarchiveProductBtn).toBeDefined();
+    await act(async () => {
+      unarchiveProductBtn?.click();
+    });
+    await flushUi();
+
+    expect(unarchiveCalls).toBe(1);
+    expect(container.textContent).toContain("category is archived");
 
     await act(async () => {
       root.unmount();

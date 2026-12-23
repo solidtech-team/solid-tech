@@ -21,6 +21,7 @@ const sampleProduct: ProductDetail = {
   options: [],
   photos: [],
   variants: [{ id: 10, price: "25.00", stockOnHand: 4, isActive: true, optionValues: [] }],
+  archivedVariants: [],
 };
 
 const sampleLinks: ProductLink[] = [

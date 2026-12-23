@@ -124,6 +124,10 @@ export const problemMessages: Record<string, Message> = {
     title: "That category is archived.",
     description: "Pick another category, or unarchive it first.",
   },
+  PRODUCT_ARCHIVED: {
+    title: "This product is archived.",
+    description: "Unarchive the product before bringing a variant back on sale.",
+  },
   PRODUCT_SLUG_CONFLICT: {
     title: "That product name was just taken.",
     description: "Try saving again.",
