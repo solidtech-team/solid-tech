@@ -100,17 +100,19 @@ export function CnyTopupsPage() {
 
       {data ? (
         <>
+          {/* Money values don't fit two to a row on a phone, so each figure takes a full row. */}
           <FigureStrip label="CNY balance summary">
             <FigureItem
               label="CNY balance"
               value={formatCny(data.balance.cnyBalance)}
               footnote="Available in Alipay"
+              className="max-md:col-span-2"
             />
             <FigureItem
               label="USD value"
               value={formatUsd(data.balance.usdValue)}
               footnote="Cost of remaining CNY"
-              className="border-l"
+              className="max-md:col-span-2 max-md:border-t md:border-l"
             />
             <FigureItem
               label="Average rate"

@@ -7,14 +7,12 @@ export function formatCount(count: number): string {
 
 /** The API's decimal string as shown on screen: "1234.00" -> "$1,234.00". Never a number. */
 export function formatUsd(amount: string): string {
-  const negative = amount.startsWith("-");
-  const [dollars, cents] = (negative ? amount.slice(1) : amount).split(".");
-  return `${negative ? "-" : ""}$${withCommas(dollars)}${cents ? `.${cents}` : ""}`;
+  const [dollars, cents] = amount.split(".");
+  return `$${withCommas(dollars)}${cents ? `.${cents}` : ""}`;
 }
 
 /** The API's decimal string as shown on screen: "1234.00" -> "¥1,234.00". Never a number. */
 export function formatCny(amount: string): string {
-  const negative = amount.startsWith("-");
-  const [yuan, fen] = (negative ? amount.slice(1) : amount).split(".");
-  return `${negative ? "-" : ""}¥${withCommas(yuan)}${fen ? `.${fen}` : ""}`;
+  const [yuan, fen] = amount.split(".");
+  return `¥${withCommas(yuan)}${fen ? `.${fen}` : ""}`;
 }
