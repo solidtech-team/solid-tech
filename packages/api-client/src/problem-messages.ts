@@ -184,6 +184,22 @@ export const problemMessages: Record<string, Message> = {
     title: "This top-up can't be edited anymore.",
     description: "A China order was already saved after it, so its rate is locked.",
   },
+  INSUFFICIENT_CNY_BALANCE: {
+    title: "Not enough CNY balance.",
+    description: "Add a CNY top-up, then save the order again.",
+  },
+  CHINA_ORDER_DUPLICATE_NO: {
+    title: "This order number is already recorded.",
+    description: "Check the platform order number, or open the existing order.",
+  },
+  CHINA_ORDER_DUPLICATE_VARIANT: {
+    title: "The same variant appears more than once.",
+    description: "Combine duplicate lines into one row, then try again.",
+  },
+  CHINA_ORDER_LINK_MISMATCH: {
+    title: "That product link doesn't match this line.",
+    description: "Pick a link for the same product, variant and platform, or leave it blank.",
+  },
   INTERNAL_ERROR: unexpected,
 };
 

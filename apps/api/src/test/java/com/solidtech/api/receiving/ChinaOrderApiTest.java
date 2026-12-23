@@ -1,0 +1,802 @@
+package com.solidtech.api.receiving;
+
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.csrf;
+
+import com.solidtech.api.TestDatabase;
+import jakarta.servlet.http.Cookie;
+import java.util.List;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+import java.util.concurrent.Future;
+import java.util.concurrent.TimeUnit;
+import org.junit.jupiter.api.AfterEach;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
+import org.springframework.context.annotation.Import;
+import org.springframework.dao.DataIntegrityViolationException;
+import org.springframework.http.HttpStatus;
+import org.springframework.http.MediaType;
+import org.springframework.jdbc.core.simple.JdbcClient;
+import org.springframework.security.crypto.password.PasswordEncoder;
+import org.springframework.test.web.servlet.assertj.MockMvcTester;
+import org.springframework.test.web.servlet.assertj.MvcTestResult;
+import tools.jackson.databind.JsonNode;
+import tools.jackson.databind.json.JsonMapper;
+
+/**
+ * RCV-5 (#127): admin-only China orders, locked CNY/USD average rate, CNY balance checks under the
+ * balance lock, link validation, and dual-DB schema CHECKs. Runs against both PostgreSQL and Oracle
+ * 23ai.
+ */
+@SpringBootTest
+@AutoConfigureMockMvc
+@Import(TestDatabase.class)
+class ChinaOrderApiTest {
+
+    private static final String SESSION = "/api/v1/staff/session";
+    private static final String TOPUPS = "/api/v1/staff/cny-topups";
+    private static final String ORDERS = "/api/v1/staff/china-orders";
+    private static final String SESSION_COOKIE = "SESSION";
+    // Test-only passwords for throwaway accounts in a throwaway database.
+    private static final String ADMIN_PASSWORD = "Shelf-Blue-41";
+    private static final String EMPLOYEE_PASSWORD = "Counter-Desk-62";
+
+    @Autowired MockMvcTester mvc;
+    @Autowired JdbcClient jdbc;
+    @Autowired PasswordEncoder passwordEncoder;
+    @Autowired JsonMapper jsonMapper;
+
+    private Long adminId;
+    private Cookie adminSession;
+    private Cookie employeeSession;
+    private Long mouseProductId;
+    private Long mouseBlackVariantId;
+    private Long mouseWhiteVariantId;
+    private Long keyboardProductId;
+    private Long keyboardVariantId;
+
+    @BeforeEach
+    void setUp() throws Exception {
+        adminId = insertStaff("Chanthy Admin", "chanthy", ADMIN_PASSWORD, "admin");
+        insertStaff("Sophea Chan", "sophea", EMPLOYEE_PASSWORD, "employee");
+        adminSession = sessionCookie(signIn("chanthy", ADMIN_PASSWORD));
+        employeeSession = sessionCookie(signIn("sophea", EMPLOYEE_PASSWORD));
+
+        Long categoryId = createCategory("Accessories");
+        JsonNode mouse =
+                createProductWithColors(categoryId, "Smallwolf Mouse", "25.00", "Black", "White");
+        mouseProductId = mouse.get("id").asLong();
+        mouseBlackVariantId = mouse.get("variants").get(0).get("id").asLong();
+        mouseWhiteVariantId = mouse.get("variants").get(1).get("id").asLong();
+
+        JsonNode keyboard =
+                createProductWithColors(categoryId, "Compact Keyboard", "45.00", "Black");
+        keyboardProductId = keyboard.get("id").asLong();
+        keyboardVariantId = keyboard.get("variants").get(0).get("id").asLong();
+    }
+
+    @AfterEach
+    void cleanUp() {
+        jdbc.sql("delete from china_tracking_numbers").update();
+        jdbc.sql("delete from china_order_items").update();
+        jdbc.sql("delete from china_orders").update();
+        jdbc.sql("delete from cny_topups").update();
+        jdbc.sql("delete from product_links").update();
+        jdbc.sql("delete from variant_option_values").update();
+        jdbc.sql("delete from option_values").update();
+        jdbc.sql("delete from product_options").update();
+        jdbc.sql("delete from product_variants").update();
+        jdbc.sql("delete from products").update();
+        jdbc.sql("delete from categories").update();
+        jdbc.sql("delete from spring_session").update();
+        jdbc.sql("delete from staff").update();
+    }
+
+    // AC2 + AC3: exact worked example from docs/business-flow.md, rate locked against later
+    // top-ups,
+    // and saving a China order locks earlier top-ups from editing.
+    @Test
+    void workedExampleLocksExactAverageRateAndNeverChangesAfterLaterTopup() throws Exception {
+        Long firstTopupId = createTopup("2026-12-10", "500.00", "3280.00");
+
+        MvcTestResult spentOrder =
+                mvc.post()
+                        .uri(ORDERS)
+                        .cookie(adminSession)
+                        .with(csrf())
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(
+                                """
+                                {
+                                  "platform": "pinduoduo",
+                                  "platformOrderNo": "261210-1000001",
+                                  "orderedOn": "2026-12-11",
+                                  "items": [
+                                    { "variantId": %d, "quantity": 100, "unitPriceCny": "30.00" }
+                                  ]
+                                }
+                                """
+                                        .formatted(mouseBlackVariantId))
+                        .exchange();
+
+        assertThat(spentOrder)
+                .hasStatus(HttpStatus.CREATED)
+                .bodyJson()
+                .isLenientlyEqualTo(
+                        """
+                        {
+                          "platform": "pinduoduo",
+                          "platformOrderNo": "261210-1000001",
+                          "status": "ordered",
+                          "cnyPerUsd": "6.560000",
+                          "subtotalCny": "3000.00",
+                          "chinaShippingCny": null,
+                          "totalCny": "3000.00",
+                          "totalUsd": "457.32"
+                        }
+                        """);
+
+        // Earlier top-up is now locked because a China order was saved after it.
+        var editLockedTopup =
+                mvc.patch()
+                        .uri(TOPUPS + "/{id}", firstTopupId)
+                        .cookie(adminSession)
+                        .with(csrf())
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(
+                                """
+                                {
+                                  "toppedUpOn": "2026-12-10",
+                                  "usdAmount": "510.00",
+                                  "cnyAmount": "3300.00"
+                                }
+                                """);
+        assertThat(editLockedTopup)
+                .hasStatus(HttpStatus.CONFLICT)
+                .bodyJson()
+                .extractingPath("$.code")
+                .isEqualTo("CNY_TOPUP_LOCKED");
+
+        // Second top-up: $300 -> ¥2,070. Balance becomes ¥2,350 worth $342.68 -> rate 6.857710.
+        createTopup("2026-12-12", "300.00", "2070.00");
+
+        MvcTestResult nextOrder =
+                mvc.post()
+                        .uri(ORDERS)
+                        .cookie(adminSession)
+                        .with(csrf())
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(
+                                """
+                                {
+                                  "platform": "taobao",
+                                  "platformOrderNo": "TB-261212-002",
+                                  "orderedOn": "2026-12-12",
+                                  "items": [
+                                    { "variantId": %d, "quantity": 10, "unitPriceCny": "100.00" }
+                                  ]
+                                }
+                                """
+                                        .formatted(keyboardVariantId))
+                        .exchange();
+
+        assertThat(nextOrder)
+                .hasStatus(HttpStatus.CREATED)
+                .bodyJson()
+                .isLenientlyEqualTo(
+                        """
+                        {
+                          "platform": "taobao",
+                          "platformOrderNo": "TB-261212-002",
+                          "status": "ordered",
+                          "cnyPerUsd": "6.857710",
+                          "subtotalCny": "1000.00",
+                          "totalCny": "1000.00",
+                          "totalUsd": "145.82"
+                        }
+                        """);
+
+        // Later top-up at a very different rate must never alter the saved orders' rates.
+        createTopup("2026-12-15", "200.00", "1500.00");
+
+        MvcTestResult list = mvc.get().uri(ORDERS).cookie(adminSession).exchange();
+        assertThat(list).hasStatusOk();
+        JsonNode listed = jsonMapper.readTree(list.getResponse().getContentAsString());
+        assertThat(listed.get("items")).hasSize(2);
+        assertThat(listed.get("items").get(0).get("platformOrderNo").asText())
+                .isEqualTo("TB-261212-002");
+        assertThat(listed.get("items").get(0).get("cnyPerUsd").asText()).isEqualTo("6.857710");
+        assertThat(listed.get("items").get(0).get("totalUsd").asText()).isEqualTo("145.82");
+        assertThat(listed.get("items").get(1).get("platformOrderNo").asText())
+                .isEqualTo("261210-1000001");
+        assertThat(listed.get("items").get(1).get("cnyPerUsd").asText()).isEqualTo("6.560000");
+        assertThat(listed.get("items").get(1).get("totalUsd").asText()).isEqualTo("457.32");
+    }
+
+    // AC4: order costing more than CNY balance (lines + China shipping) is refused with 409.
+    @Test
+    void orderExceedingCnyBalanceIncludingChinaShippingIsRefusedWith409() throws Exception {
+        createTopup("2026-12-20", "100.00", "650.00");
+
+        var tooCostly =
+                mvc.post()
+                        .uri(ORDERS)
+                        .cookie(adminSession)
+                        .with(csrf())
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(
+                                """
+                                {
+                                  "platform": "pinduoduo",
+                                  "platformOrderNo": "PDD-OVER-1",
+                                  "orderedOn": "2026-12-21",
+                                  "chinaShippingCny": "15.00",
+                                  "items": [
+                                    { "variantId": %d, "quantity": 10, "unitPriceCny": "64.00" }
+                                  ]
+                                }
+                                """
+                                        .formatted(mouseBlackVariantId));
+
+        assertThat(tooCostly)
+                .hasStatus(HttpStatus.CONFLICT)
+                .bodyJson()
+                .extractingPath("$.code")
+                .isEqualTo("INSUFFICIENT_CNY_BALANCE");
+
+        // After adding a top-up, the same order saves at the updated average rate.
+        createTopup("2026-12-21", "100.00", "700.00");
+
+        var saved =
+                mvc.post()
+                        .uri(ORDERS)
+                        .cookie(adminSession)
+                        .with(csrf())
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(
+                                """
+                                {
+                                  "platform": "pinduoduo",
+                                  "platformOrderNo": "PDD-OVER-1",
+                                  "orderedOn": "2026-12-21",
+                                  "chinaShippingCny": "15.00",
+                                  "items": [
+                                    { "variantId": %d, "quantity": 10, "unitPriceCny": "64.00" }
+                                  ]
+                                }
+                                """
+                                        .formatted(mouseBlackVariantId));
+
+        assertThat(saved)
+                .hasStatus(HttpStatus.CREATED)
+                .bodyJson()
+                .isLenientlyEqualTo(
+                        """
+                        {
+                          "subtotalCny": "640.00",
+                          "chinaShippingCny": "15.00",
+                          "totalCny": "655.00",
+                          "cnyPerUsd": "6.750000"
+                        }
+                        """);
+    }
+
+    // AC7 + AC8: duplicate variant -> 400; duplicate (platform, platform_order_no) -> 409.
+    @Test
+    void duplicateVariantReturns400AndDuplicatePlatformOrderNoReturns409() throws Exception {
+        createTopup("2026-12-20", "500.00", "3280.00");
+
+        var duplicateVariant =
+                mvc.post()
+                        .uri(ORDERS)
+                        .cookie(adminSession)
+                        .with(csrf())
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(
+                                """
+                                {
+                                  "platform": "alibaba_1688",
+                                  "platformOrderNo": "1688-DUP-VAR",
+                                  "orderedOn": "2026-12-21",
+                                  "items": [
+                                    { "variantId": %d, "quantity": 2, "unitPriceCny": "50.00" },
+                                    { "variantId": %d, "quantity": 3, "unitPriceCny": "50.00" }
+                                  ]
+                                }
+                                """
+                                        .formatted(mouseBlackVariantId, mouseBlackVariantId));
+
+        assertThat(duplicateVariant)
+                .hasStatus(HttpStatus.BAD_REQUEST)
+                .bodyJson()
+                .extractingPath("$.code")
+                .isEqualTo("CHINA_ORDER_DUPLICATE_VARIANT");
+
+        var first =
+                mvc.post()
+                        .uri(ORDERS)
+                        .cookie(adminSession)
+                        .with(csrf())
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(
+                                """
+                                {
+                                  "platform": "alibaba_1688",
+                                  "platformOrderNo": "1688-9988",
+                                  "orderedOn": "2026-12-21",
+                                  "items": [
+                                    { "variantId": %d, "quantity": 2, "unitPriceCny": "50.00" }
+                                  ]
+                                }
+                                """
+                                        .formatted(mouseBlackVariantId));
+        assertThat(first).hasStatus(HttpStatus.CREATED);
+
+        var duplicateSamePlatform =
+                mvc.post()
+                        .uri(ORDERS)
+                        .cookie(adminSession)
+                        .with(csrf())
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(
+                                """
+                                {
+                                  "platform": "alibaba_1688",
+                                  "platformOrderNo": "1688-9988",
+                                  "orderedOn": "2026-12-21",
+                                  "items": [
+                                    { "variantId": %d, "quantity": 1, "unitPriceCny": "50.00" }
+                                  ]
+                                }
+                                """
+                                        .formatted(mouseBlackVariantId));
+        assertThat(duplicateSamePlatform)
+                .hasStatus(HttpStatus.CONFLICT)
+                .bodyJson()
+                .extractingPath("$.code")
+                .isEqualTo("CHINA_ORDER_DUPLICATE_NO");
+
+        // Same order number on a different platform is allowed.
+        var sameNoOtherPlatform =
+                mvc.post()
+                        .uri(ORDERS)
+                        .cookie(adminSession)
+                        .with(csrf())
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(
+                                """
+                                {
+                                  "platform": "taobao",
+                                  "platformOrderNo": "1688-9988",
+                                  "orderedOn": "2026-12-21",
+                                  "items": [
+                                    { "variantId": %d, "quantity": 1, "unitPriceCny": "50.00" }
+                                  ]
+                                }
+                                """
+                                        .formatted(mouseBlackVariantId));
+        assertThat(sameNoOtherPlatform).hasStatus(HttpStatus.CREATED);
+    }
+
+    // AC10: line link must match product, platform, and optional variant scope (400).
+    @Test
+    void productLinkValidationChecksProductPlatformAndVariantScope() throws Exception {
+        createTopup("2026-12-20", "500.00", "3280.00");
+
+        Long mouseTaobaoProductLink =
+                createProductLink(mouseProductId, null, "taobao", "https://item.taobao.com/m1");
+        Long mouseBlackOnlyLink =
+                createProductLink(
+                        mouseProductId,
+                        mouseBlackVariantId,
+                        "taobao",
+                        "https://item.taobao.com/m2");
+        Long keyboardTaobaoLink =
+                createProductLink(keyboardProductId, null, "taobao", "https://item.taobao.com/k1");
+
+        // Wrong product -> 400
+        var wrongProduct =
+                mvc.post()
+                        .uri(ORDERS)
+                        .cookie(adminSession)
+                        .with(csrf())
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(
+                                """
+                                {
+                                  "platform": "taobao",
+                                  "platformOrderNo": "TB-LINK-1",
+                                  "orderedOn": "2026-12-21",
+                                  "items": [
+                                    {
+                                      "variantId": %d,
+                                      "productLinkId": %d,
+                                      "quantity": 1,
+                                      "unitPriceCny": "50.00"
+                                    }
+                                  ]
+                                }
+                                """
+                                        .formatted(mouseBlackVariantId, keyboardTaobaoLink));
+        assertThat(wrongProduct)
+                .hasStatus(HttpStatus.BAD_REQUEST)
+                .bodyJson()
+                .extractingPath("$.code")
+                .isEqualTo("CHINA_ORDER_LINK_MISMATCH");
+
+        // Wrong platform -> 400
+        var wrongPlatform =
+                mvc.post()
+                        .uri(ORDERS)
+                        .cookie(adminSession)
+                        .with(csrf())
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(
+                                """
+                                {
+                                  "platform": "pinduoduo",
+                                  "platformOrderNo": "PDD-LINK-1",
+                                  "orderedOn": "2026-12-21",
+                                  "items": [
+                                    {
+                                      "variantId": %d,
+                                      "productLinkId": %d,
+                                      "quantity": 1,
+                                      "unitPriceCny": "50.00"
+                                    }
+                                  ]
+                                }
+                                """
+                                        .formatted(mouseBlackVariantId, mouseTaobaoProductLink));
+        assertThat(wrongPlatform)
+                .hasStatus(HttpStatus.BAD_REQUEST)
+                .bodyJson()
+                .extractingPath("$.code")
+                .isEqualTo("CHINA_ORDER_LINK_MISMATCH");
+
+        // Variant-specific link attached to a different variant of the same product -> 400
+        var wrongVariantScope =
+                mvc.post()
+                        .uri(ORDERS)
+                        .cookie(adminSession)
+                        .with(csrf())
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(
+                                """
+                                {
+                                  "platform": "taobao",
+                                  "platformOrderNo": "TB-LINK-2",
+                                  "orderedOn": "2026-12-21",
+                                  "items": [
+                                    {
+                                      "variantId": %d,
+                                      "productLinkId": %d,
+                                      "quantity": 1,
+                                      "unitPriceCny": "50.00"
+                                    }
+                                  ]
+                                }
+                                """
+                                        .formatted(mouseWhiteVariantId, mouseBlackOnlyLink));
+        assertThat(wrongVariantScope)
+                .hasStatus(HttpStatus.BAD_REQUEST)
+                .bodyJson()
+                .extractingPath("$.code")
+                .isEqualTo("CHINA_ORDER_LINK_MISMATCH");
+
+        // Valid product-wide + variant-specific links succeed.
+        var validOrder =
+                mvc.post()
+                        .uri(ORDERS)
+                        .cookie(adminSession)
+                        .with(csrf())
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(
+                                """
+                                {
+                                  "platform": "taobao",
+                                  "platformOrderNo": "TB-LINK-OK",
+                                  "orderedOn": "2026-12-21",
+                                  "items": [
+                                    {
+                                      "variantId": %d,
+                                      "productLinkId": %d,
+                                      "quantity": 2,
+                                      "unitPriceCny": "40.00"
+                                    },
+                                    {
+                                      "variantId": %d,
+                                      "productLinkId": %d,
+                                      "quantity": 3,
+                                      "unitPriceCny": "42.00"
+                                    }
+                                  ]
+                                }
+                                """
+                                        .formatted(
+                                                mouseBlackVariantId,
+                                                mouseBlackOnlyLink,
+                                                mouseWhiteVariantId,
+                                                mouseTaobaoProductLink));
+        assertThat(validOrder)
+                .hasStatus(HttpStatus.CREATED)
+                .bodyJson()
+                .isLenientlyEqualTo(
+                        """
+                        {
+                          "subtotalCny": "206.00",
+                          "items": [
+                            { "variantId": %d, "productLinkUrl": "https://item.taobao.com/m2", "lineTotalCny": "80.00" },
+                            { "variantId": %d, "productLinkUrl": "https://item.taobao.com/m1", "lineTotalCny": "126.00" }
+                          ]
+                        }
+                        """
+                                .formatted(mouseBlackVariantId, mouseWhiteVariantId));
+    }
+
+    // AC9: admin only (employee gets 403, unauthenticated gets 401).
+    @Test
+    void employeeGets403AndUnauthenticatedGets401() {
+        assertThat(mvc.get().uri(ORDERS).cookie(employeeSession))
+                .hasStatus(HttpStatus.FORBIDDEN)
+                .bodyJson()
+                .extractingPath("$.code")
+                .isEqualTo("FORBIDDEN");
+
+        assertThat(
+                        mvc.post()
+                                .uri(ORDERS)
+                                .cookie(employeeSession)
+                                .with(csrf())
+                                .contentType(MediaType.APPLICATION_JSON)
+                                .content(
+                                        """
+                                        {
+                                          "platform": "taobao",
+                                          "platformOrderNo": "TB-EMP",
+                                          "orderedOn": "2026-12-21",
+                                          "items": [
+                                            { "variantId": %d, "quantity": 1, "unitPriceCny": "10.00" }
+                                          ]
+                                        }
+                                        """
+                                                .formatted(mouseBlackVariantId)))
+                .hasStatus(HttpStatus.FORBIDDEN)
+                .bodyJson()
+                .extractingPath("$.code")
+                .isEqualTo("FORBIDDEN");
+
+        assertThat(mvc.get().uri(ORDERS))
+                .hasStatus(HttpStatus.UNAUTHORIZED)
+                .bodyJson()
+                .extractingPath("$.code")
+                .isEqualTo("UNAUTHENTICATED");
+    }
+
+    // AC11: concurrent orders serialized under cny_balance_lock cannot overdraw the balance.
+    @Test
+    void concurrentOrdersUnderBalanceLockCannotOverdrawBalance() throws Exception {
+        createTopup("2026-12-20", "100.00", "650.00");
+
+        CountDownLatch ready = new CountDownLatch(2);
+        CountDownLatch start = new CountDownLatch(1);
+        ExecutorService pool = Executors.newFixedThreadPool(2);
+        try {
+            Future<Integer> first =
+                    pool.submit(() -> {
+                        ready.countDown();
+                        start.await(5, TimeUnit.SECONDS);
+                        return postOrderStatus("CONC-1", "400.00");
+                    });
+            Future<Integer> second =
+                    pool.submit(() -> {
+                        ready.countDown();
+                        start.await(5, TimeUnit.SECONDS);
+                        return postOrderStatus("CONC-2", "400.00");
+                    });
+
+            assertThat(ready.await(5, TimeUnit.SECONDS)).isTrue();
+            start.countDown();
+
+            List<Integer> statuses =
+                    List.of(first.get(15, TimeUnit.SECONDS), second.get(15, TimeUnit.SECONDS));
+            assertThat(statuses).containsExactlyInAnyOrder(201, 409);
+        } finally {
+            pool.shutdownNow();
+        }
+    }
+
+    // AC12: database CHECK constraints hold on both PostgreSQL and Oracle.
+    @Test
+    void databaseCheckConstraintsHold() {
+        assertThatThrownBy(() ->
+                        jdbc.sql(
+                                        """
+                                        insert into china_orders (platform, platform_order_no, status, ordered_on, cny_per_usd, created_by)
+                                        values ('taobao', 'BAD-RATE', 'ordered', date '2026-12-21', 0, :adminId)
+                                        """)
+                                .param("adminId", adminId)
+                                .update())
+                .isInstanceOf(DataIntegrityViolationException.class);
+
+        assertThatThrownBy(() ->
+                        jdbc.sql(
+                                        """
+                                        insert into china_orders (platform, platform_order_no, status, ordered_on, cny_per_usd, china_shipping_cny, created_by)
+                                        values ('taobao', 'BAD-SHIP', 'ordered', date '2026-12-21', 6.500000, -1.00, :adminId)
+                                        """)
+                                .param("adminId", adminId)
+                                .update())
+                .isInstanceOf(DataIntegrityViolationException.class);
+    }
+
+    private int postOrderStatus(String orderNo, String unitPriceCny) {
+        MvcTestResult result =
+                mvc.post()
+                        .uri(ORDERS)
+                        .cookie(adminSession)
+                        .with(csrf())
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(
+                                """
+                                {
+                                  "platform": "taobao",
+                                  "platformOrderNo": "%s",
+                                  "orderedOn": "2026-12-21",
+                                  "items": [
+                                    { "variantId": %d, "quantity": 1, "unitPriceCny": "%s" }
+                                  ]
+                                }
+                                """
+                                        .formatted(orderNo, mouseBlackVariantId, unitPriceCny))
+                        .exchange();
+        return result.getResponse().getStatus();
+    }
+
+    private Long createTopup(String date, String usd, String cny) throws Exception {
+        MvcTestResult result =
+                mvc.post()
+                        .uri(TOPUPS)
+                        .cookie(adminSession)
+                        .with(csrf())
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(
+                                """
+                                {
+                                  "toppedUpOn": "%s",
+                                  "usdAmount": "%s",
+                                  "cnyAmount": "%s"
+                                }
+                                """
+                                        .formatted(date, usd, cny))
+                        .exchange();
+        assertThat(result).hasStatus(HttpStatus.CREATED);
+        return jsonMapper.readTree(result.getResponse().getContentAsString()).get("id").asLong();
+    }
+
+    private Long createProductLink(Long productId, Long variantId, String platform, String url)
+            throws Exception {
+        String variantPart = variantId != null ? "\"variantId\": " + variantId + "," : "";
+        MvcTestResult result =
+                mvc.post()
+                        .uri("/api/v1/staff/products/{productId}/links", productId)
+                        .cookie(adminSession)
+                        .with(csrf())
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(
+                                """
+                                {
+                                  %s
+                                  "platform": "%s",
+                                  "url": "%s"
+                                }
+                                """
+                                        .formatted(variantPart, platform, url))
+                        .exchange();
+        assertThat(result).hasStatus(HttpStatus.CREATED);
+        return jsonMapper.readTree(result.getResponse().getContentAsString()).get("id").asLong();
+    }
+
+    private Long insertStaff(String fullName, String username, String password, String role) {
+        jdbc.sql(
+                        """
+                        insert into staff (full_name, username, password_hash, role, is_active, must_change_password)
+                        values (:fullName, :username, :hash, :role, true, false)
+                        """)
+                .param("fullName", fullName)
+                .param("username", username)
+                .param("hash", passwordEncoder.encode(password))
+                .param("role", role)
+                .update();
+        return jdbc.sql("select id from staff where username = :username")
+                .param("username", username)
+                .query(Long.class)
+                .single();
+    }
+
+    private MvcTestResult signIn(String username, String password) {
+        MvcTestResult result =
+                mvc.post()
+                        .uri(SESSION)
+                        .with(csrf())
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(
+                                """
+                                {"username": "%s", "password": "%s"}
+                                """
+                                        .formatted(username, password))
+                        .exchange();
+        assertThat(result).hasStatusOk();
+        return result;
+    }
+
+    private static Cookie sessionCookie(MvcTestResult result) {
+        Cookie cookie = result.getResponse().getCookie(SESSION_COOKIE);
+        assertThat(cookie).isNotNull();
+        return cookie;
+    }
+
+    private Long createCategory(String name) throws Exception {
+        MvcTestResult result =
+                mvc.post()
+                        .uri("/api/v1/staff/categories")
+                        .cookie(adminSession)
+                        .with(csrf())
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(
+                                """
+                                {"name": "%s"}
+                                """
+                                        .formatted(name))
+                        .exchange();
+        assertThat(result).hasStatus(HttpStatus.CREATED);
+        return jsonMapper.readTree(result.getResponse().getContentAsString()).get("id").asLong();
+    }
+
+    private JsonNode createProductWithColors(
+            Long categoryId, String name, String price, String... colors) throws Exception {
+        StringBuilder values = new StringBuilder();
+        StringBuilder variants = new StringBuilder();
+        for (int i = 0; i < colors.length; i++) {
+            if (i > 0) {
+                values.append(", ");
+                variants.append(", ");
+            }
+            values.append("\"").append(colors[i]).append("\"");
+            variants.append(
+                    """
+                    {
+                      "optionValues": [{ "optionName": "Color", "value": "%s" }],
+                      "price": "%s"
+                    }
+                    """
+                            .formatted(colors[i], price));
+        }
+        MvcTestResult result =
+                mvc.post()
+                        .uri("/api/v1/staff/products")
+                        .cookie(adminSession)
+                        .with(csrf())
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(
+                                """
+                                {
+                                  "name": "%s",
+                                  "categoryId": %d,
+                                  "warrantyDays": 180,
+                                  "options": [{ "name": "Color", "values": [%s] }],
+                                  "variants": [%s]
+                                }
+                                """
+                                        .formatted(name, categoryId, values, variants))
+                        .exchange();
+        assertThat(result).hasStatus(HttpStatus.CREATED);
+        return jsonMapper.readTree(result.getResponse().getContentAsString());
+    }
+}

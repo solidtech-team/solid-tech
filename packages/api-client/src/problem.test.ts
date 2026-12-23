@@ -256,6 +256,26 @@ describe("problemNotice", () => {
       title: "This top-up can't be edited anymore.",
       description: "A China order was already saved after it, so its rate is locked.",
     });
+    expect(problemNotice(problem("INSUFFICIENT_CNY_BALANCE", 409))).toEqual({
+      kind: "problem",
+      title: "Not enough CNY balance.",
+      description: "Add a CNY top-up, then save the order again.",
+    });
+    expect(problemNotice(problem("CHINA_ORDER_DUPLICATE_NO", 409))).toEqual({
+      kind: "problem",
+      title: "This order number is already recorded.",
+      description: "Check the platform order number, or open the existing order.",
+    });
+    expect(problemNotice(problem("CHINA_ORDER_DUPLICATE_VARIANT", 400))).toEqual({
+      kind: "problem",
+      title: "The same variant appears more than once.",
+      description: "Combine duplicate lines into one row, then try again.",
+    });
+    expect(problemNotice(problem("CHINA_ORDER_LINK_MISMATCH", 400))).toEqual({
+      kind: "problem",
+      title: "That product link doesn't match this line.",
+      description: "Pick a link for the same product, variant and platform, or leave it blank.",
+    });
   });
 
   it("never shows the server's detail", () => {

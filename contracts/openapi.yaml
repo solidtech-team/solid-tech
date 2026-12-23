@@ -34,6 +34,8 @@ tags:
     description: China sourcing links, CNY top-ups, China orders, forwarder batches and receiving (admin only except box receiving)
   - name: cnyTopups
     description: CNY Alipay top-ups, balance and weighted average CNY/USD rate (admin only)
+  - name: chinaOrders
+    description: China orders on Pinduoduo, Taobao and 1688, their lines, locked CNY/USD rate and tracking numbers (admin only)
   - name: stock
     description: Stock on hand, reserved and available for each variant (never cost or price)
 paths:
@@ -1169,6 +1171,118 @@ paths:
             application/problem+json:
               schema:
                 $ref: "#/components/schemas/ProblemDetail"
+  /api/v1/staff/china-orders:
+    get:
+      tags: [chinaOrders]
+      operationId: listChinaOrders
+      summary: List China orders with the current CNY balance (admin only)
+      description: |
+        Lists China orders newest first (ordered_on desc, id desc), optionally filtered by status
+        and platform, together with the current CNY balance summary. Employees receive 403
+        FORBIDDEN.
+      parameters:
+        - name: status
+          in: query
+          required: false
+          description: Filter by China order status. Leave out for all statuses.
+          schema:
+            $ref: "#/components/schemas/ChinaOrderStatus"
+        - name: platform
+          in: query
+          required: false
+          description: Filter by China platform. Leave out for all platforms.
+          schema:
+            $ref: "#/components/schemas/ChinaPlatform"
+        - name: page
+          in: query
+          required: false
+          schema:
+            type: integer
+            format: int32
+            minimum: 0
+            default: 0
+        - name: size
+          in: query
+          required: false
+          schema:
+            type: integer
+            format: int32
+            minimum: 1
+            maximum: 100
+            default: 20
+      responses:
+        "200":
+          description: Current CNY balance summary and a page of China orders.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ChinaOrderPageResponse"
+        "400":
+          description: Invalid query parameter.
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+        "401":
+          description: Not signed in.
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+        "403":
+          description: Signed in, but not an admin.
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+    post:
+      tags: [chinaOrders]
+      operationId: createChinaOrder
+      summary: Enter a China order (admin only)
+      description: |
+        Saves a new China order as ordered under the CNY balance lock, capturing the current
+        weighted average CNY/USD rate (6 decimals). Refuses orders that exceed the CNY balance
+        (409 INSUFFICIENT_CNY_BALANCE), duplicate platform order numbers (409
+        CHINA_ORDER_DUPLICATE_NO), duplicate variants in the same order (400
+        CHINA_ORDER_DUPLICATE_VARIANT), or a product link that does not match the line's product,
+        variant scope and platform (400 CHINA_ORDER_LINK_MISMATCH).
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/CreateChinaOrderRequest"
+      responses:
+        "201":
+          description: China order created.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ChinaOrderDetail"
+        "400":
+          description: Invalid fields, duplicate variant, unknown variant, or mismatched product link.
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+        "401":
+          description: Not signed in.
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+        "403":
+          description: Signed in, but not an admin.
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+        "409":
+          description: Insufficient CNY balance (INSUFFICIENT_CNY_BALANCE) or duplicate order number for this platform (CHINA_ORDER_DUPLICATE_NO).
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
   /api/v1/staff/stock:
     get:
       tags: [stock]
@@ -1933,6 +2047,278 @@ components:
           type: [string, "null"]
           maxLength: 1000
           examples: ["Alipay top-up via ABA"]
+    ChinaOrderStatus:
+      type: string
+      enum: [ordered, arrived, cancelled]
+      description: Lifecycle status of a China order.
+    ChinaOrderLine:
+      type: object
+      required:
+        - id
+        - variantId
+        - productId
+        - productName
+        - variantLabel
+        - productLinkId
+        - productLinkUrl
+        - quantity
+        - unitPriceCny
+        - lineTotalCny
+      properties:
+        id:
+          type: integer
+          format: int64
+        variantId:
+          type: integer
+          format: int64
+        productId:
+          type: integer
+          format: int64
+        productName:
+          type: string
+          examples: [Smallwolf Mouse]
+        variantLabel:
+          type: string
+          examples: [Black]
+        productLinkId:
+          type: [integer, "null"]
+          format: int64
+        productLinkUrl:
+          type: [string, "null"]
+          examples: ["https://item.taobao.com/item.htm?id=741234567890"]
+        quantity:
+          type: integer
+          format: int32
+          minimum: 1
+        unitPriceCny:
+          $ref: "#/components/schemas/Money"
+        lineTotalCny:
+          $ref: "#/components/schemas/CnyMoney"
+    ChinaOrderTrackingNumber:
+      type: object
+      required: [id, carrier, trackingNo, createdAt]
+      properties:
+        id:
+          type: integer
+          format: int64
+        carrier:
+          type: [string, "null"]
+          examples: [ZTO Express]
+        trackingNo:
+          type: string
+          examples: ["79166443178815"]
+        createdAt:
+          type: string
+          format: date-time
+    ChinaOrderSummary:
+      type: object
+      required:
+        - id
+        - platform
+        - platformOrderNo
+        - status
+        - orderedOn
+        - cnyPerUsd
+        - subtotalCny
+        - chinaShippingCny
+        - totalCny
+        - totalUsd
+        - itemCount
+        - totalQuantity
+        - trackingCount
+        - createdBy
+        - createdByName
+        - createdAt
+      properties:
+        id:
+          type: integer
+          format: int64
+        platform:
+          $ref: "#/components/schemas/ChinaPlatform"
+        platformOrderNo:
+          type: string
+          examples: ["261206-520733376911082"]
+        status:
+          $ref: "#/components/schemas/ChinaOrderStatus"
+        orderedOn:
+          type: string
+          format: date
+          examples: ["2026-12-23"]
+        cnyPerUsd:
+          $ref: "#/components/schemas/CnyRate"
+        subtotalCny:
+          $ref: "#/components/schemas/CnyMoney"
+        chinaShippingCny:
+          type: [string, "null"]
+          pattern: "^\\d{1,8}(\\.\\d{1,2})?$"
+          examples: ["15.00"]
+        totalCny:
+          $ref: "#/components/schemas/CnyMoney"
+        totalUsd:
+          $ref: "#/components/schemas/Money"
+        itemCount:
+          type: integer
+          format: int32
+          minimum: 1
+        totalQuantity:
+          type: integer
+          format: int32
+          minimum: 1
+        trackingCount:
+          type: integer
+          format: int32
+          minimum: 0
+        createdBy:
+          type: integer
+          format: int64
+        createdByName:
+          type: string
+          examples: [Sothcheat]
+        createdAt:
+          type: string
+          format: date-time
+    ChinaOrderDetail:
+      type: object
+      required:
+        - id
+        - platform
+        - platformOrderNo
+        - status
+        - orderedOn
+        - cnyPerUsd
+        - subtotalCny
+        - chinaShippingCny
+        - totalCny
+        - totalUsd
+        - note
+        - editable
+        - cancellable
+        - items
+        - trackingNumbers
+        - createdBy
+        - createdByName
+        - createdAt
+      properties:
+        id:
+          type: integer
+          format: int64
+        platform:
+          $ref: "#/components/schemas/ChinaPlatform"
+        platformOrderNo:
+          type: string
+          examples: ["261206-520733376911082"]
+        status:
+          $ref: "#/components/schemas/ChinaOrderStatus"
+        orderedOn:
+          type: string
+          format: date
+          examples: ["2026-12-23"]
+        cnyPerUsd:
+          $ref: "#/components/schemas/CnyRate"
+        subtotalCny:
+          $ref: "#/components/schemas/CnyMoney"
+        chinaShippingCny:
+          type: [string, "null"]
+          pattern: "^\\d{1,8}(\\.\\d{1,2})?$"
+          examples: ["15.00"]
+        totalCny:
+          $ref: "#/components/schemas/CnyMoney"
+        totalUsd:
+          $ref: "#/components/schemas/Money"
+        note:
+          type: [string, "null"]
+          examples: ["Split into two parcels"]
+        editable:
+          type: boolean
+          description: True while ordered and not yet in a costed batch.
+        cancellable:
+          type: boolean
+          description: True while ordered and not yet in any batch.
+        items:
+          type: array
+          items:
+            $ref: "#/components/schemas/ChinaOrderLine"
+        trackingNumbers:
+          type: array
+          items:
+            $ref: "#/components/schemas/ChinaOrderTrackingNumber"
+        createdBy:
+          type: integer
+          format: int64
+        createdByName:
+          type: string
+          examples: [Sothcheat]
+        createdAt:
+          type: string
+          format: date-time
+    ChinaOrderPageResponse:
+      type: object
+      required: [balance, items, page, size, totalItems, totalPages]
+      properties:
+        balance:
+          $ref: "#/components/schemas/CnyBalance"
+        items:
+          type: array
+          items:
+            $ref: "#/components/schemas/ChinaOrderSummary"
+        page:
+          type: integer
+          format: int32
+        size:
+          type: integer
+          format: int32
+        totalItems:
+          type: integer
+          format: int64
+        totalPages:
+          type: integer
+          format: int32
+    CreateChinaOrderItemRequest:
+      type: object
+      required: [variantId, quantity, unitPriceCny]
+      properties:
+        variantId:
+          type: integer
+          format: int64
+          minimum: 1
+        productLinkId:
+          type: [integer, "null"]
+          format: int64
+          minimum: 1
+        quantity:
+          type: integer
+          format: int32
+          minimum: 1
+        unitPriceCny:
+          $ref: "#/components/schemas/Money"
+    CreateChinaOrderRequest:
+      type: object
+      required: [platform, platformOrderNo, orderedOn, items]
+      properties:
+        platform:
+          $ref: "#/components/schemas/ChinaPlatform"
+        platformOrderNo:
+          type: string
+          minLength: 1
+          maxLength: 64
+          examples: ["261206-520733376911082"]
+        orderedOn:
+          type: string
+          format: date
+          examples: ["2026-12-23"]
+        chinaShippingCny:
+          type: [string, "null"]
+          pattern: "^\\d{1,8}(\\.\\d{1,2})?$"
+          examples: ["15.00"]
+        note:
+          type: [string, "null"]
+          maxLength: 1000
+          examples: ["Free shipping from store"]
+        items:
+          type: array
+          minItems: 1
+          items:
+            $ref: "#/components/schemas/CreateChinaOrderItemRequest"
     ProductOptionValue:
       type: object
       required: [id, value, position]

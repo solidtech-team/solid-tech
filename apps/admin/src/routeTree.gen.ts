@@ -29,6 +29,8 @@ import { Route as AppProductsCategoriesRouteImport } from './routes/_app/product
 import { Route as AppProductsNewRouteImport } from './routes/_app/products/new'
 import { Route as AppStockIndexRouteImport } from './routes/_app/stock/index'
 import { Route as AppStockVariantIdRouteImport } from './routes/_app/stock/$variantId'
+import { Route as AppBuyingOrdersIndexRouteImport } from './routes/_app/buying/orders/index'
+import { Route as AppBuyingOrdersNewRouteImport } from './routes/_app/buying/orders/new'
 import { Route as AppProductsIdEditRouteImport } from './routes/_app/products/$id.edit'
 
 const AppRoute = AppRouteImport.update({
@@ -130,6 +132,16 @@ const AppStockVariantIdRoute = AppStockVariantIdRouteImport.update({
   path: '/stock/$variantId',
   getParentRoute: () => AppRoute,
 } as any)
+const AppBuyingOrdersIndexRoute = AppBuyingOrdersIndexRouteImport.update({
+  id: '/buying/orders/',
+  path: '/buying/orders/',
+  getParentRoute: () => AppRoute,
+} as any)
+const AppBuyingOrdersNewRoute = AppBuyingOrdersNewRouteImport.update({
+  id: '/buying/orders/new',
+  path: '/buying/orders/new',
+  getParentRoute: () => AppRoute,
+} as any)
 const AppProductsIdEditRoute = AppProductsIdEditRouteImport.update({
   id: '/products/$id/edit',
   path: '/products/$id/edit',
@@ -156,7 +168,9 @@ export interface FileRoutesByFullPath {
   '/buying/': typeof AppBuyingIndexRoute
   '/products/': typeof AppProductsIndexRoute
   '/stock/': typeof AppStockIndexRoute
+  '/buying/orders/new': typeof AppBuyingOrdersNewRoute
   '/products/$id/edit': typeof AppProductsIdEditRoute
+  '/buying/orders/': typeof AppBuyingOrdersIndexRoute
 }
 export interface FileRoutesByTo {
   '/change-password': typeof ChangePasswordRoute
@@ -178,7 +192,9 @@ export interface FileRoutesByTo {
   '/buying': typeof AppBuyingIndexRoute
   '/products': typeof AppProductsIndexRoute
   '/stock': typeof AppStockIndexRoute
+  '/buying/orders/new': typeof AppBuyingOrdersNewRoute
   '/products/$id/edit': typeof AppProductsIdEditRoute
+  '/buying/orders': typeof AppBuyingOrdersIndexRoute
 }
 export interface FileRoutesById {
   __root__: typeof rootRouteImport
@@ -202,7 +218,9 @@ export interface FileRoutesById {
   '/_app/buying/': typeof AppBuyingIndexRoute
   '/_app/products/': typeof AppProductsIndexRoute
   '/_app/stock/': typeof AppStockIndexRoute
+  '/_app/buying/orders/new': typeof AppBuyingOrdersNewRoute
   '/_app/products/$id/edit': typeof AppProductsIdEditRoute
+  '/_app/buying/orders/': typeof AppBuyingOrdersIndexRoute
 }
 export interface FileRouteTypes {
   fileRoutesByFullPath: FileRoutesByFullPath
@@ -226,7 +244,9 @@ export interface FileRouteTypes {
     | '/buying/'
     | '/products/'
     | '/stock/'
+    | '/buying/orders/new'
     | '/products/$id/edit'
+    | '/buying/orders/'
   fileRoutesByTo: FileRoutesByTo
   to:
     | '/change-password'
@@ -248,7 +268,9 @@ export interface FileRouteTypes {
     | '/buying'
     | '/products'
     | '/stock'
+    | '/buying/orders/new'
     | '/products/$id/edit'
+    | '/buying/orders'
   id:
     | '__root__'
     | '/_app'
@@ -271,7 +293,9 @@ export interface FileRouteTypes {
     | '/_app/buying/'
     | '/_app/products/'
     | '/_app/stock/'
+    | '/_app/buying/orders/new'
     | '/_app/products/$id/edit'
+    | '/_app/buying/orders/'
   fileRoutesById: FileRoutesById
 }
 export interface RootRouteChildren {
@@ -422,6 +446,20 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AppStockVariantIdRouteImport
       parentRoute: typeof AppRoute
     }
+    '/_app/buying/orders/': {
+      id: '/_app/buying/orders/'
+      path: '/buying/orders'
+      fullPath: '/buying/orders/'
+      preLoaderRoute: typeof AppBuyingOrdersIndexRouteImport
+      parentRoute: typeof AppRoute
+    }
+    '/_app/buying/orders/new': {
+      id: '/_app/buying/orders/new'
+      path: '/buying/orders/new'
+      fullPath: '/buying/orders/new'
+      preLoaderRoute: typeof AppBuyingOrdersNewRouteImport
+      parentRoute: typeof AppRoute
+    }
     '/_app/products/$id/edit': {
       id: '/_app/products/$id/edit'
       path: '/products/$id/edit'
@@ -450,7 +488,9 @@ interface AppRouteChildren {
   AppBuyingIndexRoute: typeof AppBuyingIndexRoute
   AppProductsIndexRoute: typeof AppProductsIndexRoute
   AppStockIndexRoute: typeof AppStockIndexRoute
+  AppBuyingOrdersNewRoute: typeof AppBuyingOrdersNewRoute
   AppProductsIdEditRoute: typeof AppProductsIdEditRoute
+  AppBuyingOrdersIndexRoute: typeof AppBuyingOrdersIndexRoute
 }
 
 const AppRouteChildren: AppRouteChildren = {
@@ -471,7 +511,9 @@ const AppRouteChildren: AppRouteChildren = {
   AppBuyingIndexRoute: AppBuyingIndexRoute,
   AppProductsIndexRoute: AppProductsIndexRoute,
   AppStockIndexRoute: AppStockIndexRoute,
+  AppBuyingOrdersNewRoute: AppBuyingOrdersNewRoute,
   AppProductsIdEditRoute: AppProductsIdEditRoute,
+  AppBuyingOrdersIndexRoute: AppBuyingOrdersIndexRoute,
 }
 
 const AppRouteWithChildren = AppRoute._addFileChildren(AppRouteChildren)

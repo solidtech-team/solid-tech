@@ -1,6 +1,7 @@
 import { zodResolver } from "@hookform/resolvers/zod";
 import {
   applyFieldErrors,
+  getListChinaOrdersQueryKey,
   getListCnyTopupsQueryKey,
   problemNotice,
   problemOf,
@@ -77,10 +78,12 @@ export function CnyTopupDialog({
   open,
   onOpenChange,
   topup,
+  onSaved,
 }: {
   open: boolean;
   onOpenChange: (open: boolean) => void;
   topup?: CnyTopup | null;
+  onSaved?: () => void;
 }) {
   const isEditing = Boolean(topup);
   const queryClient = useQueryClient();
@@ -124,6 +127,8 @@ export function CnyTopupDialog({
     mutation: {
       onSuccess: () => {
         void queryClient.invalidateQueries({ queryKey: getListCnyTopupsQueryKey() });
+        void queryClient.invalidateQueries({ queryKey: getListChinaOrdersQueryKey() });
+        onSaved?.();
         onOpenChange(false);
       },
       onError: handleMutationError,
@@ -134,6 +139,8 @@ export function CnyTopupDialog({
     mutation: {
       onSuccess: () => {
         void queryClient.invalidateQueries({ queryKey: getListCnyTopupsQueryKey() });
+        void queryClient.invalidateQueries({ queryKey: getListChinaOrdersQueryKey() });
+        onSaved?.();
         onOpenChange(false);
       },
       onError: handleMutationError,

@@ -4,14 +4,16 @@ import { formatCount } from "@/lib/format";
 import { cn } from "@/lib/utils";
 
 // Shared Buying header + underline page tabs (DESIGN.md "Screen patterns > Tabs").
-// China orders (RCV-5) and Batches (RCV-6) plug into this tab bar next.
+// Batches (RCV-6) plug into this tab bar next.
 export function BuyingHeader({
   titleRef,
+  ordersCount,
   topupsCount,
   actions,
 }: {
   /** For moving the focus here when what had it goes away. */
   titleRef?: Ref<HTMLHeadingElement>;
+  ordersCount?: number;
   topupsCount?: number;
   actions?: ReactNode;
 }) {
@@ -33,13 +35,22 @@ export function BuyingHeader({
         aria-label="Buying pages"
         className="flex gap-1 overflow-x-auto overflow-y-hidden border-b border-line"
       >
+        <BuyingTab to="/buying/orders" label="China orders" count={ordersCount} />
         <BuyingTab to="/buying/top-ups" label="CNY top-ups" count={topupsCount} />
       </nav>
     </header>
   );
 }
 
-function BuyingTab({ to, label, count }: { to: "/buying/top-ups"; label: string; count?: number }) {
+function BuyingTab({
+  to,
+  label,
+  count,
+}: {
+  to: "/buying/orders" | "/buying/top-ups";
+  label: string;
+  count?: number;
+}) {
   return (
     <Link
       to={to}
