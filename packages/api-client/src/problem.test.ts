@@ -301,6 +301,11 @@ describe("problemNotice", () => {
       title: "This order can't be cancelled.",
       description: "Only orders that are still ordered can be cancelled.",
     });
+    expect(problemNotice(problem("CHINA_ORDER_TOTAL_LOCKED", 409))).toEqual({
+      kind: "problem",
+      title: "This order's total can't go up.",
+      description: "You topped up after this order. Cancel it and enter it again.",
+    });
   });
 
   it("never shows the server's detail", () => {

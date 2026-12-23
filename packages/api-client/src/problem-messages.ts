@@ -220,6 +220,10 @@ export const problemMessages: Record<string, Message> = {
     title: "This order can't be cancelled.",
     description: "Only orders that are still ordered can be cancelled.",
   },
+  CHINA_ORDER_TOTAL_LOCKED: {
+    title: "This order's total can't go up.",
+    description: "You topped up after this order. Cancel it and enter it again.",
+  },
   INTERNAL_ERROR: unexpected,
 };
 

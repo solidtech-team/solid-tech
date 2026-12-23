@@ -1,12 +1,15 @@
 package com.solidtech.api.receiving;
 
+import jakarta.persistence.LockModeType;
 import java.math.BigDecimal;
 import java.time.Instant;
+import java.util.Collection;
 import java.util.List;
 import java.util.Optional;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
 import org.springframework.data.jpa.repository.JpaRepository;
+import org.springframework.data.jpa.repository.Lock;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
 
@@ -20,10 +23,15 @@ interface ChinaOrderRepository extends JpaRepository<ChinaOrder, Long> {
         BigDecimal getItemsTotalCny();
     }
 
-    boolean existsByPlatformAndPlatformOrderNo(ChinaPlatform platform, String platformOrderNo);
+    @Lock(LockModeType.PESSIMISTIC_WRITE)
+    @Query("select o from ChinaOrder o where o.id = :id")
+    Optional<ChinaOrder> findByIdForUpdate(@Param("id") Long id);
 
-    boolean existsByPlatformAndPlatformOrderNoAndIdNot(
-            ChinaPlatform platform, String platformOrderNo, Long id);
+    boolean existsByPlatformAndPlatformOrderNoAndStatusNot(
+            ChinaPlatform platform, String platformOrderNo, ChinaOrderStatus status);
+
+    boolean existsByPlatformAndPlatformOrderNoAndIdNotAndStatusNot(
+            ChinaPlatform platform, String platformOrderNo, Long id, ChinaOrderStatus status);
 
     Page<ChinaOrder> findAllByOrderByOrderedOnDescCreatedAtDescIdDesc(Pageable pageable);
 
@@ -35,6 +43,35 @@ interface ChinaOrderRepository extends JpaRepository<ChinaOrder, Long> {
 
     Page<ChinaOrder> findByStatusAndPlatformOrderByOrderedOnDescCreatedAtDescIdDesc(
             ChinaOrderStatus status, ChinaPlatform platform, Pageable pageable);
+
+    Page<ChinaOrder> findByIdInOrderByOrderedOnDescCreatedAtDescIdDesc(
+            Collection<Long> ids, Pageable pageable);
+
+    Page<ChinaOrder> findByIdInAndStatusOrderByOrderedOnDescCreatedAtDescIdDesc(
+            Collection<Long> ids, ChinaOrderStatus status, Pageable pageable);
+
+    Page<ChinaOrder> findByIdInAndPlatformOrderByOrderedOnDescCreatedAtDescIdDesc(
+            Collection<Long> ids, ChinaPlatform platform, Pageable pageable);
+
+    Page<ChinaOrder> findByIdInAndStatusAndPlatformOrderByOrderedOnDescCreatedAtDescIdDesc(
+            Collection<Long> ids,
+            ChinaOrderStatus status,
+            ChinaPlatform platform,
+            Pageable pageable);
+
+    @Query(
+            """
+            select o.id
+            from ChinaOrder o
+            where lower(o.platformOrderNo) like :pattern
+               or exists (
+                   select 1 from ChinaTrackingNumber t
+                   where t.chinaOrderId = o.id
+                     and (lower(t.trackingNo) like :pattern
+                          or lower(coalesce(t.carrier, '')) like :pattern)
+               )
+            """)
+    List<Long> findIdsMatchingText(@Param("pattern") String pattern);
 
     Optional<ChinaOrder> findFirstByStatusNotOrderByCreatedAtDescIdDesc(ChinaOrderStatus status);
 

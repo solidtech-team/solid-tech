@@ -6,6 +6,7 @@ import com.solidtech.api.staff.StaffService;
 import jakarta.persistence.EntityManager;
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.DecimalMin;
+import jakarta.validation.constraints.Max;
 import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.NotEmpty;
 import jakarta.validation.constraints.NotNull;
@@ -20,11 +21,13 @@ import java.util.HashMap;
 import java.util.HashSet;
 import java.util.LinkedHashSet;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
 import org.springframework.data.domain.Page;
+import org.springframework.data.domain.PageRequest;
 import org.springframework.data.domain.Pageable;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
@@ -39,14 +42,32 @@ import org.springframework.validation.annotation.Validated;
 @Validated
 public class ChinaOrderService {
 
+    static final int MAX_LINE_QUANTITY = 9999;
+
     private static final BigDecimal ZERO_MONEY =
             BigDecimal.ZERO.setScale(CnyBalanceService.MONEY_SCALE, RoundingMode.UNNECESSARY);
 
     public record ChinaOrderLineInput(
             @NotNull Long variantId,
             Long productLinkId,
-            @Positive int quantity,
+            @Positive @Max(MAX_LINE_QUANTITY) int quantity,
             @NotNull @DecimalMin("0.00") BigDecimal unitPriceCny) {}
+
+    public record PreviewLineInput(
+            @Positive @Max(MAX_LINE_QUANTITY) int quantity,
+            @NotNull @DecimalMin("0.00") BigDecimal unitPriceCny) {}
+
+    public record ChinaOrderPreviewView(
+            BigDecimal subtotalCny,
+            BigDecimal chinaShippingCny,
+            BigDecimal totalCny,
+            BigDecimal rate,
+            BigDecimal totalUsd,
+            BigDecimal currentCnyBalance,
+            BigDecimal remainingCnyBalance,
+            BigDecimal shortfallCny,
+            boolean hasEnoughBalance,
+            boolean totalIncreaseLocked) {}
 
     public record ChinaOrderLineView(
             Long id,
@@ -59,6 +80,11 @@ public class ChinaOrderService {
             int quantity,
             BigDecimal unitPriceCny,
             BigDecimal lineTotalCny) {}
+
+    public record ChinaOrderSummaryItemView(
+            String productName, String variantLabel, int quantity) {}
+
+    public record ChinaOrderTrackingSummaryView(String carrier, String trackingNo) {}
 
     public record ChinaOrderTrackingView(
             Long id, String carrier, String trackingNo, Instant createdAt) {}
@@ -77,6 +103,8 @@ public class ChinaOrderService {
             int itemCount,
             int totalQuantity,
             int trackingCount,
+            List<ChinaOrderSummaryItemView> items,
+            List<ChinaOrderTrackingSummaryView> trackingNumbers,
             Long createdBy,
             String createdByName,
             Instant createdAt) {}
@@ -95,6 +123,7 @@ public class ChinaOrderService {
             String note,
             boolean editable,
             boolean cancellable,
+            boolean totalIncreaseLocked,
             List<ChinaOrderLineView> items,
             List<ChinaOrderTrackingView> trackingNumbers,
             Long createdBy,
@@ -144,14 +173,14 @@ public class ChinaOrderService {
     }
 
     /**
-     * Lists China orders newest first with optional status and platform filters, together with the
-     * current CNY balance summary.
+     * Lists China orders newest first with optional search text, status and platform filters,
+     * together with the current CNY balance summary.
      */
     @Transactional(readOnly = true)
     public ChinaOrderPageView list(
-            ChinaOrderStatus status, ChinaPlatform platform, Pageable pageable) {
+            String query, ChinaOrderStatus status, ChinaPlatform platform, Pageable pageable) {
         CnyBalanceService.CnyBalanceView balance = balanceService.currentBalance();
-        Page<ChinaOrder> page = findFilteredPage(status, platform, pageable);
+        Page<ChinaOrder> page = findFilteredPage(query, status, platform, pageable);
         List<ChinaOrder> orders = page.getContent();
         if (orders.isEmpty()) {
             return new ChinaOrderPageView(
@@ -164,16 +193,32 @@ public class ChinaOrderService {
         }
 
         List<Long> orderIds = orders.stream().map(ChinaOrder::getId).toList();
-        Map<Long, ChinaOrderItemRepository.OrderItemTotals> itemTotalsByOrder = new HashMap<>();
-        for (ChinaOrderItemRepository.OrderItemTotals row :
-                itemRepository.summarizeByOrderIds(orderIds)) {
-            itemTotalsByOrder.put(row.getChinaOrderId(), row);
+        List<ChinaOrderItem> allItems =
+                itemRepository.findAllByChinaOrderIdInOrderByChinaOrderIdAscIdAsc(orderIds);
+        List<ChinaTrackingNumber> allTrackings =
+                trackingRepository.findAllByChinaOrderIdInOrderByChinaOrderIdAscCreatedAtAscIdAsc(
+                        orderIds);
+
+        Map<Long, List<ChinaOrderItem>> itemsByOrder = new HashMap<>();
+        Set<Long> variantIds = new HashSet<>();
+        for (ChinaOrderItem item : allItems) {
+            itemsByOrder
+                    .computeIfAbsent(item.getChinaOrderId(), ignored -> new ArrayList<>())
+                    .add(item);
+            variantIds.add(item.getVariantId());
         }
-        Map<Long, Integer> trackingCountsByOrder = new HashMap<>();
-        for (ChinaTrackingNumberRepository.OrderTrackingCount row :
-                trackingRepository.countByOrderIds(orderIds)) {
-            trackingCountsByOrder.put(
-                    row.getChinaOrderId(), Math.toIntExact(row.getTrackingCount()));
+        Map<Long, List<ChinaTrackingNumber>> trackingsByOrder = new HashMap<>();
+        for (ChinaTrackingNumber tracking : allTrackings) {
+            trackingsByOrder
+                    .computeIfAbsent(tracking.getChinaOrderId(), ignored -> new ArrayList<>())
+                    .add(tracking);
+        }
+
+        Map<Long, ProductService.VariantStockView> variantsById = new HashMap<>();
+        if (!variantIds.isEmpty()) {
+            for (ProductService.VariantStockView view : productService.stockByIds(variantIds)) {
+                variantsById.put(view.variantId(), view);
+            }
         }
         Set<Long> staffIds = new HashSet<>();
         for (ChinaOrder order : orders) {
@@ -186,8 +231,9 @@ public class ChinaOrderService {
                         .map(order ->
                                 toSummaryView(
                                         order,
-                                        itemTotalsByOrder.get(order.getId()),
-                                        trackingCountsByOrder.getOrDefault(order.getId(), 0),
+                                        itemsByOrder.getOrDefault(order.getId(), List.of()),
+                                        trackingsByOrder.getOrDefault(order.getId(), List.of()),
+                                        variantsById,
                                         staffNames))
                         .toList();
         return new ChinaOrderPageView(
@@ -197,6 +243,76 @@ public class ChinaOrderService {
                 page.getSize(),
                 page.getTotalElements(),
                 page.getTotalPages());
+    }
+
+    /**
+     * Server-side money calculation for the China order form side panel (items subtotal, China
+     * shipping, order total, USD cost at the applicable rate, and remaining CNY balance).
+     */
+    @Transactional(readOnly = true)
+    public ChinaOrderPreviewView preview(
+            Long orderId,
+            @DecimalMin("0.00") BigDecimal chinaShippingCny,
+            @NotNull List<@Valid PreviewLineInput> items) {
+        BigDecimal subtotalCny = ZERO_MONEY;
+        for (PreviewLineInput line : items) {
+            BigDecimal unitPrice = normalizeMoney(line.unitPriceCny());
+            subtotalCny = subtotalCny.add(unitPrice.multiply(BigDecimal.valueOf(line.quantity())));
+        }
+        BigDecimal shippingCny =
+                chinaShippingCny != null ? normalizeMoney(chinaShippingCny) : ZERO_MONEY;
+        BigDecimal totalCny = subtotalCny.add(shippingCny);
+
+        CnyBalanceService.CnyBalanceView balance = balanceService.currentBalance();
+        BigDecimal currentBalance = balance.cnyBalance();
+
+        if (orderId != null) {
+            ChinaOrder existing = findOrder(orderId);
+            List<ChinaOrderItem> existingItems =
+                    itemRepository.findAllByChinaOrderIdOrderByIdAsc(orderId);
+            BigDecimal oldTotalCny = orderTotalCny(existingItems, existing.getChinaShippingCny());
+            BigDecimal deltaCny = totalCny.subtract(oldTotalCny);
+            BigDecimal rate = normalizeRate(existing.getCnyPerUsd());
+            BigDecimal totalUsd = computeUsdTotal(totalCny, rate);
+            BigDecimal remaining = currentBalance.subtract(deltaCny);
+            boolean enough = deltaCny.compareTo(currentBalance) <= 0;
+            BigDecimal shortfall = enough ? null : deltaCny.subtract(currentBalance);
+            boolean increaseLocked = deltaCny.signum() > 0 && hasNewerTopup(existing);
+            return new ChinaOrderPreviewView(
+                    subtotalCny,
+                    shippingCny,
+                    totalCny,
+                    rate,
+                    totalUsd,
+                    currentBalance,
+                    remaining,
+                    shortfall,
+                    enough,
+                    increaseLocked);
+        }
+
+        BigDecimal rate =
+                balance.averageRate() != null
+                        ? normalizeRate(balance.averageRate())
+                        : (totalCny.signum() == 0 ? latestRecordedRate().orElse(null) : null);
+        BigDecimal totalUsd = rate != null ? computeUsdTotal(totalCny, rate) : null;
+        BigDecimal remaining = currentBalance.subtract(totalCny);
+        boolean enough =
+                totalCny.compareTo(currentBalance) <= 0 && (totalCny.signum() > 0 || rate != null);
+        BigDecimal shortfall =
+                totalCny.compareTo(currentBalance) > 0 ? totalCny.subtract(currentBalance) : null;
+
+        return new ChinaOrderPreviewView(
+                subtotalCny,
+                shippingCny,
+                totalCny,
+                rate,
+                totalUsd,
+                currentBalance,
+                remaining,
+                shortfall,
+                enough,
+                false);
     }
 
     /** Returns one China order with its lines, locked rate, tracking numbers and lock flags. */
@@ -213,7 +329,8 @@ public class ChinaOrderService {
      * Edits an {@code ordered} China order's details, shipping and lines under the CNY balance
      * lock. Keeps {@code platform} and {@code cny_per_usd} fixed. Refused with 409 once the order
      * is in a costed batch ({@code CHINA_ORDER_IN_COSTED_BATCH}), no longer {@code ordered} ({@code
-     * CHINA_ORDER_NOT_EDITABLE}), or when the cost increase exceeds the remaining CNY balance.
+     * CHINA_ORDER_NOT_EDITABLE}), raises the total after a newer top-up ({@code
+     * CHINA_ORDER_TOTAL_LOCKED}), or when the cost increase exceeds the remaining CNY balance.
      */
     @Transactional
     public ChinaOrderDetailView update(
@@ -226,22 +343,11 @@ public class ChinaOrderService {
         balanceService.lockBalance();
 
         ChinaOrder order = findOrder(id);
-        if (order.getStatus() != ChinaOrderStatus.ordered) {
-            throw new ApiException(
-                    HttpStatus.CONFLICT,
-                    "CHINA_ORDER_NOT_EDITABLE",
-                    "China order " + id + " is " + order.getStatus() + " and cannot be edited");
-        }
-        if (batchLookup.isInCostedBatch(id)) {
-            throw new ApiException(
-                    HttpStatus.CONFLICT,
-                    "CHINA_ORDER_IN_COSTED_BATCH",
-                    "China order " + id + " is already in a costed batch");
-        }
+        ensureEditable(order);
 
         String cleanOrderNo = platformOrderNo.strip();
-        if (orderRepository.existsByPlatformAndPlatformOrderNoAndIdNot(
-                order.getPlatform(), cleanOrderNo, id)) {
+        if (orderRepository.existsByPlatformAndPlatformOrderNoAndIdNotAndStatusNot(
+                order.getPlatform(), cleanOrderNo, id, ChinaOrderStatus.cancelled)) {
             throw new ApiException(
                     HttpStatus.CONFLICT,
                     "CHINA_ORDER_DUPLICATE_NO",
@@ -258,6 +364,12 @@ public class ChinaOrderService {
                         : validated.subtotalCny();
         BigDecimal deltaCny = newTotalCny.subtract(oldTotalCny);
         if (deltaCny.signum() > 0) {
+            if (hasNewerTopup(order)) {
+                throw new ApiException(
+                        HttpStatus.CONFLICT,
+                        "CHINA_ORDER_TOTAL_LOCKED",
+                        "China order " + id + " total cannot go up after a newer CNY top-up");
+            }
             CnyBalanceService.CnyBalanceView balance = balanceService.currentBalance();
             if (deltaCny.compareTo(balance.cnyBalance()) > 0) {
                 throw new ApiException(
@@ -322,15 +434,15 @@ public class ChinaOrderService {
 
     /**
      * Adds a China courier tracking number (and optional carrier, e.g. ZTO Express) to an {@code
-     * ordered} China order that is not yet in a costed batch. Multiple tracking numbers are allowed
-     * for split packages; duplicate numbers on the same order fail with 409.
+     * ordered} China order that is not yet in a costed batch. Locks the order row first so
+     * concurrent identical adds return 409 instead of a constraint error.
      */
     @Transactional
     public ChinaOrderTrackingView addTrackingNumber(
             Long orderId,
             @Size(max = 50) String carrier,
             @NotBlank @Size(max = 64) String trackingNo) {
-        ChinaOrder order = findOrder(orderId);
+        ChinaOrder order = findOrderForUpdate(orderId);
         ensureEditable(order);
 
         String cleanTracking = trackingNo.strip();
@@ -343,9 +455,7 @@ public class ChinaOrderService {
         ChinaTrackingNumber saved =
                 trackingRepository.saveAndFlush(
                         new ChinaTrackingNumber(orderId, cleanNote(carrier), cleanTracking));
-        if (entityManager != null) {
-            entityManager.refresh(saved);
-        }
+        entityManager.refresh(saved);
         return new ChinaOrderTrackingView(
                 saved.getId(), saved.getCarrier(), saved.getTrackingNo(), saved.getCreatedAt());
     }
@@ -356,7 +466,7 @@ public class ChinaOrderService {
      */
     @Transactional
     public void removeTrackingNumber(Long orderId, Long trackingId) {
-        ChinaOrder order = findOrder(orderId);
+        ChinaOrder order = findOrderForUpdate(orderId);
         ensureEditable(order);
 
         ChinaTrackingNumber tracking =
@@ -376,8 +486,9 @@ public class ChinaOrderService {
 
     /**
      * Cancels an {@code ordered} China order under the CNY balance lock, returning its CNY to the
-     * Alipay balance. Refused with 409 if the order is already in any batch ({@code
-     * CHINA_ORDER_IN_BATCH}) or no longer {@code ordered} ({@code CHINA_ORDER_NOT_CANCELLABLE}).
+     * Alipay balance and freeing its platform order number. Refused with 409 if the order is
+     * already in any batch ({@code CHINA_ORDER_IN_BATCH}) or no longer {@code ordered} ({@code
+     * CHINA_ORDER_NOT_CANCELLABLE}).
      */
     @Transactional
     public ChinaOrderDetailView cancel(Long id) {
@@ -406,25 +517,6 @@ public class ChinaOrderService {
         return buildDetailView(order, items, trackings);
     }
 
-    private void ensureEditable(ChinaOrder order) {
-        if (order.getStatus() != ChinaOrderStatus.ordered) {
-            throw new ApiException(
-                    HttpStatus.CONFLICT,
-                    "CHINA_ORDER_NOT_EDITABLE",
-                    "China order "
-                            + order.getId()
-                            + " is "
-                            + order.getStatus()
-                            + " and cannot be edited");
-        }
-        if (batchLookup.isInCostedBatch(order.getId())) {
-            throw new ApiException(
-                    HttpStatus.CONFLICT,
-                    "CHINA_ORDER_IN_COSTED_BATCH",
-                    "China order " + order.getId() + " is already in a costed batch");
-        }
-    }
-
     /**
      * Saves a new China order as {@code ordered} under the CNY balance lock, capturing the current
      * weighted average CNY/USD rate (6 decimals). For a ¥0 replacement order when the balance is
@@ -442,7 +534,8 @@ public class ChinaOrderService {
         balanceService.lockBalance();
 
         String cleanOrderNo = platformOrderNo.strip();
-        if (orderRepository.existsByPlatformAndPlatformOrderNo(platform, cleanOrderNo)) {
+        if (orderRepository.existsByPlatformAndPlatformOrderNoAndStatusNot(
+                platform, cleanOrderNo, ChinaOrderStatus.cancelled)) {
             throw new ApiException(
                     HttpStatus.CONFLICT,
                     "CHINA_ORDER_DUPLICATE_NO",
@@ -473,9 +566,7 @@ public class ChinaOrderService {
                                 shipping,
                                 cleanNote(note),
                                 createdBy));
-        if (entityManager != null) {
-            entityManager.refresh(order);
-        }
+        entityManager.refresh(order);
 
         List<ChinaOrderItem> savedItems = new ArrayList<>(items.size());
         for (ChinaOrderLineInput line : items) {
@@ -498,9 +589,43 @@ public class ChinaOrderService {
                 staffService.namesById(Set.of(createdBy)));
     }
 
+    private void ensureEditable(ChinaOrder order) {
+        if (order.getStatus() != ChinaOrderStatus.ordered) {
+            throw new ApiException(
+                    HttpStatus.CONFLICT,
+                    "CHINA_ORDER_NOT_EDITABLE",
+                    "China order "
+                            + order.getId()
+                            + " is "
+                            + order.getStatus()
+                            + " and cannot be edited");
+        }
+        if (batchLookup.isInCostedBatch(order.getId())) {
+            throw new ApiException(
+                    HttpStatus.CONFLICT,
+                    "CHINA_ORDER_IN_COSTED_BATCH",
+                    "China order " + order.getId() + " is already in a costed batch");
+        }
+    }
+
+    private boolean hasNewerTopup(ChinaOrder order) {
+        return order.getCreatedAt() != null
+                && topupRepository.existsByCreatedAtAfter(order.getCreatedAt());
+    }
+
     private ChinaOrder findOrder(Long id) {
         return orderRepository
                 .findById(id)
+                .orElseThrow(() ->
+                        new ApiException(
+                                HttpStatus.NOT_FOUND,
+                                "NOT_FOUND",
+                                "China order " + id + " not found"));
+    }
+
+    private ChinaOrder findOrderForUpdate(Long id) {
+        return orderRepository
+                .findByIdForUpdate(id)
                 .orElseThrow(() ->
                         new ApiException(
                                 HttpStatus.NOT_FOUND,
@@ -551,7 +676,43 @@ public class ChinaOrderService {
     }
 
     private Page<ChinaOrder> findFilteredPage(
-            ChinaOrderStatus status, ChinaPlatform platform, Pageable pageable) {
+            String query, ChinaOrderStatus status, ChinaPlatform platform, Pageable pageable) {
+        String cleanQuery = query != null ? query.strip() : "";
+        if (!cleanQuery.isEmpty()) {
+            Set<Long> matchedIds = new HashSet<>();
+            String pattern = "%" + cleanQuery.toLowerCase(Locale.ROOT) + "%";
+            matchedIds.addAll(orderRepository.findIdsMatchingText(pattern));
+
+            List<Long> matchedVariantIds =
+                    productService
+                            .searchVariantsForAdmin(cleanQuery, PageRequest.of(0, 200))
+                            .items()
+                            .stream()
+                            .map(ProductService.AdminVariantSearchItemView::variantId)
+                            .toList();
+            if (!matchedVariantIds.isEmpty()) {
+                matchedIds.addAll(itemRepository.findOrderIdsByVariantIds(matchedVariantIds));
+            }
+            if (matchedIds.isEmpty()) {
+                return Page.empty(pageable);
+            }
+            if (status != null && platform != null) {
+                return orderRepository
+                        .findByIdInAndStatusAndPlatformOrderByOrderedOnDescCreatedAtDescIdDesc(
+                                matchedIds, status, platform, pageable);
+            }
+            if (status != null) {
+                return orderRepository.findByIdInAndStatusOrderByOrderedOnDescCreatedAtDescIdDesc(
+                        matchedIds, status, pageable);
+            }
+            if (platform != null) {
+                return orderRepository.findByIdInAndPlatformOrderByOrderedOnDescCreatedAtDescIdDesc(
+                        matchedIds, platform, pageable);
+            }
+            return orderRepository.findByIdInOrderByOrderedOnDescCreatedAtDescIdDesc(
+                    matchedIds, pageable);
+        }
+
         if (status != null && platform != null) {
             return orderRepository.findByStatusAndPlatformOrderByOrderedOnDescCreatedAtDescIdDesc(
                     status, platform, pageable);
@@ -687,17 +848,37 @@ public class ChinaOrderService {
 
     private ChinaOrderSummaryView toSummaryView(
             ChinaOrder order,
-            ChinaOrderItemRepository.OrderItemTotals totals,
-            int trackingCount,
+            List<ChinaOrderItem> items,
+            List<ChinaTrackingNumber> trackings,
+            Map<Long, ProductService.VariantStockView> variantsById,
             Map<Long, String> staffNames) {
-        BigDecimal subtotalCny =
-                totals != null ? normalizeMoney(totals.getSubtotalCny()) : ZERO_MONEY;
+        BigDecimal subtotalCny = ZERO_MONEY;
+        int totalQuantity = 0;
+        List<ChinaOrderSummaryItemView> itemViews = new ArrayList<>(items.size());
+        for (ChinaOrderItem item : items) {
+            BigDecimal unitPrice = normalizeMoney(item.getUnitPriceCny());
+            subtotalCny =
+                    subtotalCny.add(unitPrice.multiply(BigDecimal.valueOf(item.getQuantity())));
+            totalQuantity += item.getQuantity();
+            ProductService.VariantStockView variant = variantsById.get(item.getVariantId());
+            itemViews.add(
+                    new ChinaOrderSummaryItemView(
+                            variant != null ? variant.productName() : "",
+                            variant != null ? variant.variantLabel() : "",
+                            item.getQuantity()));
+        }
         BigDecimal shippingCny = normalizeNullableMoney(order.getChinaShippingCny());
         BigDecimal totalCny = shippingCny != null ? subtotalCny.add(shippingCny) : subtotalCny;
         BigDecimal rate = normalizeRate(order.getCnyPerUsd());
         BigDecimal totalUsd = computeUsdTotal(totalCny, rate);
-        int itemCount = totals != null ? Math.toIntExact(totals.getItemCount()) : 0;
-        int totalQuantity = totals != null ? Math.toIntExact(totals.getTotalQuantity()) : 0;
+
+        List<ChinaOrderTrackingSummaryView> trackingViews =
+                trackings.stream()
+                        .map(t ->
+                                new ChinaOrderTrackingSummaryView(
+                                        t.getCarrier(), t.getTrackingNo()))
+                        .toList();
+
         return new ChinaOrderSummaryView(
                 order.getId(),
                 order.getPlatform(),
@@ -709,9 +890,11 @@ public class ChinaOrderService {
                 shippingCny,
                 totalCny,
                 totalUsd,
-                itemCount,
+                items.size(),
                 totalQuantity,
-                trackingCount,
+                trackings.size(),
+                itemViews,
+                trackingViews,
                 order.getCreatedBy(),
                 staffNames.getOrDefault(order.getCreatedBy(), ""),
                 order.getCreatedAt());
@@ -771,6 +954,7 @@ public class ChinaOrderService {
         boolean cancellable =
                 order.getStatus() == ChinaOrderStatus.ordered
                         && !batchLookup.isInAnyBatch(order.getId());
+        boolean totalIncreaseLocked = editable && hasNewerTopup(order);
 
         return new ChinaOrderDetailView(
                 order.getId(),
@@ -786,6 +970,7 @@ public class ChinaOrderService {
                 order.getNote(),
                 editable,
                 cancellable,
+                totalIncreaseLocked,
                 lineViews,
                 trackingViews,
                 order.getCreatedBy(),

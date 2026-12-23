@@ -11,7 +11,6 @@ create table china_orders (
   created_by         number(19) not null,
   created_at         timestamp with time zone default current_timestamp not null,
   constraint china_orders_pkey primary key (id),
-  constraint china_orders_platform_order_no_key unique (platform, platform_order_no),
   constraint china_orders_created_by_fkey foreign key (created_by) references staff (id),
   constraint china_orders_platform_check check (platform in ('pinduoduo', 'taobao', 'alibaba_1688')),
   constraint china_orders_status_check check (status in ('ordered', 'arrived', 'cancelled')),
@@ -19,8 +18,11 @@ create table china_orders (
   constraint china_orders_china_shipping_cny_check check (china_shipping_cny >= 0)
 );
 
+create unique index china_orders_platform_order_no_key on china_orders (
+  case when status <> 'cancelled' then platform end,
+  case when status <> 'cancelled' then platform_order_no end
+);
 create index china_orders_status_ordered_on_idx on china_orders (status, ordered_on);
-create index china_orders_ordered_on_idx on china_orders (ordered_on desc, id desc);
 create index china_orders_created_by_idx on china_orders (created_by);
 
 create table china_tracking_numbers (

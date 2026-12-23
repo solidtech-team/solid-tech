@@ -608,11 +608,7 @@ class ChinaOrderApiTest {
         Long orderId =
                 jsonMapper.readTree(created.getResponse().getContentAsString()).get("id").asLong();
 
-        // Add a later top-up at a completely different rate; editing the order must NOT change its
-        // rate.
-        createTopup("2026-12-22", "100.00", "700.00");
-
-        // Increase beyond remaining balance (¥656 - ¥300 + ¥700 = ¥1,056 remaining) -> 409.
+        // With no newer top-up, increasing beyond remaining balance (¥356 remaining) -> 409.
         var overBalanceEdit =
                 mvc.patch()
                         .uri(ORDERS + "/{id}", orderId)
@@ -626,7 +622,7 @@ class ChinaOrderApiTest {
                                   "orderedOn": "2026-12-21",
                                   "chinaShippingCny": "20.00",
                                   "items": [
-                                    { "variantId": %d, "quantity": 20, "unitPriceCny": "100.00" }
+                                    { "variantId": %d, "quantity": 10, "unitPriceCny": "100.00" }
                                   ]
                                 }
                                 """
@@ -637,7 +633,7 @@ class ChinaOrderApiTest {
                 .extractingPath("$.code")
                 .isEqualTo("INSUFFICIENT_CNY_BALANCE");
 
-        // Valid edit: update existing line, replace variant, add shipping & note, fix order number.
+        // With no newer top-up, raising total within balance (¥300 -> ¥418) succeeds (200).
         var edited =
                 mvc.patch()
                         .uri(ORDERS + "/{id}", orderId)
@@ -673,7 +669,103 @@ class ChinaOrderApiTest {
                           "totalUsd": "63.72",
                           "note": "Added courier shipping",
                           "editable": true,
-                          "cancellable": true
+                          "cancellable": true,
+                          "totalIncreaseLocked": false
+                        }
+                        """);
+
+        // Add a newer top-up at a different rate.
+        createTopup("2026-12-22", "100.00", "700.00");
+
+        // Raising total after a newer top-up is refused with 409 CHINA_ORDER_TOTAL_LOCKED.
+        var raiseAfterTopup =
+                mvc.patch()
+                        .uri(ORDERS + "/{id}", orderId)
+                        .cookie(adminSession)
+                        .with(csrf())
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(
+                                """
+                                {
+                                  "platformOrderNo": "TB-EDIT-1A",
+                                  "orderedOn": "2026-12-21",
+                                  "chinaShippingCny": "18.00",
+                                  "items": [
+                                    { "variantId": %d, "quantity": 5, "unitPriceCny": "60.00" },
+                                    { "variantId": %d, "quantity": 2, "unitPriceCny": "80.00" }
+                                  ]
+                                }
+                                """
+                                        .formatted(mouseBlackVariantId, mouseWhiteVariantId));
+        assertThat(raiseAfterTopup)
+                .hasStatus(HttpStatus.CONFLICT)
+                .bodyJson()
+                .extractingPath("$.code")
+                .isEqualTo("CHINA_ORDER_TOTAL_LOCKED");
+
+        // Keeping the same total after a newer top-up (e.g. fixing note) succeeds (200).
+        var sameTotalAfterTopup =
+                mvc.patch()
+                        .uri(ORDERS + "/{id}", orderId)
+                        .cookie(adminSession)
+                        .with(csrf())
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(
+                                """
+                                {
+                                  "platformOrderNo": "TB-EDIT-1A",
+                                  "orderedOn": "2026-12-21",
+                                  "chinaShippingCny": "18.00",
+                                  "note": "Fixed note after top-up",
+                                  "items": [
+                                    { "variantId": %d, "quantity": 4, "unitPriceCny": "60.00" },
+                                    { "variantId": %d, "quantity": 2, "unitPriceCny": "80.00" }
+                                  ]
+                                }
+                                """
+                                        .formatted(mouseBlackVariantId, mouseWhiteVariantId));
+        assertThat(sameTotalAfterTopup)
+                .hasStatusOk()
+                .bodyJson()
+                .isLenientlyEqualTo(
+                        """
+                        {
+                          "cnyPerUsd": "6.560000",
+                          "totalCny": "418.00",
+                          "note": "Fixed note after top-up",
+                          "totalIncreaseLocked": true
+                        }
+                        """);
+
+        // Lowering the total after a newer top-up succeeds (200) and keeps original rate.
+        var lowerAfterTopup =
+                mvc.patch()
+                        .uri(ORDERS + "/{id}", orderId)
+                        .cookie(adminSession)
+                        .with(csrf())
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(
+                                """
+                                {
+                                  "platformOrderNo": "TB-EDIT-1A",
+                                  "orderedOn": "2026-12-21",
+                                  "chinaShippingCny": "18.00",
+                                  "items": [
+                                    { "variantId": %d, "quantity": 3, "unitPriceCny": "60.00" },
+                                    { "variantId": %d, "quantity": 2, "unitPriceCny": "80.00" }
+                                  ]
+                                }
+                                """
+                                        .formatted(mouseBlackVariantId, mouseWhiteVariantId));
+        assertThat(lowerAfterTopup)
+                .hasStatusOk()
+                .bodyJson()
+                .isLenientlyEqualTo(
+                        """
+                        {
+                          "cnyPerUsd": "6.560000",
+                          "subtotalCny": "340.00",
+                          "totalCny": "358.00"
                         }
                         """);
 
@@ -897,6 +989,294 @@ class ChinaOrderApiTest {
                 .bodyJson()
                 .extractingPath("$.code")
                 .isEqualTo("CHINA_ORDER_NOT_CANCELLABLE");
+
+        // Editing the unlocked top-up now succeeds (200); adding another active order locks it
+        // again.
+        assertThat(
+                        mvc.patch()
+                                .uri(TOPUPS + "/{id}", topupId)
+                                .cookie(adminSession)
+                                .with(csrf())
+                                .contentType(MediaType.APPLICATION_JSON)
+                                .content(
+                                        """
+                                        {
+                                          "toppedUpOn": "2026-12-20",
+                                          "usdAmount": "500.00",
+                                          "cnyAmount": "3280.00",
+                                          "note": "Edited after cancel"
+                                        }
+                                        """))
+                .hasStatusOk();
+
+        createSimpleOrder("taobao", "TB-LOCKS-TOPUP", "100.00");
+        assertThat(
+                        mvc.patch()
+                                .uri(TOPUPS + "/{id}", topupId)
+                                .cookie(adminSession)
+                                .with(csrf())
+                                .contentType(MediaType.APPLICATION_JSON)
+                                .content(
+                                        """
+                                        {
+                                          "toppedUpOn": "2026-12-20",
+                                          "usdAmount": "500.00",
+                                          "cnyAmount": "3280.00"
+                                        }
+                                        """))
+                .hasStatus(HttpStatus.CONFLICT)
+                .bodyJson()
+                .extractingPath("$.code")
+                .isEqualTo("CNY_TOPUP_LOCKED");
+    }
+
+    // #185 regression: raising an order after a newer top-up cannot take CNY balance below zero
+    // when the newer top-up is later lowered.
+    @Test
+    void raisingOrderAfterNewerTopupCannotProduceNegativeBalance() throws Exception {
+        createTopup("2026-12-20", "100.00", "600.00");
+        Long orderId = createSimpleOrder("taobao", "TB-NEG-GUARD", "600.00");
+        Long secondTopupId = createTopup("2026-12-21", "100.00", "700.00");
+
+        var attemptRaise =
+                mvc.patch()
+                        .uri(ORDERS + "/{id}", orderId)
+                        .cookie(adminSession)
+                        .with(csrf())
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(
+                                """
+                                {
+                                  "platformOrderNo": "TB-NEG-GUARD",
+                                  "orderedOn": "2026-12-21",
+                                  "items": [
+                                    { "variantId": %d, "quantity": 1, "unitPriceCny": "1300.00" }
+                                  ]
+                                }
+                                """
+                                        .formatted(mouseBlackVariantId));
+        assertThat(attemptRaise)
+                .hasStatus(HttpStatus.CONFLICT)
+                .bodyJson()
+                .extractingPath("$.code")
+                .isEqualTo("CHINA_ORDER_TOTAL_LOCKED");
+
+        // Lowering the newer top-up to ¥1 leaves a valid positive balance (¥1.00, never -¥699).
+        assertThat(
+                        mvc.patch()
+                                .uri(TOPUPS + "/{id}", secondTopupId)
+                                .cookie(adminSession)
+                                .with(csrf())
+                                .contentType(MediaType.APPLICATION_JSON)
+                                .content(
+                                        """
+                                        {
+                                          "toppedUpOn": "2026-12-21",
+                                          "usdAmount": "0.15",
+                                          "cnyAmount": "1.00"
+                                        }
+                                        """))
+                .hasStatusOk();
+
+        assertThat(mvc.get().uri(TOPUPS).cookie(adminSession))
+                .hasStatusOk()
+                .bodyJson()
+                .extractingPath("$.balance.cnyBalance")
+                .isEqualTo("1.00");
+    }
+
+    // #185: a cancelled order frees its order number so it can be entered again, while a second
+    // active order with the same number is refused (409).
+    @Test
+    void cancelledOrderFreesPlatformOrderNoForReentry() throws Exception {
+        createTopup("2026-12-20", "500.00", "3280.00");
+        Long firstId = createSimpleOrder("pinduoduo", "PDD-REUSE-1", "200.00");
+
+        assertThat(
+                        mvc.post()
+                                .uri(ORDERS + "/{id}/cancel", firstId)
+                                .cookie(adminSession)
+                                .with(csrf()))
+                .hasStatusOk();
+
+        // Re-entering with the exact same platform + order number succeeds (201).
+        Long secondId = createSimpleOrder("pinduoduo", "PDD-REUSE-1", "300.00");
+        assertThat(secondId).isNotEqualTo(firstId);
+
+        // A third active order with the same platform + order number is refused (409).
+        var third =
+                mvc.post()
+                        .uri(ORDERS)
+                        .cookie(adminSession)
+                        .with(csrf())
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(
+                                """
+                                {
+                                  "platform": "pinduoduo",
+                                  "platformOrderNo": "PDD-REUSE-1",
+                                  "orderedOn": "2026-12-21",
+                                  "items": [
+                                    { "variantId": %d, "quantity": 1, "unitPriceCny": "100.00" }
+                                  ]
+                                }
+                                """
+                                        .formatted(mouseBlackVariantId));
+        assertThat(third)
+                .hasStatus(HttpStatus.CONFLICT)
+                .bodyJson()
+                .extractingPath("$.code")
+                .isEqualTo("CHINA_ORDER_DUPLICATE_NO");
+    }
+
+    // Quantity cap (<= 9999), preview calculation, list search (q) + items/tracking summaries, and
+    // concurrent duplicate tracking add serialized to 201 + 409.
+    @Test
+    void quantityCapPreviewSearchAndConcurrentTrackingLockWork() throws Exception {
+        createTopup("2026-12-20", "500.00", "3280.00");
+
+        // Quantity above 9999 -> 400 VALIDATION_FAILED.
+        var hugeQty =
+                mvc.post()
+                        .uri(ORDERS)
+                        .cookie(adminSession)
+                        .with(csrf())
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(
+                                """
+                                {
+                                  "platform": "taobao",
+                                  "platformOrderNo": "TB-HUGE-QTY",
+                                  "orderedOn": "2026-12-21",
+                                  "items": [
+                                    { "variantId": %d, "quantity": 10000, "unitPriceCny": "0.00" }
+                                  ]
+                                }
+                                """
+                                        .formatted(mouseBlackVariantId));
+        assertThat(hugeQty)
+                .hasStatus(HttpStatus.BAD_REQUEST)
+                .bodyJson()
+                .extractingPath("$.code")
+                .isEqualTo("VALIDATION_FAILED");
+
+        // Server preview calculates subtotal, shipping, total, USD, and remaining CNY balance.
+        var preview =
+                mvc.post()
+                        .uri(ORDERS + "/preview")
+                        .cookie(adminSession)
+                        .with(csrf())
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(
+                                """
+                                {
+                                  "chinaShippingCny": "20.00",
+                                  "items": [
+                                    { "quantity": 10, "unitPriceCny": "300.00" }
+                                  ]
+                                }
+                                """);
+        assertThat(preview)
+                .hasStatusOk()
+                .bodyJson()
+                .isLenientlyEqualTo(
+                        """
+                        {
+                          "subtotalCny": "3000.00",
+                          "chinaShippingCny": "20.00",
+                          "totalCny": "3020.00",
+                          "rate": "6.560000",
+                          "totalUsd": "460.37",
+                          "currentCnyBalance": "3280.00",
+                          "remainingCnyBalance": "260.00",
+                          "shortfallCny": null,
+                          "hasEnoughBalance": true,
+                          "totalIncreaseLocked": false
+                        }
+                        """);
+
+        assertThat(
+                        mvc.post()
+                                .uri(ORDERS + "/preview")
+                                .cookie(employeeSession)
+                                .with(csrf())
+                                .contentType(MediaType.APPLICATION_JSON)
+                                .content(
+                                        """
+                                        {"items": []}
+                                        """))
+                .hasStatus(HttpStatus.FORBIDDEN);
+
+        Long orderId = createSimpleOrder("taobao", "TB-SRCH-99", "100.00");
+
+        // Concurrent identical tracking number add -> one 201 and one 409 (never 500).
+        CountDownLatch ready = new CountDownLatch(2);
+        CountDownLatch start = new CountDownLatch(1);
+        ExecutorService pool = Executors.newFixedThreadPool(2);
+        try {
+            Future<Integer> first =
+                    pool.submit(() -> {
+                        ready.countDown();
+                        start.await(5, TimeUnit.SECONDS);
+                        return postTrackingStatus(orderId, "ZTO Express", "79166443178899");
+                    });
+            Future<Integer> second =
+                    pool.submit(() -> {
+                        ready.countDown();
+                        start.await(5, TimeUnit.SECONDS);
+                        return postTrackingStatus(orderId, "ZTO Express", "79166443178899");
+                    });
+            assertThat(ready.await(5, TimeUnit.SECONDS)).isTrue();
+            start.countDown();
+            List<Integer> statuses =
+                    List.of(first.get(15, TimeUnit.SECONDS), second.get(15, TimeUnit.SECONDS));
+            assertThat(statuses).containsExactlyInAnyOrder(201, 409);
+        } finally {
+            pool.shutdownNow();
+        }
+
+        // Search by tracking number, courier, or product name returns the order with items and
+        // tracking.
+        for (String term : List.of("79166443178899", "ZTO", "Smallwolf")) {
+            assertThat(mvc.get().uri(ORDERS + "?q={q}", term).cookie(adminSession))
+                    .hasStatusOk()
+                    .bodyJson()
+                    .isLenientlyEqualTo(
+                            """
+                            {
+                              "items": [
+                                {
+                                  "platformOrderNo": "TB-SRCH-99",
+                                  "items": [
+                                    { "productName": "Smallwolf Mouse", "variantLabel": "Black", "quantity": 1 }
+                                  ],
+                                  "trackingNumbers": [
+                                    { "carrier": "ZTO Express", "trackingNo": "79166443178899" }
+                                  ]
+                                }
+                              ]
+                            }
+                            """);
+        }
+    }
+
+    private int postTrackingStatus(Long orderId, String carrier, String trackingNo) {
+        MvcTestResult result =
+                mvc.post()
+                        .uri(ORDERS + "/{id}/tracking-numbers", orderId)
+                        .cookie(adminSession)
+                        .with(csrf())
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(
+                                """
+                                {
+                                  "carrier": "%s",
+                                  "trackingNo": "%s"
+                                }
+                                """
+                                        .formatted(carrier, trackingNo))
+                        .exchange();
+        return result.getResponse().getStatus();
     }
 
     private Long createSimpleOrder(String platform, String orderNo, String unitPriceCny)

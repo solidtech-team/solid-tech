@@ -10,6 +10,7 @@ import static org.mockito.Mockito.when;
 import com.solidtech.api.catalog.ProductService;
 import com.solidtech.api.platform.web.ApiException;
 import com.solidtech.api.staff.StaffService;
+import jakarta.persistence.EntityManager;
 import java.lang.reflect.Field;
 import java.math.BigDecimal;
 import java.time.Instant;
@@ -39,6 +40,7 @@ class ChinaOrderServiceTest {
         ChinaOrderBatchLookup batchLookup = mock(ChinaOrderBatchLookup.class);
         ProductService productService = mock(ProductService.class);
         StaffService staffService = mock(StaffService.class);
+        EntityManager entityManager = mock(EntityManager.class);
 
         when(balanceService.currentBalance())
                 .thenReturn(
@@ -51,7 +53,8 @@ class ChinaOrderServiceTest {
                         })
                 .when(balanceService)
                 .lockBalance();
-        when(orderRepo.existsByPlatformAndPlatformOrderNo(ChinaPlatform.taobao, "REP-001"))
+        when(orderRepo.existsByPlatformAndPlatformOrderNoAndStatusNot(
+                        ChinaPlatform.taobao, "REP-001", ChinaOrderStatus.cancelled))
                 .thenReturn(false);
         when(orderRepo.findFirstByStatusNotOrderByCreatedAtDescIdDesc(ChinaOrderStatus.cancelled))
                 .thenReturn(Optional.empty());
@@ -98,7 +101,7 @@ class ChinaOrderServiceTest {
                         batchLookup,
                         productService,
                         staffService,
-                        null);
+                        entityManager);
 
         ChinaOrderService.ChinaOrderDetailView created =
                 service.create(
@@ -131,12 +134,14 @@ class ChinaOrderServiceTest {
         ChinaOrderBatchLookup batchLookup = mock(ChinaOrderBatchLookup.class);
         ProductService productService = mock(ProductService.class);
         StaffService staffService = mock(StaffService.class);
+        EntityManager entityManager = mock(EntityManager.class);
 
         when(balanceService.currentBalance())
                 .thenReturn(
                         new CnyBalanceService.CnyBalanceView(
                                 new BigDecimal("0.00"), new BigDecimal("0.00"), null));
-        when(orderRepo.existsByPlatformAndPlatformOrderNo(ChinaPlatform.taobao, "REP-002"))
+        when(orderRepo.existsByPlatformAndPlatformOrderNoAndStatusNot(
+                        ChinaPlatform.taobao, "REP-002", ChinaOrderStatus.cancelled))
                 .thenReturn(false);
         when(orderRepo.findFirstByStatusNotOrderByCreatedAtDescIdDesc(ChinaOrderStatus.cancelled))
                 .thenReturn(Optional.empty());
@@ -158,7 +163,7 @@ class ChinaOrderServiceTest {
                         batchLookup,
                         productService,
                         staffService,
-                        null);
+                        entityManager);
 
         assertThatThrownBy(() ->
                         service.create(
@@ -190,6 +195,7 @@ class ChinaOrderServiceTest {
         ChinaOrderBatchLookup batchLookup = mock(ChinaOrderBatchLookup.class);
         ProductService productService = mock(ProductService.class);
         StaffService staffService = mock(StaffService.class);
+        EntityManager entityManager = mock(EntityManager.class);
 
         ChinaOrder existing =
                 new ChinaOrder(
@@ -215,7 +221,7 @@ class ChinaOrderServiceTest {
                         batchLookup,
                         productService,
                         staffService,
-                        null);
+                        entityManager);
 
         assertThatThrownBy(() ->
                         service.update(
@@ -246,6 +252,7 @@ class ChinaOrderServiceTest {
         ChinaOrderBatchLookup batchLookup = mock(ChinaOrderBatchLookup.class);
         ProductService productService = mock(ProductService.class);
         StaffService staffService = mock(StaffService.class);
+        EntityManager entityManager = mock(EntityManager.class);
 
         ChinaOrder cancelled =
                 new ChinaOrder(
@@ -271,7 +278,7 @@ class ChinaOrderServiceTest {
                         batchLookup,
                         productService,
                         staffService,
-                        null);
+                        entityManager);
 
         assertThatThrownBy(() ->
                         service.update(
@@ -303,6 +310,7 @@ class ChinaOrderServiceTest {
         ChinaOrderBatchLookup batchLookup = mock(ChinaOrderBatchLookup.class);
         ProductService productService = mock(ProductService.class);
         StaffService staffService = mock(StaffService.class);
+        EntityManager entityManager = mock(EntityManager.class);
 
         org.mockito.Mockito.doAnswer(
                         inv -> {
@@ -335,7 +343,7 @@ class ChinaOrderServiceTest {
                         batchLookup,
                         productService,
                         staffService,
-                        null);
+                        entityManager);
 
         assertThatThrownBy(() -> service.cancel(57L))
                 .isInstanceOf(ApiException.class)

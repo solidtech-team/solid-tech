@@ -5,10 +5,14 @@ import com.solidtech.api.generated.model.AddChinaTrackingNumberRequest;
 import com.solidtech.api.generated.model.ChinaOrderDetail;
 import com.solidtech.api.generated.model.ChinaOrderLine;
 import com.solidtech.api.generated.model.ChinaOrderPageResponse;
+import com.solidtech.api.generated.model.ChinaOrderPreviewResponse;
 import com.solidtech.api.generated.model.ChinaOrderSummary;
+import com.solidtech.api.generated.model.ChinaOrderSummaryItem;
 import com.solidtech.api.generated.model.ChinaOrderTrackingNumber;
+import com.solidtech.api.generated.model.ChinaOrderTrackingSummary;
 import com.solidtech.api.generated.model.CnyBalance;
 import com.solidtech.api.generated.model.CreateChinaOrderRequest;
+import com.solidtech.api.generated.model.PreviewChinaOrderRequest;
 import com.solidtech.api.generated.model.UpdateChinaOrderRequest;
 import com.solidtech.api.platform.security.CurrentStaff;
 import java.math.BigDecimal;
@@ -40,12 +44,14 @@ class ChinaOrderController implements ChinaOrdersApi {
     @Override
     @PreAuthorize("hasRole('ADMIN')")
     public ResponseEntity<ChinaOrderPageResponse> listChinaOrders(
+            String q,
             com.solidtech.api.generated.model.ChinaOrderStatus status,
             com.solidtech.api.generated.model.ChinaPlatform platform,
             Integer page,
             Integer size) {
         ChinaOrderService.ChinaOrderPageView result =
                 service.list(
+                        q,
                         status != null ? toStatus(status) : null,
                         platform != null ? toPlatform(platform) : null,
                         PageRequest.of(page, size));
@@ -59,6 +65,35 @@ class ChinaOrderController implements ChinaOrdersApi {
                         result.size(),
                         result.totalItems(),
                         result.totalPages()));
+    }
+
+    @Override
+    @PreAuthorize("hasRole('ADMIN')")
+    public ResponseEntity<ChinaOrderPreviewResponse> previewChinaOrder(
+            PreviewChinaOrderRequest request) {
+        List<ChinaOrderService.PreviewLineInput> items =
+                request.getItems().stream()
+                        .map(item ->
+                                new ChinaOrderService.PreviewLineInput(
+                                        item.getQuantity(), parseMoney(item.getUnitPriceCny())))
+                        .toList();
+        ChinaOrderService.ChinaOrderPreviewView preview =
+                service.preview(
+                        request.getOrderId(),
+                        parseNullableMoney(request.getChinaShippingCny()),
+                        items);
+        return ResponseEntity.ok(
+                new ChinaOrderPreviewResponse(
+                        formatMoney(preview.subtotalCny()),
+                        formatMoney(preview.chinaShippingCny()),
+                        formatMoney(preview.totalCny()),
+                        preview.rate() != null ? formatRate(preview.rate()) : null,
+                        preview.totalUsd() != null ? formatMoney(preview.totalUsd()) : null,
+                        formatMoney(preview.currentCnyBalance()),
+                        formatMoney(preview.remainingCnyBalance()),
+                        preview.shortfallCny() != null ? formatMoney(preview.shortfallCny()) : null,
+                        preview.hasEnoughBalance(),
+                        preview.totalIncreaseLocked()));
     }
 
     @Override
@@ -206,6 +241,16 @@ class ChinaOrderController implements ChinaOrdersApi {
     }
 
     private static ChinaOrderSummary toSummaryModel(ChinaOrderService.ChinaOrderSummaryView view) {
+        List<ChinaOrderSummaryItem> summaryItems =
+                view.items().stream()
+                        .map(item ->
+                                new ChinaOrderSummaryItem(
+                                        item.productName(), item.variantLabel(), item.quantity()))
+                        .toList();
+        List<ChinaOrderTrackingSummary> summaryTrackings =
+                view.trackingNumbers().stream()
+                        .map(t -> new ChinaOrderTrackingSummary(t.carrier(), t.trackingNo()))
+                        .toList();
         return new ChinaOrderSummary(
                 view.id(),
                 toModelPlatform(view.platform()),
@@ -220,6 +265,8 @@ class ChinaOrderController implements ChinaOrdersApi {
                 view.itemCount(),
                 view.totalQuantity(),
                 view.trackingCount(),
+                summaryItems,
+                summaryTrackings,
                 view.createdBy(),
                 view.createdByName(),
                 OffsetDateTime.ofInstant(view.createdAt(), ZoneOffset.UTC));
@@ -264,6 +311,7 @@ class ChinaOrderController implements ChinaOrdersApi {
                 view.note(),
                 view.editable(),
                 view.cancellable(),
+                view.totalIncreaseLocked(),
                 lines,
                 trackings,
                 view.createdBy(),
