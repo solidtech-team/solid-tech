@@ -1,3 +1,4 @@
+import { useListManualStockChanges } from "@solid-tech/api-client";
 import type { ReactNode, Ref } from "react";
 import { PageTab } from "@/components/page-tab";
 import { useStaffSession } from "@/lib/staff-session";
@@ -13,6 +14,11 @@ export function StockHeader({
   children?: ReactNode;
 }) {
   const { role } = useStaffSession();
+  // Manual changes should be rare, so admins look at each one (business-flow, Stock ledger).
+  const recentCount = useListManualStockChanges(
+    { page: 0, size: 1 },
+    { query: { enabled: role === "admin" } },
+  ).data?.recentCount;
   return (
     <header className="flex flex-col gap-4">
       {/* Beside the title, so the list doesn't move when a filter turns on. */}
@@ -32,7 +38,13 @@ export function StockHeader({
           className="flex gap-1 overflow-x-auto overflow-y-hidden border-b border-line"
         >
           <PageTab to="/stock" label="Stock" exact />
-          <PageTab to="/stock/manual-changes" label="Manual changes" />
+          {/* The last tab, so nothing moves when its count arrives; none while there are none. */}
+          <PageTab
+            to="/stock/manual-changes"
+            label="Manual changes"
+            count={recentCount || undefined}
+            countMeaning="in the last 7 days"
+          />
         </nav>
       )}
     </header>

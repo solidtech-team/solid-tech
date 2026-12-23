@@ -64,7 +64,15 @@ export function ManualChangesPage({ page }: { page: number }) {
         ) : (
           <RefetchDim isStale={changesQuery.isPlaceholderData}>
             {data.items.length > 0 ? (
-              <ChangeRows items={data.items} />
+              <>
+                {/* What the tab's count means, so it isn't read as the total. */}
+                <p className="border-b border-line px-4 py-3 type-body-sm text-ink-muted md:px-5">
+                  {data.recentCount === 0
+                    ? "None in the last 7 days"
+                    : `${formatCount(data.recentCount)} in the last 7 days`}
+                </p>
+                <ChangeRows items={data.items} />
+              </>
             ) : data.totalItems > 0 ? (
               <EmptyState
                 icon={<HistoryIcon className="size-6" strokeWidth={2} />}

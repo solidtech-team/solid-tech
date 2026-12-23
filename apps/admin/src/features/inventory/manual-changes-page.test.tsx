@@ -73,10 +73,10 @@ describe("ManualChangesPage", () => {
       "13",
     ]);
     expect(container.querySelector("tbody a")?.getAttribute("href")).toBe("/stock/42");
-    expect(tabs(container)).toEqual(["Stock", "Manual changes"]);
+    expect(tabs(container)).toEqual(["Stock", "Manual changes1"]);
     expect(
       container.querySelector("nav[aria-label='Stock pages'] [aria-current=page]")?.textContent,
-    ).toBe("Manual changes");
+    ).toBe("Manual changes1");
   });
 
   test("asks the API for the page in the address", async () => {
@@ -84,7 +84,8 @@ describe("ManualChangesPage", () => {
     const { container } = await openApp(
       "/stock/manual-changes?page=2",
       answer((params) => {
-        asked.push(params.get("page"));
+        // The tab's count asks for one row; the list asks for a page.
+        if (params.get("size") !== "1") asked.push(params.get("page"));
         return changesPage([damaged], { page: 2, totalItems: 41, totalPages: 3 });
       }),
       { role: "admin" },
@@ -125,5 +126,58 @@ describe("ManualChangesPage", () => {
 
     expect(container.textContent).not.toContain("Smallwolf Mouse");
     expect(asked).not.toContain("/api/v1/staff/admin/stock/manual-changes");
+  });
+});
+
+describe("the count on the Manual changes tab", () => {
+  const manualChangesTab = (container: HTMLElement) =>
+    container.querySelector<HTMLAnchorElement>("a[href='/stock/manual-changes']")!;
+
+  test("shows an admin how many changes were made in the last 7 days, on both Stock pages", async () => {
+    for (const url of ["/stock", "/stock/manual-changes"]) {
+      const { container } = await openApp(
+        url,
+        answer(() => changesPage([damaged], { totalItems: 9, recentCount: 3 })),
+        { role: "admin" },
+      );
+      await act(() =>
+        vi.waitFor(() => expect(manualChangesTab(container).textContent).toBe("Manual changes3")),
+      );
+
+      expect(manualChangesTab(container).getAttribute("aria-label")).toBe(
+        "Manual changes, 3 in the last 7 days",
+      );
+      document.body.innerHTML = "";
+    }
+  });
+
+  test("the list says what the count means", async () => {
+    const { container } = await openApp(
+      "/stock/manual-changes",
+      answer(() => changesPage([damaged], { totalItems: 9, recentCount: 3 })),
+      { role: "admin" },
+    );
+
+    await waitForText(container, "3 in the last 7 days");
+  });
+
+  test("has no count when nothing was changed by hand in the last 7 days", async () => {
+    const asked: string[] = [];
+    const { container } = await openApp(
+      "/stock",
+      (request) => {
+        asked.push(request.path);
+        return answer(() => changesPage([damaged], { recentCount: 0 }))(request);
+      },
+      { role: "admin" },
+    );
+
+    await act(() =>
+      vi.waitFor(() => expect(asked).toContain("/api/v1/staff/admin/stock/manual-changes")),
+    );
+    await waitForText(container, "No variants yet");
+
+    expect(manualChangesTab(container).textContent).toBe("Manual changes");
+    expect(manualChangesTab(container).getAttribute("aria-label")).toBeNull();
   });
 });
