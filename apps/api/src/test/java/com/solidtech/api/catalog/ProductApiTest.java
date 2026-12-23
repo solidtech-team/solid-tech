@@ -53,6 +53,8 @@ class ProductApiTest {
 
     @AfterEach
     void cleanUp() {
+        jdbc.sql("delete from order_items").update();
+        jdbc.sql("delete from orders").update();
         jdbc.sql("delete from variant_option_values").update();
         jdbc.sql("delete from option_values").update();
         jdbc.sql("delete from product_options").update();
@@ -2815,5 +2817,603 @@ class ProductApiTest {
         }
         """
                 .formatted(name, categoryId, optionsJson, selectionsJson);
+    }
+
+    @Test
+    @WithMockUser(roles = "ADMIN")
+    void archiveAndUnarchiveProductHidesFromStorefrontAndPosWhileKeepingOrderHistory()
+            throws Exception {
+        long categoryId = categoryService.create("Mice", null).id();
+        long productId =
+                createSingleVariantProduct("Smallwolf Mouse", categoryId, null, 180, null, "29.00")
+                        .id();
+        long variantId =
+                jdbc.sql("select id from product_variants where product_id = :productId")
+                        .param("productId", productId)
+                        .query(Long.class)
+                        .single();
+
+        // Record a completed order line referencing this variant to verify history stays intact.
+        jdbc.sql(
+                        """
+                        insert into orders (order_code, channel, status, payment_status, business_date,
+                                            subtotal, discount_total, delivery_fee, total, exchange_rate)
+                        values ('ST-261222-0001', 'walk_in', 'completed', 'paid', date '2026-12-22',
+                                29.00, 0, 0, 29.00, 4100.00)
+                        """)
+                .update();
+        long orderId =
+                jdbc.sql("select id from orders where order_code = 'ST-261222-0001'")
+                        .query(Long.class)
+                        .single();
+        jdbc.sql(
+                        """
+                        insert into order_items (order_id, variant_id, product_name, variant_label,
+                                                 quantity, unit_price, discount_amount, line_total,
+                                                 unit_cost, is_gift)
+                        values (:orderId, :variantId, 'Smallwolf Mouse', 'Default',
+                                1, 29.00, 0, 29.00, 15.00, false)
+                        """)
+                .param("orderId", orderId)
+                .param("variantId", variantId)
+                .update();
+
+        // Storefront sees the active product before archiving.
+        assertThat(mvc.get().uri("/api/v1/public/products/smallwolf-mouse"))
+                .hasStatusOk()
+                .bodyJson()
+                .extractingPath("$.name")
+                .isEqualTo("Smallwolf Mouse");
+
+        // Archive the product: only products.is_active flips; variant stays active.
+        assertThat(mvc.post().uri("/api/v1/staff/products/{id}/archive", productId).with(csrf()))
+                .hasStatusOk()
+                .bodyJson()
+                .isLenientlyEqualTo(
+                        """
+                        {
+                          "id": %d,
+                          "isActive": false,
+                          "variants": [{ "id": %d, "isActive": true }],
+                          "archivedVariants": []
+                        }
+                        """
+                                .formatted(productId, variantId));
+
+        // Hidden from default active list, storefront and POS search; visible in archived list and
+        // admin search.
+        assertThat(mvc.get().uri("/api/v1/staff/products"))
+                .hasStatusOk()
+                .bodyJson()
+                .extractingPath("$.totalItems")
+                .isEqualTo(0);
+        assertThat(mvc.get().uri("/api/v1/staff/products?status=archived"))
+                .hasStatusOk()
+                .bodyJson()
+                .extractingPath("$.items[0].id")
+                .isEqualTo((int) productId);
+        assertThat(mvc.get().uri("/api/v1/public/products/smallwolf-mouse"))
+                .hasStatus(HttpStatus.NOT_FOUND)
+                .bodyJson()
+                .extractingPath("$.code")
+                .isEqualTo("NOT_FOUND");
+        assertThat(mvc.get().uri("/api/v1/staff/variants/search?q=Smallwolf"))
+                .hasStatusOk()
+                .bodyJson()
+                .extractingPath("$.totalItems")
+                .isEqualTo(0);
+        assertThat(mvc.get().uri("/api/v1/staff/admin/variants/search?q=Smallwolf"))
+                .hasStatusOk()
+                .bodyJson()
+                .isLenientlyEqualTo(
+                        """
+                        {
+                          "totalItems": 1,
+                          "items": [{ "productId": %d, "variantId": %d, "isActive": false }]
+                        }
+                        """
+                                .formatted(productId, variantId));
+
+        // Past order line still shows product name and price untouched.
+        String savedOrderItemName =
+                jdbc.sql("select product_name from order_items where order_id = :orderId")
+                        .param("orderId", orderId)
+                        .query(String.class)
+                        .single();
+        assertThat(savedOrderItemName).isEqualTo("Smallwolf Mouse");
+
+        // Invalid status query parameter returns 400 VALIDATION_FAILED.
+        assertThat(mvc.get().uri("/api/v1/staff/products?status=unknown"))
+                .hasStatus(HttpStatus.BAD_REQUEST)
+                .hasContentTypeCompatibleWith(MediaType.APPLICATION_PROBLEM_JSON)
+                .bodyJson()
+                .extractingPath("$.code")
+                .isEqualTo("VALIDATION_FAILED");
+
+        // Unarchiving while the product's category is archived is refused with 409
+        // CATEGORY_ARCHIVED.
+        categoryService.archive(categoryId);
+        assertThat(mvc.post().uri("/api/v1/staff/products/{id}/unarchive", productId).with(csrf()))
+                .hasStatus(HttpStatus.CONFLICT)
+                .hasContentTypeCompatibleWith(MediaType.APPLICATION_PROBLEM_JSON)
+                .bodyJson()
+                .extractingPath("$.code")
+                .isEqualTo("CATEGORY_ARCHIVED");
+
+        // Unarchive the category, then unarchive the product: back in active list and storefront.
+        categoryService.unarchive(categoryId);
+        assertThat(mvc.post().uri("/api/v1/staff/products/{id}/unarchive", productId).with(csrf()))
+                .hasStatusOk()
+                .bodyJson()
+                .extractingPath("$.isActive")
+                .isEqualTo(true);
+        assertThat(mvc.get().uri("/api/v1/public/products/smallwolf-mouse")).hasStatusOk();
+        assertThat(mvc.get().uri("/api/v1/staff/products"))
+                .hasStatusOk()
+                .bodyJson()
+                .extractingPath("$.totalItems")
+                .isEqualTo(1);
+    }
+
+    @Test
+    @WithMockUser(roles = "EMPLOYEE")
+    void employeeCannotArchiveUnarchiveListArchivedOrSeeArchivedProductDetails() {
+        long categoryId = categoryService.create("Keyboards", null).id();
+        long activeId =
+                productService
+                        .create(
+                                "Aula F75",
+                                categoryId,
+                                null,
+                                180,
+                                null,
+                                List.of(
+                                        new ProductService.OptionInput(
+                                                "Color", List.of("Black", "White"))),
+                                List.of(
+                                        new ProductService.VariantInput(
+                                                List.of(
+                                                        new ProductService
+                                                                .VariantOptionSelectionInput(
+                                                                "Color", "Black")),
+                                                new BigDecimal("55.00")),
+                                        new ProductService.VariantInput(
+                                                List.of(
+                                                        new ProductService
+                                                                .VariantOptionSelectionInput(
+                                                                "Color", "White")),
+                                                new BigDecimal("55.00"),
+                                                true)))
+                        .id();
+        long archivedId =
+                createSingleVariantProduct("Old Board", categoryId, null, 90, null, "30.00").id();
+        productService.archive(archivedId);
+
+        assertThat(mvc.get().uri("/api/v1/staff/products?status=archived"))
+                .hasStatus(HttpStatus.FORBIDDEN)
+                .bodyJson()
+                .extractingPath("$.code")
+                .isEqualTo("FORBIDDEN");
+        assertThat(mvc.post().uri("/api/v1/staff/products/{id}/archive", activeId).with(csrf()))
+                .hasStatus(HttpStatus.FORBIDDEN)
+                .bodyJson()
+                .extractingPath("$.code")
+                .isEqualTo("FORBIDDEN");
+        assertThat(mvc.post().uri("/api/v1/staff/products/{id}/unarchive", archivedId).with(csrf()))
+                .hasStatus(HttpStatus.FORBIDDEN)
+                .bodyJson()
+                .extractingPath("$.code")
+                .isEqualTo("FORBIDDEN");
+        assertThat(mvc.get().uri("/api/v1/staff/products/{id}", archivedId))
+                .hasStatus(HttpStatus.NOT_FOUND)
+                .bodyJson()
+                .extractingPath("$.code")
+                .isEqualTo("NOT_FOUND");
+        assertThat(mvc.get().uri("/api/v1/staff/products/{id}", activeId))
+                .hasStatusOk()
+                .bodyJson()
+                .isLenientlyEqualTo(
+                        """
+                        {
+                          "id": %d,
+                          "archivedVariants": []
+                        }
+                        """
+                                .formatted(activeId));
+    }
+
+    @Test
+    @WithMockUser(roles = "ADMIN")
+    void archiveAndUnarchiveVariantThroughSaveAndHideFromStorefront() throws Exception {
+        long categoryId = categoryService.create("Cables", null).id();
+        var created =
+                mvc.post()
+                        .uri("/api/v1/staff/products")
+                        .with(csrf())
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(
+                                """
+                                {
+                                  "name": "USB-C Cable",
+                                  "categoryId": %d,
+                                  "warrantyDays": 30,
+                                  "options": [
+                                    { "name": "Color", "values": ["Black", "White"] },
+                                    { "name": "Length", "values": ["1m", "2m"] }
+                                  ],
+                                  "variants": [
+                                    { "optionValues": [{ "optionName": "Color", "value": "Black" }, { "optionName": "Length", "value": "1m" }], "price": "5.00" },
+                                    { "optionValues": [{ "optionName": "Color", "value": "Black" }, { "optionName": "Length", "value": "2m" }], "price": "7.00" },
+                                    { "optionValues": [{ "optionName": "Color", "value": "White" }, { "optionName": "Length", "value": "1m" }], "price": "5.00" },
+                                    { "optionValues": [{ "optionName": "Color", "value": "White" }, { "optionName": "Length", "value": "2m" }], "price": "7.00" }
+                                  ]
+                                }
+                                """
+                                        .formatted(categoryId))
+                        .exchange();
+        assertThat(created).hasStatus(HttpStatus.CREATED);
+        long productId =
+                jdbc.sql("select id from products where slug = 'usb-c-cable'")
+                        .query(Long.class)
+                        .single();
+
+        // Archive Black / 1m through PATCH (Save).
+        assertThat(
+                        mvc.patch()
+                                .uri("/api/v1/staff/products/{id}", productId)
+                                .with(csrf())
+                                .contentType(MediaType.APPLICATION_JSON)
+                                .content(
+                                        """
+                                        {
+                                          "name": "USB-C Cable",
+                                          "categoryId": %d,
+                                          "warrantyDays": 30,
+                                          "options": [
+                                            { "name": "Color", "values": ["Black", "White"] },
+                                            { "name": "Length", "values": ["1m", "2m"] }
+                                          ],
+                                          "variants": [
+                                            { "optionValues": [{ "optionName": "Color", "value": "Black" }, { "optionName": "Length", "value": "1m" }], "price": "5.00", "archived": true },
+                                            { "optionValues": [{ "optionName": "Color", "value": "Black" }, { "optionName": "Length", "value": "2m" }], "price": "7.00", "archived": false },
+                                            { "optionValues": [{ "optionName": "Color", "value": "White" }, { "optionName": "Length", "value": "1m" }], "price": "5.00", "archived": false },
+                                            { "optionValues": [{ "optionName": "Color", "value": "White" }, { "optionName": "Length", "value": "2m" }], "price": "7.00", "archived": false }
+                                          ]
+                                        }
+                                        """
+                                                .formatted(categoryId)))
+                .hasStatusOk()
+                .bodyJson()
+                .satisfies(json -> {
+                    assertThat(json).extractingPath("$.variants.length()").isEqualTo(3);
+                    assertThat(json).extractingPath("$.archivedVariants.length()").isEqualTo(1);
+                    assertThat(json)
+                            .extractingPath("$.archivedVariants[0].isActive")
+                            .isEqualTo(false);
+                });
+
+        // Storefront omits the archived variant while showing the 3 active ones.
+        assertThat(mvc.get().uri("/api/v1/public/products/usb-c-cable"))
+                .hasStatusOk()
+                .bodyJson()
+                .extractingPath("$.variants.length()")
+                .isEqualTo(3);
+
+        // Unarchiving a variant while the product itself is archived is refused (409
+        // PRODUCT_ARCHIVED).
+        productService.archive(productId);
+        assertThat(
+                        mvc.patch()
+                                .uri("/api/v1/staff/products/{id}", productId)
+                                .with(csrf())
+                                .contentType(MediaType.APPLICATION_JSON)
+                                .content(
+                                        """
+                                        {
+                                          "name": "USB-C Cable",
+                                          "categoryId": %d,
+                                          "warrantyDays": 30,
+                                          "options": [
+                                            { "name": "Color", "values": ["Black", "White"] },
+                                            { "name": "Length", "values": ["1m", "2m"] }
+                                          ],
+                                          "variants": [
+                                            { "optionValues": [{ "optionName": "Color", "value": "Black" }, { "optionName": "Length", "value": "1m" }], "price": "5.00", "archived": false },
+                                            { "optionValues": [{ "optionName": "Color", "value": "Black" }, { "optionName": "Length", "value": "2m" }], "price": "7.00", "archived": false },
+                                            { "optionValues": [{ "optionName": "Color", "value": "White" }, { "optionName": "Length", "value": "1m" }], "price": "5.00", "archived": false },
+                                            { "optionValues": [{ "optionName": "Color", "value": "White" }, { "optionName": "Length", "value": "2m" }], "price": "7.00", "archived": false }
+                                          ]
+                                        }
+                                        """
+                                                .formatted(categoryId)))
+                .hasStatus(HttpStatus.CONFLICT)
+                .hasContentTypeCompatibleWith(MediaType.APPLICATION_PROBLEM_JSON)
+                .bodyJson()
+                .extractingPath("$.code")
+                .isEqualTo("PRODUCT_ARCHIVED");
+
+        // Unarchive the product, then unarchive Black / 1m through Save.
+        productService.unarchive(productId);
+        assertThat(
+                        mvc.patch()
+                                .uri("/api/v1/staff/products/{id}", productId)
+                                .with(csrf())
+                                .contentType(MediaType.APPLICATION_JSON)
+                                .content(
+                                        """
+                                        {
+                                          "name": "USB-C Cable",
+                                          "categoryId": %d,
+                                          "warrantyDays": 30,
+                                          "options": [
+                                            { "name": "Color", "values": ["Black", "White"] },
+                                            { "name": "Length", "values": ["1m", "2m"] }
+                                          ],
+                                          "variants": [
+                                            { "optionValues": [{ "optionName": "Color", "value": "Black" }, { "optionName": "Length", "value": "1m" }], "price": "5.00", "archived": false },
+                                            { "optionValues": [{ "optionName": "Color", "value": "Black" }, { "optionName": "Length", "value": "2m" }], "price": "7.00", "archived": false },
+                                            { "optionValues": [{ "optionName": "Color", "value": "White" }, { "optionName": "Length", "value": "1m" }], "price": "5.00", "archived": false },
+                                            { "optionValues": [{ "optionName": "Color", "value": "White" }, { "optionName": "Length", "value": "2m" }], "price": "7.00", "archived": false }
+                                          ]
+                                        }
+                                        """
+                                                .formatted(categoryId)))
+                .hasStatusOk()
+                .bodyJson()
+                .satisfies(json -> {
+                    assertThat(json).extractingPath("$.variants.length()").isEqualTo(4);
+                    assertThat(json).extractingPath("$.archivedVariants.length()").isEqualTo(0);
+                });
+
+        assertThat(mvc.get().uri("/api/v1/public/products/usb-c-cable"))
+                .hasStatusOk()
+                .bodyJson()
+                .extractingPath("$.variants.length()")
+                .isEqualTo(4);
+    }
+
+    @Test
+    @WithMockUser(roles = "ADMIN")
+    void archivingLastActiveVariantIsAllowedAndLeavesZeroActiveStock() {
+        long categoryId = categoryService.create("Adapters", null).id();
+        long productId =
+                productService
+                        .create(
+                                "GaN Charger",
+                                categoryId,
+                                null,
+                                180,
+                                null,
+                                List.of(
+                                        new ProductService.OptionInput(
+                                                "Color", List.of("Black", "White"))),
+                                List.of(
+                                        new ProductService.VariantInput(
+                                                List.of(
+                                                        new ProductService
+                                                                .VariantOptionSelectionInput(
+                                                                "Color", "Black")),
+                                                new BigDecimal("25.00")),
+                                        new ProductService.VariantInput(
+                                                List.of(
+                                                        new ProductService
+                                                                .VariantOptionSelectionInput(
+                                                                "Color", "White")),
+                                                new BigDecimal("25.00"))))
+                        .id();
+        jdbc.sql("update product_variants set stock_on_hand = 10 where product_id = :id")
+                .param("id", productId)
+                .update();
+
+        // Archive both variants (including the last active one): allowed.
+        assertThat(
+                        mvc.patch()
+                                .uri("/api/v1/staff/products/{id}", productId)
+                                .with(csrf())
+                                .contentType(MediaType.APPLICATION_JSON)
+                                .content(
+                                        """
+                                        {
+                                          "name": "GaN Charger",
+                                          "categoryId": %d,
+                                          "warrantyDays": 180,
+                                          "options": [{ "name": "Color", "values": ["Black", "White"] }],
+                                          "variants": [
+                                            { "optionValues": [{ "optionName": "Color", "value": "Black" }], "price": "25.00", "archived": true },
+                                            { "optionValues": [{ "optionName": "Color", "value": "White" }], "price": "25.00", "archived": true }
+                                          ]
+                                        }
+                                        """
+                                                .formatted(categoryId)))
+                .hasStatusOk()
+                .bodyJson()
+                .satisfies(json -> {
+                    assertThat(json).extractingPath("$.isActive").isEqualTo(true);
+                    assertThat(json).extractingPath("$.options.length()").isEqualTo(1);
+                    assertThat(json).extractingPath("$.variants.length()").isEqualTo(0);
+                    assertThat(json).extractingPath("$.archivedVariants.length()").isEqualTo(2);
+                });
+
+        // Active product list reports 0 active stock (never sums archived stock into In stock).
+        assertThat(mvc.get().uri("/api/v1/staff/products"))
+                .hasStatusOk()
+                .bodyJson()
+                .isLenientlyEqualTo(
+                        """
+                        {
+                          "items": [
+                            {
+                              "id": %d,
+                              "isActive": true,
+                              "variantCount": 0,
+                              "totalStockOnHand": 0,
+                              "defaultPrice": "25.00",
+                              "pricesDiffer": false
+                            }
+                          ]
+                        }
+                        """
+                                .formatted(productId));
+
+        // Storefront sees 0 sellable variants.
+        assertThat(mvc.get().uri("/api/v1/public/products/gan-charger"))
+                .hasStatusOk()
+                .bodyJson()
+                .extractingPath("$.variants.length()")
+                .isEqualTo(0);
+    }
+
+    @Test
+    @WithMockUser(roles = "ADMIN")
+    void editingAndSavingProductKeepsIndividuallyArchivedVariantArchived() {
+        long categoryId = categoryService.create("Cables", null).id();
+        long productId =
+                productService
+                        .create(
+                                "Coiled Cable",
+                                categoryId,
+                                null,
+                                90,
+                                null,
+                                List.of(
+                                        new ProductService.OptionInput(
+                                                "Color", List.of("Black", "White")),
+                                        new ProductService.OptionInput(
+                                                "Length", List.of("1m", "2m"))),
+                                List.of(
+                                        new ProductService.VariantInput(
+                                                List.of(
+                                                        new ProductService
+                                                                .VariantOptionSelectionInput(
+                                                                "Color", "Black"),
+                                                        new ProductService
+                                                                .VariantOptionSelectionInput(
+                                                                "Length", "1m")),
+                                                new BigDecimal("12.00"),
+                                                true),
+                                        new ProductService.VariantInput(
+                                                List.of(
+                                                        new ProductService
+                                                                .VariantOptionSelectionInput(
+                                                                "Color", "Black"),
+                                                        new ProductService
+                                                                .VariantOptionSelectionInput(
+                                                                "Length", "2m")),
+                                                new BigDecimal("15.00")),
+                                        new ProductService.VariantInput(
+                                                List.of(
+                                                        new ProductService
+                                                                .VariantOptionSelectionInput(
+                                                                "Color", "White"),
+                                                        new ProductService
+                                                                .VariantOptionSelectionInput(
+                                                                "Length", "1m")),
+                                                new BigDecimal("12.00")),
+                                        new ProductService.VariantInput(
+                                                List.of(
+                                                        new ProductService
+                                                                .VariantOptionSelectionInput(
+                                                                "Color", "White"),
+                                                        new ProductService
+                                                                .VariantOptionSelectionInput(
+                                                                "Length", "2m")),
+                                                new BigDecimal("15.00"))))
+                        .id();
+
+        // Save the product without passing `archived` on any variant: Black / 1m stays archived.
+        assertThat(
+                        mvc.patch()
+                                .uri("/api/v1/staff/products/{id}", productId)
+                                .with(csrf())
+                                .contentType(MediaType.APPLICATION_JSON)
+                                .content(
+                                        """
+                                        {
+                                          "name": "Coiled Cable Pro",
+                                          "categoryId": %d,
+                                          "warrantyDays": 90,
+                                          "options": [
+                                            { "name": "Color", "values": ["Black", "White"] },
+                                            { "name": "Length", "values": ["1m", "2m"] }
+                                          ],
+                                          "variants": [
+                                            { "optionValues": [{ "optionName": "Color", "value": "Black" }, { "optionName": "Length", "value": "1m" }], "price": "12.00" },
+                                            { "optionValues": [{ "optionName": "Color", "value": "Black" }, { "optionName": "Length", "value": "2m" }], "price": "16.00" },
+                                            { "optionValues": [{ "optionName": "Color", "value": "White" }, { "optionName": "Length", "value": "1m" }], "price": "12.00" },
+                                            { "optionValues": [{ "optionName": "Color", "value": "White" }, { "optionName": "Length", "value": "2m" }], "price": "16.00" }
+                                          ]
+                                        }
+                                        """
+                                                .formatted(categoryId)))
+                .hasStatusOk()
+                .bodyJson()
+                .satisfies(json -> {
+                    assertThat(json).extractingPath("$.name").isEqualTo("Coiled Cable Pro");
+                    assertThat(json).extractingPath("$.variants.length()").isEqualTo(3);
+                    assertThat(json).extractingPath("$.archivedVariants.length()").isEqualTo(1);
+                });
+
+        // Adding a second option (Length) to a product with an individually archived variant keeps
+        // the archived variant archived when `archived` is omitted.
+        ProductService.ProductDetailView singleOption =
+                productService.create(
+                        "USB Hub",
+                        categoryId,
+                        null,
+                        90,
+                        null,
+                        List.of(new ProductService.OptionInput("Color", List.of("Black", "White"))),
+                        List.of(
+                                new ProductService.VariantInput(
+                                        List.of(
+                                                new ProductService.VariantOptionSelectionInput(
+                                                        "Color", "Black")),
+                                        new BigDecimal("18.00"),
+                                        true),
+                                new ProductService.VariantInput(
+                                        List.of(
+                                                new ProductService.VariantOptionSelectionInput(
+                                                        "Color", "White")),
+                                        new BigDecimal("18.00"))));
+        long archivedBlackId = singleOption.archivedVariants().getFirst().id();
+        long activeWhiteId = singleOption.variants().getFirst().id();
+        jdbc.sql("update product_variants set stock_on_hand = 4 where id = :id")
+                .param("id", activeWhiteId)
+                .update();
+
+        assertThat(
+                        mvc.patch()
+                                .uri("/api/v1/staff/products/{id}", singleOption.id())
+                                .with(csrf())
+                                .contentType(MediaType.APPLICATION_JSON)
+                                .content(
+                                        """
+                                        {
+                                          "name": "USB Hub",
+                                          "categoryId": %d,
+                                          "warrantyDays": 90,
+                                          "options": [
+                                            { "name": "Color", "values": ["Black", "White"] },
+                                            { "name": "Length", "values": ["1m", "2m"], "existingStockValue": "1m" }
+                                          ],
+                                          "variants": [
+                                            { "optionValues": [{ "optionName": "Color", "value": "Black" }, { "optionName": "Length", "value": "1m" }], "price": "18.00" },
+                                            { "optionValues": [{ "optionName": "Color", "value": "Black" }, { "optionName": "Length", "value": "2m" }], "price": "20.00" },
+                                            { "optionValues": [{ "optionName": "Color", "value": "White" }, { "optionName": "Length", "value": "1m" }], "price": "18.00" },
+                                            { "optionValues": [{ "optionName": "Color", "value": "White" }, { "optionName": "Length", "value": "2m" }], "price": "20.00" }
+                                          ]
+                                        }
+                                        """
+                                                .formatted(categoryId)))
+                .hasStatusOk()
+                .bodyJson()
+                .satisfies(json -> {
+                    assertThat(json).extractingPath("$.variants.length()").isEqualTo(2);
+                    assertThat(json).extractingPath("$.archivedVariants.length()").isEqualTo(2);
+                    assertThat(json)
+                            .extractingPath("$.archivedVariants[*].id")
+                            .asArray()
+                            .contains((int) archivedBlackId);
+                });
     }
 }

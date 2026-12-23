@@ -8,9 +8,11 @@ import {
   getSearchAdminVariantsQueryKey,
   getSearchStaffVariantsQueryKey,
   problemNotice,
+  useArchiveProduct,
   useCreateProduct,
   useGetStaffProduct,
   useListStaffCategories,
+  useUnarchiveProduct,
   useUpdateProduct,
   type Category,
   type FormFieldError,
@@ -20,6 +22,7 @@ import {
   type ProductVariantInput,
 } from "@solid-tech/api-client";
 import { CreateProductRequest, MoneyRegExp } from "@solid-tech/api-client/zod";
+import { Badge } from "@solid-tech/ui/components/badge";
 import { Button, buttonVariants } from "@solid-tech/ui/components/button";
 import {
   Callout,
@@ -30,6 +33,14 @@ import {
   noticeTone,
 } from "@solid-tech/ui/components/callout";
 import { Card, CardContent, CardHeader, CardTitle } from "@solid-tech/ui/components/card";
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+} from "@solid-tech/ui/components/dialog";
 import { ErrorSummary, type ErrorSummaryItem } from "@solid-tech/ui/components/error-summary";
 import {
   Field,
@@ -40,10 +51,11 @@ import {
 } from "@solid-tech/ui/components/field";
 import { Input } from "@solid-tech/ui/components/input";
 import { Select } from "@solid-tech/ui/components/select";
+import { toast, toastNotice } from "@solid-tech/ui/components/sonner";
 import { Textarea } from "@solid-tech/ui/components/textarea";
 import { useQueryClient } from "@tanstack/react-query";
 import { Link, useNavigate } from "@tanstack/react-router";
-import { ArrowLeftIcon, FolderIcon } from "lucide-react";
+import { ArchiveIcon, ArrowLeftIcon, FolderIcon } from "lucide-react";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useForm } from "react-hook-form";
 import * as z from "zod";
@@ -249,18 +261,45 @@ export function EditProductPage({ productId }: { productId: number }) {
     query: { enabled: Number.isInteger(productId) && productId > 0 },
   });
 
+  const invalidateProductCaches = () =>
+    Promise.all([
+      queryClient.invalidateQueries({ queryKey: getListStaffProductsQueryKey() }),
+      queryClient.invalidateQueries({ queryKey: getGetStaffProductQueryKey(productId) }),
+      queryClient.invalidateQueries({ queryKey: getListStaffCategoriesQueryKey() }),
+      queryClient.invalidateQueries({ queryKey: getSearchStaffVariantsQueryKey() }),
+      queryClient.invalidateQueries({ queryKey: getSearchAdminVariantsQueryKey() }),
+      queryClient.invalidateQueries({ queryKey: getListStockQueryKey() }),
+    ]);
+
   const updateMutation = useUpdateProduct({
     mutation: {
       onSuccess: async () => {
-        await Promise.all([
-          queryClient.invalidateQueries({ queryKey: getListStaffProductsQueryKey() }),
-          queryClient.invalidateQueries({ queryKey: getGetStaffProductQueryKey(productId) }),
-          queryClient.invalidateQueries({ queryKey: getListStaffCategoriesQueryKey() }),
-          queryClient.invalidateQueries({ queryKey: getSearchStaffVariantsQueryKey() }),
-          queryClient.invalidateQueries({ queryKey: getSearchAdminVariantsQueryKey() }),
-          queryClient.invalidateQueries({ queryKey: getListStockQueryKey() }),
-        ]);
+        await invalidateProductCaches();
         await navigate({ to: "/products" });
+      },
+    },
+  });
+
+  const archiveMutation = useArchiveProduct({
+    mutation: {
+      onSuccess: async (archived) => {
+        await invalidateProductCaches();
+        toast.success(`${archived.name} archived.`);
+      },
+      onError: (error) => {
+        toastNotice(problemNotice(error));
+      },
+    },
+  });
+
+  const unarchiveMutation = useUnarchiveProduct({
+    mutation: {
+      onSuccess: async (unarchived) => {
+        await invalidateProductCaches();
+        toast.success(`${unarchived.name} is back on sale.`);
+      },
+      onError: (error) => {
+        toastNotice(problemNotice(error));
       },
     },
   });
@@ -322,6 +361,10 @@ export function EditProductPage({ productId }: { productId: number }) {
       savedPhotos={photosQuery.data}
       initialCategories={categoriesQuery.data}
       isPending={updateMutation.isPending}
+      isArchivingProduct={archiveMutation.isPending}
+      isUnarchivingProduct={unarchiveMutation.isPending}
+      onArchiveProduct={() => archiveMutation.mutateAsync({ id: productId })}
+      onUnarchiveProduct={() => unarchiveMutation.mutate({ id: productId })}
       onSubmit={(payload, photoChanges, onError) => {
         updateMutation
           .mutateAsync({
@@ -402,7 +445,14 @@ function hydrateOptions(product?: ProductDetails): OptionDraft[] {
 
 function hydrateVariants(product?: ProductDetails): VariantRowDraft[] {
   if (!product || product.options.length === 0) return [];
-  return product.variants.map((variant) => {
+  const allowedValuesByOptionId = new Map<number, Set<string>>();
+  for (const opt of product.options) {
+    allowedValuesByOptionId.set(opt.id, new Set(opt.values.map((v) => normalizeKey(v.value))));
+  }
+  const toRow = (
+    variant: ProductDetails["variants"][number],
+    isArchived: boolean,
+  ): VariantRowDraft => {
     const selections = variant.optionValues.map((sel) => ({
       optionId: `opt-${sel.optionId}`,
       optionName: sel.optionName,
@@ -415,7 +465,28 @@ function hydrateVariants(product?: ProductDetails): VariantRowDraft[] {
       price: variant.price,
       stockOnHand: variant.stockOnHand,
       existingId: variant.id,
+      ...(isArchived ? { isArchived: true } : {}),
     };
+  };
+
+  const rowsByKey = new Map<string, VariantRowDraft>();
+  for (const variant of product.variants) {
+    const row = toRow(variant, false);
+    rowsByKey.set(row.key, row);
+  }
+  for (const variant of product.archivedVariants) {
+    if (variant.optionValues.length !== product.options.length) continue;
+    const matchesCurrentOptions = variant.optionValues.every((sel) =>
+      allowedValuesByOptionId.get(sel.optionId)?.has(normalizeKey(sel.value)),
+    );
+    if (!matchesCurrentOptions) continue;
+    const row = toRow(variant, true);
+    if (!rowsByKey.has(row.key)) {
+      rowsByKey.set(row.key, row);
+    }
+  }
+  return buildVariantRows(hydrateOptions(product), [...rowsByKey.values()], {
+    hydratedRows: [...rowsByKey.values()],
   });
 }
 
@@ -426,6 +497,10 @@ function ProductFormLayout({
   savedPhotos,
   initialCategories,
   isPending,
+  isArchivingProduct = false,
+  isUnarchivingProduct = false,
+  onArchiveProduct,
+  onUnarchiveProduct,
   onSubmit,
 }: {
   mode: "create" | "edit";
@@ -434,6 +509,10 @@ function ProductFormLayout({
   savedPhotos?: ProductPhotos;
   initialCategories?: Category[];
   isPending: boolean;
+  isArchivingProduct?: boolean;
+  isUnarchivingProduct?: boolean;
+  onArchiveProduct?: () => Promise<unknown>;
+  onUnarchiveProduct?: () => void;
   onSubmit: (
     payload: ProductSubmitPayload,
     photoChanges: PhotoChanges,
@@ -441,6 +520,7 @@ function ProductFormLayout({
   ) => void;
 }) {
   const isEditing = mode === "edit" && product != null;
+  const [archiveDialogOpen, setArchiveDialogOpen] = useState(false);
   const [summary, setSummary] = useState<{ items?: ErrorSummaryItem[]; notice?: ProblemNotice }>(
     {},
   );
@@ -689,6 +769,32 @@ function ProductFormLayout({
     syncVariants(next, variantRows);
   };
 
+  const extraArchivedVariants = useMemo(() => {
+    if (!isEditing || product.archivedVariants.length === 0) return [];
+    const currentRowKeys = new Set(variantRows.map((row) => row.key));
+    return product.archivedVariants.filter((variant) => {
+      if (variant.optionValues.length === 0) return true;
+      const key = combinationKey(
+        variant.optionValues.map((sel) => ({
+          optionId: `opt-${sel.optionId}`,
+          optionName: sel.optionName,
+          value: sel.value,
+        })),
+      );
+      return !currentRowKeys.has(key);
+    });
+  }, [isEditing, product, variantRows]);
+
+  const handleToggleVariantArchived = (variantIndex: number) => {
+    setVariantRows((prev) => {
+      const next = prev.map((row, idx) =>
+        idx === variantIndex ? { ...row, isArchived: !row.isArchived } : row,
+      );
+      lastVariantRowsRef.current = next;
+      return next;
+    });
+  };
+
   const handleChangeVariantPrice = (variantIndex: number, price: string) => {
     setVariantRows((prev) => {
       const next = prev.map((row, idx) => (idx === variantIndex ? { ...row, price } : row));
@@ -794,6 +900,7 @@ function ProductFormLayout({
             value: sel.value,
           })),
           price: row.price.trim(),
+          ...(isEditing ? { archived: Boolean(row.isArchived) } : {}),
         })),
       },
       photos.changes,
@@ -805,10 +912,37 @@ function ProductFormLayout({
     <div className="flex w-full max-w-3xl flex-col gap-4">
       <header className="flex flex-col gap-3">
         <BackToProducts />
-        <h1 className="type-page-title text-balance text-ink">
-          {isEditing ? `Edit ${product.name}` : "New product"}
-        </h1>
+        <div className="flex flex-wrap items-center gap-2">
+          <h1 className="type-page-title text-balance text-ink">
+            {isEditing ? `Edit ${product.name}` : "New product"}
+          </h1>
+          {isEditing && !product.isActive && <Badge tone="neutral">Archived</Badge>}
+        </div>
       </header>
+
+      {isEditing && !product.isActive && (
+        <Callout tone="quiet">
+          <ArchiveIcon strokeWidth={2} aria-hidden="true" />
+          <CalloutTitle>This product is archived</CalloutTitle>
+          <CalloutDescription>
+            It is hidden from the website, POS and employees, while past orders and stock history
+            stay intact.
+          </CalloutDescription>
+          {onUnarchiveProduct && (
+            <CalloutActions>
+              <Button
+                type="button"
+                variant="secondary"
+                size="sm"
+                disabled={isUnarchivingProduct}
+                onClick={onUnarchiveProduct}
+              >
+                {isUnarchivingProduct ? "Unarchiving…" : "Unarchive product"}
+              </Button>
+            </CalloutActions>
+          )}
+        </Callout>
+      )}
 
       {noActiveCategories && (
         <Callout tone="warning">
@@ -967,8 +1101,10 @@ function ProductFormLayout({
             lockedOptionIds={lockedOptionIds}
             lockedValuesByOptionId={lockedValuesByOptionId}
             isEditing={isEditing}
+            isProductArchived={isEditing && !product.isActive}
             hasExistingStock={hasExistingStock}
             isLegacyOptionless={isLegacyOptionless}
+            extraArchivedVariants={extraArchivedVariants}
             onAddOption={handleAddOption}
             onRenameOption={handleRenameOption}
             onRemoveOption={handleRemoveOption}
@@ -977,18 +1113,76 @@ function ProductFormLayout({
             onRemoveValue={handleRemoveValue}
             onChangeExistingStockValue={handleChangeExistingStockValue}
             onChangeVariantPrice={handleChangeVariantPrice}
+            onToggleVariantArchived={isEditing ? handleToggleVariantArchived : undefined}
           />
         )}
 
-        <div className="flex flex-wrap justify-end gap-3">
-          <Link to="/products" className={buttonVariants({ variant: "secondary" })}>
-            Cancel
-          </Link>
-          <Button type="submit" disabled={isPending || noActiveCategories || isPreparingPhotos}>
-            {isPending ? "Saving…" : isEditing ? "Save changes" : "Save product"}
-          </Button>
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <div>
+            {isEditing && product.isActive && onArchiveProduct && (
+              <Button
+                type="button"
+                variant="secondary"
+                disabled={isArchivingProduct || isPending}
+                onClick={() => setArchiveDialogOpen(true)}
+              >
+                Archive product
+              </Button>
+            )}
+          </div>
+          <div className="flex flex-wrap justify-end gap-3">
+            <Link to="/products" className={buttonVariants({ variant: "secondary" })}>
+              Cancel
+            </Link>
+            <Button type="submit" disabled={isPending || noActiveCategories || isPreparingPhotos}>
+              {isPending ? "Saving…" : isEditing ? "Save changes" : "Save product"}
+            </Button>
+          </div>
         </div>
       </form>
+
+      {isEditing && onArchiveProduct && (
+        <Dialog
+          open={archiveDialogOpen}
+          onOpenChange={(next) => {
+            if (!next && isArchivingProduct) return;
+            setArchiveDialogOpen(next);
+          }}
+        >
+          <DialogContent role="alertdialog" showCloseButton={!isArchivingProduct}>
+            <DialogHeader>
+              <DialogTitle>Archive {product.name}?</DialogTitle>
+              <DialogDescription>
+                It will disappear from the website, POS and employee views. Past orders and stock
+                history stay intact, and you can unarchive it later.
+              </DialogDescription>
+            </DialogHeader>
+            <DialogFooter>
+              <Button
+                type="button"
+                variant="secondary"
+                disabled={isArchivingProduct}
+                onClick={() => setArchiveDialogOpen(false)}
+              >
+                Cancel
+              </Button>
+              <Button
+                type="button"
+                variant="danger"
+                disabled={isArchivingProduct}
+                onClick={() => {
+                  void onArchiveProduct().then(
+                    () => setArchiveDialogOpen(false),
+                    () => undefined,
+                  );
+                }}
+              >
+                {isArchivingProduct ? "Archiving…" : "Archive product"}
+              </Button>
+            </DialogFooter>
+          </DialogContent>
+        </Dialog>
+      )}
     </div>
   );
 }

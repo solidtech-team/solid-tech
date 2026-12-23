@@ -76,6 +76,7 @@ public class ProductService {
             boolean isActive,
             List<ProductOptionView> options,
             List<ProductVariantView> variants,
+            List<ProductVariantView> archivedVariants,
             List<ProductPhotoService.PhotoView> photos,
             Long thumbnailPhotoId) {}
 
@@ -109,7 +110,12 @@ public class ProductService {
 
     public record VariantOptionSelectionInput(String optionName, String value) {}
 
-    public record VariantInput(List<VariantOptionSelectionInput> optionValues, BigDecimal price) {}
+    public record VariantInput(
+            List<VariantOptionSelectionInput> optionValues, BigDecimal price, Boolean archived) {
+        public VariantInput(List<VariantOptionSelectionInput> optionValues, BigDecimal price) {
+            this(optionValues, price, null);
+        }
+    }
 
     public record VariantSearchItemView(
             Long variantId,
@@ -179,6 +185,11 @@ public class ProductService {
     private record ActiveOptionsAndVariants(
             List<ProductOptionView> options, List<ProductVariantView> variants) {}
 
+    private record StaffOptionsAndVariants(
+            List<ProductOptionView> options,
+            List<ProductVariantView> variants,
+            List<ProductVariantView> archivedVariants) {}
+
     private static final int MAX_SLUG_LENGTH = 170;
     private static final int MAX_SLUG_ATTEMPTS = 10;
     private static final BigDecimal ZERO_PRICE =
@@ -220,10 +231,19 @@ public class ProductService {
                 TransactionDefinition.PROPAGATION_REQUIRES_NEW);
     }
 
-    /** Lists products for staff with paging; never exposes cost or profit fields. */
+    /** Lists active products for staff with paging; never exposes cost or profit fields. */
     @Transactional(readOnly = true)
     public ProductPageView list(Pageable pageable) {
-        Page<Product> page = productRepository.findAll(pageable);
+        return list(true, pageable);
+    }
+
+    /**
+     * Lists active or archived products for staff with paging (business-flow, Catalog). Never
+     * exposes cost or profit fields.
+     */
+    @Transactional(readOnly = true)
+    public ProductPageView list(boolean activeOnly, Pageable pageable) {
+        Page<Product> page = productRepository.findByIsActive(activeOnly, pageable);
         List<Product> products = page.getContent();
         if (products.isEmpty()) {
             return new ProductPageView(
@@ -320,8 +340,8 @@ public class ProductService {
                                             normalizedDescription,
                                             warrantyDays,
                                             scaledFee));
-                    reconcileOptionsAndVariants(saved.getId(), variantPlan);
-                    return loadDetailView(saved, category.name());
+                    reconcileOptionsAndVariants(saved, variantPlan);
+                    return loadDetailView(saved, category.name(), true);
                 });
             } catch (DataIntegrityViolationException ex) {
                 if (!isSlugConflict(attemptedSlug[0])) {
@@ -338,7 +358,51 @@ public class ProductService {
     /** Loads one product with its active options and variants for staff (never exposes cost). */
     @Transactional(readOnly = true)
     public ProductDetailView getById(Long id) {
-        return loadDetail(findProduct(id));
+        return loadDetail(findProduct(id), true);
+    }
+
+    /**
+     * Loads one product for staff (business-flow, Catalog). Employees receive 404 for archived
+     * products and never see archived variants; admins see both.
+     */
+    @Transactional(readOnly = true)
+    public ProductDetailView getByIdForStaff(Long id, boolean isAdmin) {
+        Product product = findProduct(id);
+        if (!isAdmin && !product.isActive()) {
+            throw new ApiException(
+                    HttpStatus.NOT_FOUND, "NOT_FOUND", "Product " + id + " not found");
+        }
+        return loadDetail(product, isAdmin);
+    }
+
+    /**
+     * Archives a product without deleting it or modifying individual variants' active flags
+     * (business-flow, Catalog). Idempotent when already archived.
+     */
+    @Transactional
+    public ProductDetailView archive(Long id) {
+        Product product = findProductForUpdate(id);
+        if (product.isActive()) {
+            product.setActive(false);
+            productRepository.saveAndFlush(product);
+        }
+        return loadDetail(product, true);
+    }
+
+    /**
+     * Brings an archived product back on sale without changing individual variants' active flags
+     * (business-flow, Catalog). Refused with 409 CATEGORY_ARCHIVED while its category is archived.
+     * Idempotent when already active.
+     */
+    @Transactional
+    public ProductDetailView unarchive(Long id) {
+        Product product = findProductForUpdate(id);
+        if (!product.isActive()) {
+            categoryService.requireActiveCategory(product.getCategoryId());
+            product.setActive(true);
+            productRepository.saveAndFlush(product);
+        }
+        return loadDetail(product, true);
     }
 
     /**
@@ -412,15 +476,15 @@ public class ProductService {
                                         HttpStatus.NOT_FOUND,
                                         "NOT_FOUND",
                                         "Product " + id + " not found"));
-        return loadDetail(product);
+        return loadDetail(product, true);
     }
 
-    private ProductDetailView loadDetail(Product product) {
+    private ProductDetailView loadDetail(Product product, boolean includeArchivedVariants) {
         String categoryName =
                 categoryService
                         .namesById(List.of(product.getCategoryId()))
                         .getOrDefault(product.getCategoryId(), "");
-        return loadDetailView(product, categoryName);
+        return loadDetailView(product, categoryName, includeArchivedVariants);
     }
 
     /**
@@ -483,13 +547,14 @@ public class ProductService {
         Product saved = productRepository.save(product);
 
         if (variantPlan != null) {
-            reconcileOptionsAndVariants(id, variantPlan);
+            reconcileOptionsAndVariants(saved, variantPlan);
         }
-        return loadDetailView(saved, categoryName);
+        return loadDetailView(saved, categoryName, true);
     }
 
     private void reconcileOptionsAndVariants(
-            Long productId, ProductVariantRules.NormalizedVariantPlan plan) {
+            Product product, ProductVariantRules.NormalizedVariantPlan plan) {
+        Long productId = product.getId();
         List<ProductOption> existingOptions =
                 optionRepository.findByProductIdOrderByPositionAscIdAsc(productId);
         Map<String, ProductOption> existingOptionByKey = new HashMap<>();
@@ -578,21 +643,33 @@ public class ProductService {
         List<ProductVariant> activeExistingVariants =
                 existingVariants.stream().filter(ProductVariant::isActive).toList();
         Set<Long> activeOptionIds = new HashSet<>();
+        Set<Long> activeValueIds = new HashSet<>();
         boolean hasExistingStock = false;
         for (ProductVariant variant : activeExistingVariants) {
             if (variant.getStockOnHand() > 0) {
                 hasExistingStock = true;
             }
-            activeOptionIds.addAll(
-                    linksByVariantId.getOrDefault(variant.getId(), Map.of()).keySet());
+            Map<Long, Long> links = linksByVariantId.getOrDefault(variant.getId(), Map.of());
+            activeOptionIds.addAll(links.keySet());
+            activeValueIds.addAll(links.values());
+        }
+
+        // Variants whose option set matches the active options (or all variants when every variant
+        // of the product is archived) are preserved as archived when the caller omits `archived`.
+        Set<Long> existingMatrixOptionIds = new HashSet<>(activeOptionIds);
+        if (existingMatrixOptionIds.isEmpty()) {
+            for (ProductVariant variant : existingVariants) {
+                existingMatrixOptionIds.addAll(
+                        linksByVariantId.getOrDefault(variant.getId(), Map.of()).keySet());
+            }
         }
 
         Set<Long> newOptionIds = new HashSet<>();
         Map<Long, Long> newOptionExistingValueId = new HashMap<>();
-        if (!activeExistingVariants.isEmpty()) {
+        if (!existingVariants.isEmpty()) {
             for (int optIdx = 0; optIdx < savedOptions.size(); optIdx++) {
                 ProductOption option = savedOptions.get(optIdx);
-                if (activeOptionIds.contains(option.getId())) {
+                if (existingMatrixOptionIds.contains(option.getId())) {
                     continue;
                 }
                 newOptionIds.add(option.getId());
@@ -631,16 +708,36 @@ public class ProductService {
             }
         }
 
-        // Fall back to archived variants only when no active or promoted variant claims the
-        // combination, so re-adding a removed zero-stock value restores its original row.
+        // Track archived variants by exact signature and, when a new option is added, by base
+        // signature so an individually archived variant stays archived across option additions.
         Map<Map<Long, Long>, ProductVariant> archivedBySignature = new HashMap<>();
+        Map<Map<Long, Long>, ProductVariant> promotedArchivedByTargetSignature = new HashMap<>();
+        Map<Map<Long, Long>, ProductVariant> archivedByBaseSignature = new HashMap<>();
+        Set<Long> individuallyArchivedIds = new HashSet<>();
+        boolean allExistingArchived = activeExistingVariants.isEmpty();
         for (ProductVariant variant : existingVariants) {
             if (variant.isActive()) {
                 continue;
             }
             Map<Long, Long> signature = linksByVariantId.get(variant.getId());
-            if (signature != null && !signature.isEmpty()) {
-                archivedBySignature.putIfAbsent(signature, variant);
+            if (signature == null || signature.isEmpty()) {
+                continue;
+            }
+            archivedBySignature.putIfAbsent(signature, variant);
+            boolean withinActiveMatrix =
+                    !allExistingArchived
+                            && signature.keySet().equals(activeOptionIds)
+                            && activeValueIds.containsAll(signature.values());
+            if (allExistingArchived || withinActiveMatrix) {
+                individuallyArchivedIds.add(variant.getId());
+            }
+            if (!newOptionIds.isEmpty() && signature.keySet().equals(existingMatrixOptionIds)) {
+                archivedByBaseSignature.putIfAbsent(signature, variant);
+                if (newOptionExistingValueId.size() == newOptionIds.size()) {
+                    Map<Long, Long> extended = new HashMap<>(signature);
+                    extended.putAll(newOptionExistingValueId);
+                    promotedArchivedByTargetSignature.putIfAbsent(extended, variant);
+                }
             }
         }
 
@@ -664,6 +761,7 @@ public class ProductService {
             }
 
             ProductVariant sourceVariant = null;
+            ProductVariant archivedBase = null;
             if (!newOptionIds.isEmpty()) {
                 Map<Long, Long> baseSignature = new HashMap<>();
                 for (Map.Entry<Long, Long> entry : targetSignature.entrySet()) {
@@ -672,23 +770,33 @@ public class ProductService {
                     }
                 }
                 sourceVariant = activeBySignature.get(baseSignature);
+                if (sourceVariant == null) {
+                    archivedBase = archivedByBaseSignature.get(baseSignature);
+                }
             }
 
             ProductVariant activeMatch = activeBySignature.get(targetSignature);
             ProductVariant promotedMatch =
                     activeMatch == null ? promotedByTargetSignature.get(targetSignature) : null;
-            ProductVariant archivedMatch =
+            ProductVariant promotedArchivedMatch =
                     activeMatch == null && promotedMatch == null
+                            ? promotedArchivedByTargetSignature.get(targetSignature)
+                            : null;
+            ProductVariant archivedMatch =
+                    activeMatch == null && promotedMatch == null && promotedArchivedMatch == null
                             ? archivedBySignature.get(targetSignature)
                             : null;
 
+            Boolean requestedArchived = normalizedVariant.archived();
             if (activeMatch != null) {
-                activeMatch.setActive(true);
+                boolean nextActive = !Boolean.TRUE.equals(requestedArchived);
+                activeMatch.setActive(nextActive);
                 activeMatch.setPrice(normalizedVariant.price());
                 variantsToSave.add(activeMatch);
                 keptVariantIds.add(activeMatch.getId());
             } else if (promotedMatch != null) {
-                promotedMatch.setActive(true);
+                boolean nextActive = !Boolean.TRUE.equals(requestedArchived);
+                promotedMatch.setActive(nextActive);
                 promotedMatch.setPrice(normalizedVariant.price());
                 variantsToSave.add(promotedMatch);
                 keptVariantIds.add(promotedMatch.getId());
@@ -701,8 +809,47 @@ public class ProductService {
                                         promotedMatch.getId(), added.getKey(), added.getValue()));
                     }
                 }
+            } else if (promotedArchivedMatch != null) {
+                boolean nextActive = Boolean.FALSE.equals(requestedArchived);
+                if (nextActive && !product.isActive()) {
+                    throw new ApiException(
+                            HttpStatus.CONFLICT,
+                            "PRODUCT_ARCHIVED",
+                            "Cannot unarchive a variant while product "
+                                    + productId
+                                    + " is archived");
+                }
+                promotedArchivedMatch.setActive(nextActive);
+                promotedArchivedMatch.setPrice(normalizedVariant.price());
+                variantsToSave.add(promotedArchivedMatch);
+                keptVariantIds.add(promotedArchivedMatch.getId());
+                Map<Long, Long> existingLinks =
+                        linksByVariantId.getOrDefault(promotedArchivedMatch.getId(), Map.of());
+                for (Map.Entry<Long, Long> added : newOptionExistingValueId.entrySet()) {
+                    if (!existingLinks.containsKey(added.getKey())) {
+                        promotedLinksToSave.add(
+                                new VariantOptionValue(
+                                        promotedArchivedMatch.getId(),
+                                        added.getKey(),
+                                        added.getValue()));
+                    }
+                }
             } else if (archivedMatch != null) {
-                archivedMatch.setActive(true);
+                boolean nextActive;
+                if (requestedArchived != null) {
+                    nextActive = !requestedArchived;
+                } else {
+                    nextActive = !individuallyArchivedIds.contains(archivedMatch.getId());
+                }
+                if (nextActive && !product.isActive()) {
+                    throw new ApiException(
+                            HttpStatus.CONFLICT,
+                            "PRODUCT_ARCHIVED",
+                            "Cannot unarchive a variant while product "
+                                    + productId
+                                    + " is archived");
+                }
+                archivedMatch.setActive(nextActive);
                 archivedMatch.setPrice(normalizedVariant.price());
                 if (sourceVariant != null) {
                     archivedMatch.inheritAvgCostWhenEmpty(sourceVariant.getAvgCost());
@@ -711,9 +858,18 @@ public class ProductService {
                 keptVariantIds.add(archivedMatch.getId());
             } else {
                 BigDecimal inheritedCost =
-                        sourceVariant != null ? sourceVariant.getAvgCost() : null;
+                        sourceVariant != null
+                                ? sourceVariant.getAvgCost()
+                                : archivedBase != null ? archivedBase.getAvgCost() : null;
+                boolean nextActive;
+                if (requestedArchived != null) {
+                    nextActive = !requestedArchived;
+                } else {
+                    nextActive = archivedBase == null;
+                }
                 ProductVariant created =
                         new ProductVariant(productId, normalizedVariant.price(), inheritedCost);
+                created.setActive(nextActive);
                 variantsToSave.add(created);
                 newVariants.add(new PendingVariantLinks(created, normalizedVariant));
             }
@@ -756,9 +912,171 @@ public class ProductService {
         variantRepository.flush();
     }
 
-    private ProductDetailView loadDetailView(Product product, String categoryName) {
-        ActiveOptionsAndVariants active = loadActiveOptionsAndVariants(product.getId());
-        return toDetailView(product, categoryName, active.options(), active.variants());
+    private ProductDetailView loadDetailView(
+            Product product, String categoryName, boolean includeArchivedVariants) {
+        StaffOptionsAndVariants loaded =
+                loadStaffOptionsAndVariants(product.getId(), includeArchivedVariants);
+        return toDetailView(
+                product,
+                categoryName,
+                loaded.options(),
+                loaded.variants(),
+                loaded.archivedVariants());
+    }
+
+    private StaffOptionsAndVariants loadStaffOptionsAndVariants(
+            Long productId, boolean includeArchivedVariants) {
+        List<ProductVariant> allVariants = variantRepository.findByProductIdOrderByIdAsc(productId);
+        List<ProductVariant> activeVariants =
+                allVariants.stream().filter(ProductVariant::isActive).toList();
+        List<ProductVariant> archivedVariants =
+                includeArchivedVariants
+                        ? allVariants.stream().filter(v -> !v.isActive()).toList()
+                        : List.of();
+
+        if (activeVariants.isEmpty() && archivedVariants.isEmpty()) {
+            return new StaffOptionsAndVariants(List.of(), List.of(), List.of());
+        }
+
+        List<ProductVariant> variantsToLoad =
+                includeArchivedVariants ? allVariants : activeVariants;
+        List<Long> variantIds = variantsToLoad.stream().map(ProductVariant::getId).toList();
+        List<VariantOptionValue> allLinks =
+                variantOptionValueRepository.findByVariantIdIn(variantIds);
+        Map<Long, List<VariantOptionValue>> linksByVariant = new HashMap<>();
+        for (VariantOptionValue link : allLinks) {
+            linksByVariant
+                    .computeIfAbsent(link.getVariantId(), ignored -> new ArrayList<>())
+                    .add(link);
+        }
+
+        List<ProductOption> allProductOptions =
+                optionRepository.findByProductIdOrderByPositionAscIdAsc(productId);
+        List<Long> allOptionIds = allProductOptions.stream().map(ProductOption::getId).toList();
+        List<OptionValue> allOptionValues =
+                allOptionIds.isEmpty()
+                        ? List.of()
+                        : optionValueRepository.findByOptionIdInOrderByOptionIdAscPositionAscIdAsc(
+                                allOptionIds);
+
+        // Derive the product's displayed options from active variants; if all variants are
+        // archived (for an admin), fall back to the options linked on the archived variants so the
+        // product form can still show and edit them.
+        List<ProductVariant> optionSourceVariants =
+                !activeVariants.isEmpty() ? activeVariants : archivedVariants;
+        Set<Long> usedOptionIds = new HashSet<>();
+        Set<Long> usedValueIds = new HashSet<>();
+        for (ProductVariant variant : optionSourceVariants) {
+            for (VariantOptionValue link :
+                    linksByVariant.getOrDefault(variant.getId(), List.of())) {
+                usedOptionIds.add(link.getOptionId());
+                usedValueIds.add(link.getOptionValueId());
+            }
+        }
+
+        Map<Long, ProductOption> optionById = new HashMap<>();
+        Map<Long, Integer> optionOrderById = new HashMap<>();
+        for (int i = 0; i < allProductOptions.size(); i++) {
+            ProductOption option = allProductOptions.get(i);
+            optionById.put(option.getId(), option);
+            optionOrderById.put(option.getId(), i);
+        }
+
+        Map<Long, OptionValue> valueById = new HashMap<>();
+        Map<Long, List<ProductOptionValueView>> valueViewsByOption = new HashMap<>();
+        for (OptionValue value : allOptionValues) {
+            valueById.put(value.getId(), value);
+            if (usedValueIds.contains(value.getId())) {
+                valueViewsByOption
+                        .computeIfAbsent(value.getOptionId(), ignored -> new ArrayList<>())
+                        .add(
+                                new ProductOptionValueView(
+                                        value.getId(), value.getValue(), value.getPosition()));
+            }
+        }
+
+        List<ProductOptionView> optionViews =
+                allProductOptions.stream()
+                        .filter(option -> usedOptionIds.contains(option.getId()))
+                        .map(option ->
+                                new ProductOptionView(
+                                        option.getId(),
+                                        option.getName(),
+                                        option.getPosition(),
+                                        List.copyOf(
+                                                valueViewsByOption.getOrDefault(
+                                                        option.getId(), List.of()))))
+                        .toList();
+
+        List<ProductVariantView> activeViews =
+                buildSortedVariantViews(
+                        activeVariants, linksByVariant, optionById, optionOrderById, valueById);
+        List<ProductVariantView> archivedViews =
+                buildSortedVariantViews(
+                        archivedVariants, linksByVariant, optionById, optionOrderById, valueById);
+
+        return new StaffOptionsAndVariants(optionViews, activeViews, archivedViews);
+    }
+
+    private List<ProductVariantView> buildSortedVariantViews(
+            List<ProductVariant> variants,
+            Map<Long, List<VariantOptionValue>> linksByVariant,
+            Map<Long, ProductOption> optionById,
+            Map<Long, Integer> optionOrderById,
+            Map<Long, OptionValue> valueById) {
+        if (variants.isEmpty()) {
+            return List.of();
+        }
+        Comparator<VariantOptionValue> linkOrder =
+                Comparator.comparingInt(link ->
+                        optionOrderById.getOrDefault(link.getOptionId(), Integer.MAX_VALUE));
+
+        record SortableVariant(ProductVariantView view, List<OptionValue> orderedValues) {}
+
+        List<SortableVariant> sortable = new ArrayList<>(variants.size());
+        for (ProductVariant variant : variants) {
+            List<VariantOptionValue> variantLinks =
+                    new ArrayList<>(linksByVariant.getOrDefault(variant.getId(), List.of()));
+            variantLinks.sort(linkOrder);
+
+            List<VariantOptionSelectionView> selections = new ArrayList<>(variantLinks.size());
+            List<OptionValue> orderedValues = new ArrayList<>(variantLinks.size());
+            for (VariantOptionValue link : variantLinks) {
+                ProductOption option = optionById.get(link.getOptionId());
+                OptionValue value = valueById.get(link.getOptionValueId());
+                if (option != null && value != null) {
+                    orderedValues.add(value);
+                    selections.add(
+                            new VariantOptionSelectionView(
+                                    option.getId(),
+                                    option.getName(),
+                                    value.getId(),
+                                    value.getValue()));
+                }
+            }
+            sortable.add(
+                    new SortableVariant(
+                            toVariantView(variant, List.copyOf(selections)), orderedValues));
+        }
+
+        sortable.sort((a, b) -> {
+            int min = Math.min(a.orderedValues().size(), b.orderedValues().size());
+            for (int i = 0; i < min; i++) {
+                OptionValue va = a.orderedValues().get(i);
+                OptionValue vb = b.orderedValues().get(i);
+                int cmp = Integer.compare(va.getPosition(), vb.getPosition());
+                if (cmp != 0) {
+                    return cmp;
+                }
+                cmp = Long.compare(va.getId(), vb.getId());
+                if (cmp != 0) {
+                    return cmp;
+                }
+            }
+            return Long.compare(a.view().id(), b.view().id());
+        });
+
+        return sortable.stream().map(SortableVariant::view).toList();
     }
 
     private ActiveOptionsAndVariants loadActiveOptionsAndVariants(Long productId) {
@@ -1177,17 +1495,18 @@ public class ProductService {
             String thumbnailUrl) {
         List<ProductVariant> activeVariants =
                 variants.stream().filter(ProductVariant::isActive).toList();
-        List<ProductVariant> counted = activeVariants.isEmpty() ? variants : activeVariants;
+        List<ProductVariant> priced = activeVariants.isEmpty() ? variants : activeVariants;
         BigDecimal defaultPrice =
-                counted.stream()
+                priced.stream()
                         .map(ProductVariant::getPrice)
                         .min(BigDecimal::compareTo)
                         .orElse(ZERO_PRICE);
         // compareTo, not equals: 29.0 and 29.00 are the same price.
         boolean pricesDiffer =
-                counted.stream()
+                priced.stream()
                         .anyMatch(variant -> variant.getPrice().compareTo(defaultPrice) != 0);
-        int totalStock = counted.stream().mapToInt(ProductVariant::getStockOnHand).sum();
+        List<ProductVariant> stocked = product.isActive() ? activeVariants : variants;
+        int totalStock = stocked.stream().mapToInt(ProductVariant::getStockOnHand).sum();
         return new ProductSummaryView(
                 product.getId(),
                 product.getCategoryId(),
@@ -1218,7 +1537,8 @@ public class ProductService {
             Product product,
             String categoryName,
             List<ProductOptionView> options,
-            List<ProductVariantView> variants) {
+            List<ProductVariantView> variants,
+            List<ProductVariantView> archivedVariants) {
         return new ProductDetailView(
                 product.getId(),
                 product.getCategoryId(),
@@ -1231,6 +1551,7 @@ public class ProductService {
                 product.isActive(),
                 options,
                 variants,
+                archivedVariants,
                 photoService.listByProduct(product.getId()),
                 product.getThumbnailImageId());
     }
