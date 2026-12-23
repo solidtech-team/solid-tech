@@ -276,6 +276,16 @@ describe("problemNotice", () => {
       title: "That product link doesn't match this line.",
       description: "Pick a link for the same product, variant and platform, or leave it blank.",
     });
+    expect(problemNotice(problem("CHINA_ORDER_IN_COSTED_BATCH", 409))).toEqual({
+      kind: "problem",
+      title: "This order is in a costed batch.",
+      description: "Its lines and shipping can't be changed once costing is done.",
+    });
+    expect(problemNotice(problem("CHINA_ORDER_NOT_EDITABLE", 409))).toEqual({
+      kind: "problem",
+      title: "This order can't be edited anymore.",
+      description: "Only orders that are still ordered can be changed.",
+    });
   });
 
   it("never shows the server's detail", () => {

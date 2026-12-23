@@ -233,6 +233,35 @@ const chinaOrders = {
   totalPages: 1,
 }
 
+const chinaOrderDetail = {
+  ...chinaOrders.items[0],
+  note: "Store ships in two packages to LODA warehouse.",
+  editable: true,
+  cancellable: true,
+  items: [
+    {
+      id: 1,
+      variantId: 1,
+      productId: 1,
+      productName: long,
+      variantLabel: "Ice Blue, Reaper edition",
+      productLinkId: 1,
+      productLinkUrl: "https://item.taobao.com/item.htm?id=1234567890123",
+      quantity: 100,
+      unitPriceCny: "124.50",
+      lineTotalCny: "12450.00",
+    },
+  ],
+  trackingNumbers: [
+    {
+      id: 1,
+      carrier: "ZTO Express",
+      trackingNo: "79166443178815",
+      createdAt: at,
+    },
+  ],
+}
+
 /**
  * The answer to a GET, as `{ status, body }` or `{ status, problem }`, or undefined when the check
  * has none yet. `as` is who is signed in.
@@ -256,6 +285,7 @@ export function answer(path, as) {
     [/^\/api\/v1\/staff\/accounts$/, () => staff],
     [/^\/api\/v1\/staff\/cny-topups$/, () => cnyTopups],
     [/^\/api\/v1\/staff\/china-orders$/, () => chinaOrders],
+    [/^\/api\/v1\/staff\/china-orders\/\d+$/, () => chinaOrderDetail],
   ]
   const body = routes.find(([pattern]) => pattern.test(path))?.[1]()
   return body?.problem ? body : body && { status: 200, body }

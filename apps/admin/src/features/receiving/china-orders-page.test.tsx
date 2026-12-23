@@ -95,13 +95,18 @@ function renderOrdersPage(initialPath = "/buying/orders") {
     path: "/buying/orders/new",
     component: () => <div>New order route</div>,
   });
+  const detailRoute = createRoute({
+    getParentRoute: () => rootRoute,
+    path: "/buying/orders/$id",
+    component: () => <div>Detail route</div>,
+  });
   const topupsRoute = createRoute({
     getParentRoute: () => rootRoute,
     path: "/buying/top-ups",
     component: () => <div>Top-ups route</div>,
   });
   const router = createRouter({
-    routeTree: rootRoute.addChildren([ordersRoute, newOrderRoute, topupsRoute]),
+    routeTree: rootRoute.addChildren([ordersRoute, newOrderRoute, detailRoute, topupsRoute]),
     history: createMemoryHistory({ initialEntries: [initialPath] }),
   });
 

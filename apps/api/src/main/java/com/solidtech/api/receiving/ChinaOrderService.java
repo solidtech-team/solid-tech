@@ -199,6 +199,127 @@ public class ChinaOrderService {
                 page.getTotalPages());
     }
 
+    /** Returns one China order with its lines, locked rate, tracking numbers and lock flags. */
+    @Transactional(readOnly = true)
+    public ChinaOrderDetailView getById(Long id) {
+        ChinaOrder order = findOrder(id);
+        List<ChinaOrderItem> items = itemRepository.findAllByChinaOrderIdOrderByIdAsc(id);
+        List<ChinaTrackingNumber> trackings =
+                trackingRepository.findAllByChinaOrderIdOrderByCreatedAtAscIdAsc(id);
+        return buildDetailView(order, items, trackings);
+    }
+
+    /**
+     * Edits an {@code ordered} China order's details, shipping and lines under the CNY balance
+     * lock. Keeps {@code platform} and {@code cny_per_usd} fixed. Refused with 409 once the order
+     * is in a costed batch ({@code CHINA_ORDER_IN_COSTED_BATCH}), no longer {@code ordered} ({@code
+     * CHINA_ORDER_NOT_EDITABLE}), or when the cost increase exceeds the remaining CNY balance.
+     */
+    @Transactional
+    public ChinaOrderDetailView update(
+            Long id,
+            @NotBlank @Size(max = 64) String platformOrderNo,
+            @NotNull LocalDate orderedOn,
+            @DecimalMin("0.00") BigDecimal chinaShippingCny,
+            @Size(max = 1000) String note,
+            @NotEmpty List<@Valid ChinaOrderLineInput> items) {
+        balanceService.lockBalance();
+
+        ChinaOrder order = findOrder(id);
+        if (order.getStatus() != ChinaOrderStatus.ordered) {
+            throw new ApiException(
+                    HttpStatus.CONFLICT,
+                    "CHINA_ORDER_NOT_EDITABLE",
+                    "China order " + id + " is " + order.getStatus() + " and cannot be edited");
+        }
+        if (batchLookup.isInCostedBatch(id)) {
+            throw new ApiException(
+                    HttpStatus.CONFLICT,
+                    "CHINA_ORDER_IN_COSTED_BATCH",
+                    "China order " + id + " is already in a costed batch");
+        }
+
+        String cleanOrderNo = platformOrderNo.strip();
+        if (orderRepository.existsByPlatformAndPlatformOrderNoAndIdNot(
+                order.getPlatform(), cleanOrderNo, id)) {
+            throw new ApiException(
+                    HttpStatus.CONFLICT,
+                    "CHINA_ORDER_DUPLICATE_NO",
+                    "China order " + cleanOrderNo + " already exists for " + order.getPlatform());
+        }
+
+        ValidatedLines validated = validateAndResolveLines(order.getPlatform(), items);
+        List<ChinaOrderItem> existingItems = itemRepository.findAllByChinaOrderIdOrderByIdAsc(id);
+        BigDecimal oldTotalCny = orderTotalCny(existingItems, order.getChinaShippingCny());
+        BigDecimal newShipping = normalizeNullableMoney(chinaShippingCny);
+        BigDecimal newTotalCny =
+                newShipping != null
+                        ? validated.subtotalCny().add(newShipping)
+                        : validated.subtotalCny();
+        BigDecimal deltaCny = newTotalCny.subtract(oldTotalCny);
+        if (deltaCny.signum() > 0) {
+            CnyBalanceService.CnyBalanceView balance = balanceService.currentBalance();
+            if (deltaCny.compareTo(balance.cnyBalance()) > 0) {
+                throw new ApiException(
+                        HttpStatus.CONFLICT,
+                        "INSUFFICIENT_CNY_BALANCE",
+                        "Order increase ¥"
+                                + deltaCny
+                                + " exceeds remaining CNY balance ¥"
+                                + balance.cnyBalance());
+            }
+        }
+
+        order.updateDetails(cleanOrderNo, orderedOn, newShipping, cleanNote(note));
+        orderRepository.saveAndFlush(order);
+
+        Map<Long, ChinaOrderItem> existingByVariant = new HashMap<>();
+        for (ChinaOrderItem existing : existingItems) {
+            existingByVariant.put(existing.getVariantId(), existing);
+        }
+        Set<Long> incomingVariants = new HashSet<>();
+        for (ChinaOrderLineInput line : items) {
+            incomingVariants.add(line.variantId());
+        }
+        List<ChinaOrderItem> toDelete =
+                existingItems.stream()
+                        .filter(existing -> !incomingVariants.contains(existing.getVariantId()))
+                        .toList();
+        if (!toDelete.isEmpty()) {
+            itemRepository.deleteAll(toDelete);
+            itemRepository.flush();
+        }
+
+        List<ChinaOrderItem> toSave = new ArrayList<>(items.size());
+        for (ChinaOrderLineInput line : items) {
+            ChinaOrderItem existing = existingByVariant.get(line.variantId());
+            if (existing != null) {
+                existing.update(
+                        line.productLinkId(), line.quantity(), normalizeMoney(line.unitPriceCny()));
+                toSave.add(existing);
+            } else {
+                toSave.add(
+                        new ChinaOrderItem(
+                                id,
+                                line.variantId(),
+                                line.productLinkId(),
+                                line.quantity(),
+                                normalizeMoney(line.unitPriceCny())));
+            }
+        }
+        List<ChinaOrderItem> savedItems = itemRepository.saveAllAndFlush(toSave);
+        List<ChinaTrackingNumber> trackings =
+                trackingRepository.findAllByChinaOrderIdOrderByCreatedAtAscIdAsc(id);
+
+        return toDetailView(
+                order,
+                savedItems,
+                trackings,
+                validated.variantsById(),
+                validated.linksById(),
+                staffService.namesById(Set.of(order.getCreatedBy())));
+    }
+
     /**
      * Saves a new China order as {@code ordered} under the CNY balance lock, capturing the current
      * weighted average CNY/USD rate (6 decimals). For a ¥0 replacement order when the balance is
@@ -270,6 +391,58 @@ public class ChinaOrderService {
                 validated.variantsById(),
                 validated.linksById(),
                 staffService.namesById(Set.of(createdBy)));
+    }
+
+    private ChinaOrder findOrder(Long id) {
+        return orderRepository
+                .findById(id)
+                .orElseThrow(() ->
+                        new ApiException(
+                                HttpStatus.NOT_FOUND,
+                                "NOT_FOUND",
+                                "China order " + id + " not found"));
+    }
+
+    private ChinaOrderDetailView buildDetailView(
+            ChinaOrder order, List<ChinaOrderItem> items, List<ChinaTrackingNumber> trackings) {
+        Set<Long> variantIds = new HashSet<>();
+        Set<Long> linkIds = new HashSet<>();
+        for (ChinaOrderItem item : items) {
+            variantIds.add(item.getVariantId());
+            if (item.getProductLinkId() != null) {
+                linkIds.add(item.getProductLinkId());
+            }
+        }
+        Map<Long, ProductService.VariantStockView> variantsById = new HashMap<>();
+        if (!variantIds.isEmpty()) {
+            for (ProductService.VariantStockView view : productService.stockByIds(variantIds)) {
+                variantsById.put(view.variantId(), view);
+            }
+        }
+        Map<Long, ProductLink> linksById = new HashMap<>();
+        if (!linkIds.isEmpty()) {
+            for (ProductLink link : productLinkRepository.findAllById(linkIds)) {
+                linksById.put(link.getId(), link);
+            }
+        }
+        return toDetailView(
+                order,
+                items,
+                trackings,
+                variantsById,
+                linksById,
+                staffService.namesById(Set.of(order.getCreatedBy())));
+    }
+
+    private static BigDecimal orderTotalCny(
+            List<ChinaOrderItem> items, BigDecimal chinaShippingCny) {
+        BigDecimal total = ZERO_MONEY;
+        for (ChinaOrderItem item : items) {
+            BigDecimal unitPrice = normalizeMoney(item.getUnitPriceCny());
+            total = total.add(unitPrice.multiply(BigDecimal.valueOf(item.getQuantity())));
+        }
+        BigDecimal shipping = normalizeNullableMoney(chinaShippingCny);
+        return shipping != null ? total.add(shipping) : total;
     }
 
     private Page<ChinaOrder> findFilteredPage(

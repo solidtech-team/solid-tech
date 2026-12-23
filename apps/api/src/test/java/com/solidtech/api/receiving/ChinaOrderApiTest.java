@@ -579,6 +579,133 @@ class ChinaOrderApiTest {
                 .isEqualTo("UNAUTHENTICATED");
     }
 
+    // AC5 + AC10: detail and editing lines / shipping while ordered, checking balance delta and
+    // keeping cny_per_usd locked.
+    @Test
+    void adminGetsAndEditsOrderLinesAndShippingWhileKeepingRateLocked() throws Exception {
+        createTopup("2026-12-20", "100.00", "656.00");
+
+        MvcTestResult created =
+                mvc.post()
+                        .uri(ORDERS)
+                        .cookie(adminSession)
+                        .with(csrf())
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(
+                                """
+                                {
+                                  "platform": "taobao",
+                                  "platformOrderNo": "TB-EDIT-1",
+                                  "orderedOn": "2026-12-21",
+                                  "items": [
+                                    { "variantId": %d, "quantity": 5, "unitPriceCny": "60.00" }
+                                  ]
+                                }
+                                """
+                                        .formatted(mouseBlackVariantId))
+                        .exchange();
+        assertThat(created).hasStatus(HttpStatus.CREATED);
+        Long orderId =
+                jsonMapper.readTree(created.getResponse().getContentAsString()).get("id").asLong();
+
+        // Add a later top-up at a completely different rate; editing the order must NOT change its
+        // rate.
+        createTopup("2026-12-22", "100.00", "700.00");
+
+        // Increase beyond remaining balance (¥656 - ¥300 + ¥700 = ¥1,056 remaining) -> 409.
+        var overBalanceEdit =
+                mvc.patch()
+                        .uri(ORDERS + "/{id}", orderId)
+                        .cookie(adminSession)
+                        .with(csrf())
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(
+                                """
+                                {
+                                  "platformOrderNo": "TB-EDIT-1",
+                                  "orderedOn": "2026-12-21",
+                                  "chinaShippingCny": "20.00",
+                                  "items": [
+                                    { "variantId": %d, "quantity": 20, "unitPriceCny": "100.00" }
+                                  ]
+                                }
+                                """
+                                        .formatted(mouseBlackVariantId));
+        assertThat(overBalanceEdit)
+                .hasStatus(HttpStatus.CONFLICT)
+                .bodyJson()
+                .extractingPath("$.code")
+                .isEqualTo("INSUFFICIENT_CNY_BALANCE");
+
+        // Valid edit: update existing line, replace variant, add shipping & note, fix order number.
+        var edited =
+                mvc.patch()
+                        .uri(ORDERS + "/{id}", orderId)
+                        .cookie(adminSession)
+                        .with(csrf())
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(
+                                """
+                                {
+                                  "platformOrderNo": "TB-EDIT-1A",
+                                  "orderedOn": "2026-12-21",
+                                  "chinaShippingCny": "18.00",
+                                  "note": "Added courier shipping",
+                                  "items": [
+                                    { "variantId": %d, "quantity": 4, "unitPriceCny": "60.00" },
+                                    { "variantId": %d, "quantity": 2, "unitPriceCny": "80.00" }
+                                  ]
+                                }
+                                """
+                                        .formatted(mouseBlackVariantId, mouseWhiteVariantId));
+        assertThat(edited)
+                .hasStatusOk()
+                .bodyJson()
+                .isLenientlyEqualTo(
+                        """
+                        {
+                          "platform": "taobao",
+                          "platformOrderNo": "TB-EDIT-1A",
+                          "cnyPerUsd": "6.560000",
+                          "subtotalCny": "400.00",
+                          "chinaShippingCny": "18.00",
+                          "totalCny": "418.00",
+                          "totalUsd": "63.72",
+                          "note": "Added courier shipping",
+                          "editable": true,
+                          "cancellable": true
+                        }
+                        """);
+
+        // GET detail reflects the saved edit and blocks employees with 403.
+        assertThat(mvc.get().uri(ORDERS + "/{id}", orderId).cookie(adminSession))
+                .hasStatusOk()
+                .bodyJson()
+                .extractingPath("$.items.length()")
+                .isEqualTo(2);
+
+        assertThat(mvc.get().uri(ORDERS + "/{id}", orderId).cookie(employeeSession))
+                .hasStatus(HttpStatus.FORBIDDEN);
+        assertThat(
+                        mvc.patch()
+                                .uri(ORDERS + "/{id}", orderId)
+                                .cookie(employeeSession)
+                                .with(csrf())
+                                .contentType(MediaType.APPLICATION_JSON)
+                                .content(
+                                        """
+                                        {
+                                          "platformOrderNo": "TB-EDIT-1A",
+                                          "orderedOn": "2026-12-21",
+                                          "items": [
+                                            { "variantId": %d, "quantity": 1, "unitPriceCny": "10.00" }
+                                          ]
+                                        }
+                                        """
+                                                .formatted(mouseBlackVariantId)))
+                .hasStatus(HttpStatus.FORBIDDEN);
+    }
+
     // AC11: concurrent orders serialized under cny_balance_lock cannot overdraw the balance.
     @Test
     void concurrentOrdersUnderBalanceLockCannotOverdrawBalance() throws Exception {

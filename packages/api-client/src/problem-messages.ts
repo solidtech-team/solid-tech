@@ -200,6 +200,14 @@ export const problemMessages: Record<string, Message> = {
     title: "That product link doesn't match this line.",
     description: "Pick a link for the same product, variant and platform, or leave it blank.",
   },
+  CHINA_ORDER_IN_COSTED_BATCH: {
+    title: "This order is in a costed batch.",
+    description: "Its lines and shipping can't be changed once costing is done.",
+  },
+  CHINA_ORDER_NOT_EDITABLE: {
+    title: "This order can't be edited anymore.",
+    description: "Only orders that are still ordered can be changed.",
+  },
   INTERNAL_ERROR: unexpected,
 };
 

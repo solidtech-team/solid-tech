@@ -8,6 +8,7 @@ import com.solidtech.api.generated.model.ChinaOrderSummary;
 import com.solidtech.api.generated.model.ChinaOrderTrackingNumber;
 import com.solidtech.api.generated.model.CnyBalance;
 import com.solidtech.api.generated.model.CreateChinaOrderRequest;
+import com.solidtech.api.generated.model.UpdateChinaOrderRequest;
 import com.solidtech.api.platform.security.CurrentStaff;
 import java.math.BigDecimal;
 import java.math.RoundingMode;
@@ -81,6 +82,36 @@ class ChinaOrderController implements ChinaOrdersApi {
                         items,
                         currentStaff.id());
         return ResponseEntity.status(HttpStatus.CREATED).body(toDetailModel(created));
+    }
+
+    @Override
+    @PreAuthorize("hasRole('ADMIN')")
+    public ResponseEntity<ChinaOrderDetail> getChinaOrder(Long id) {
+        return ResponseEntity.ok(toDetailModel(service.getById(id)));
+    }
+
+    @Override
+    @PreAuthorize("hasRole('ADMIN')")
+    public ResponseEntity<ChinaOrderDetail> updateChinaOrder(
+            Long id, UpdateChinaOrderRequest request) {
+        List<ChinaOrderService.ChinaOrderLineInput> items =
+                request.getItems().stream()
+                        .map(item ->
+                                new ChinaOrderService.ChinaOrderLineInput(
+                                        item.getVariantId(),
+                                        item.getProductLinkId(),
+                                        item.getQuantity(),
+                                        parseMoney(item.getUnitPriceCny())))
+                        .toList();
+        ChinaOrderService.ChinaOrderDetailView updated =
+                service.update(
+                        id,
+                        request.getPlatformOrderNo(),
+                        request.getOrderedOn(),
+                        parseNullableMoney(request.getChinaShippingCny()),
+                        request.getNote(),
+                        items);
+        return ResponseEntity.ok(toDetailModel(updated));
     }
 
     private static ChinaPlatform toPlatform(

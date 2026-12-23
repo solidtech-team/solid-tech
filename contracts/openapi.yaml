@@ -1283,6 +1283,109 @@ paths:
             application/problem+json:
               schema:
                 $ref: "#/components/schemas/ProblemDetail"
+  /api/v1/staff/china-orders/{id}:
+    get:
+      tags: [chinaOrders]
+      operationId: getChinaOrder
+      summary: Get one China order with its lines, locked rate and tracking numbers (admin only)
+      description: |
+        Returns full details of one China order including server-computed CNY and USD totals,
+        variant labels, linked URLs, tracking numbers, and editable/cancellable flags. Employees
+        receive 403 FORBIDDEN.
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: integer
+            format: int64
+            minimum: 1
+      responses:
+        "200":
+          description: China order details.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ChinaOrderDetail"
+        "401":
+          description: Not signed in.
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+        "403":
+          description: Signed in, but not an admin.
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+        "404":
+          description: China order not found.
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+    patch:
+      tags: [chinaOrders]
+      operationId: updateChinaOrder
+      summary: Edit a China order before it is in a costed batch (admin only)
+      description: |
+        Updates an ordered China order's platform order number, date, China shipping, note and
+        lines under the CNY balance lock. Keeps platform and cny_per_usd unchanged. Refused with
+        409 once the order is in a costed batch (CHINA_ORDER_IN_COSTED_BATCH), no longer ordered
+        (CHINA_ORDER_NOT_EDITABLE), exceeds the remaining CNY balance (INSUFFICIENT_CNY_BALANCE),
+        or clashes with another order number on the same platform (CHINA_ORDER_DUPLICATE_NO).
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: integer
+            format: int64
+            minimum: 1
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/UpdateChinaOrderRequest"
+      responses:
+        "200":
+          description: Updated China order.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ChinaOrderDetail"
+        "400":
+          description: Invalid fields, duplicate variant, unknown variant, or mismatched product link.
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+        "401":
+          description: Not signed in.
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+        "403":
+          description: Signed in, but not an admin.
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+        "404":
+          description: China order not found.
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+        "409":
+          description: Order locked in a costed batch, not editable, insufficient CNY balance, or duplicate order number.
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
   /api/v1/staff/stock:
     get:
       tags: [stock]
@@ -2297,6 +2400,32 @@ components:
       properties:
         platform:
           $ref: "#/components/schemas/ChinaPlatform"
+        platformOrderNo:
+          type: string
+          minLength: 1
+          maxLength: 64
+          examples: ["261206-520733376911082"]
+        orderedOn:
+          type: string
+          format: date
+          examples: ["2026-12-23"]
+        chinaShippingCny:
+          type: [string, "null"]
+          pattern: "^\\d{1,8}(\\.\\d{1,2})?$"
+          examples: ["15.00"]
+        note:
+          type: [string, "null"]
+          maxLength: 1000
+          examples: ["Free shipping from store"]
+        items:
+          type: array
+          minItems: 1
+          items:
+            $ref: "#/components/schemas/CreateChinaOrderItemRequest"
+    UpdateChinaOrderRequest:
+      type: object
+      required: [platformOrderNo, orderedOn, items]
+      properties:
         platformOrderNo:
           type: string
           minLength: 1

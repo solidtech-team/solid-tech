@@ -1,0 +1,209 @@
+import type { ChinaOrderDetail } from "@solid-tech/api-client";
+import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import {
+  createMemoryHistory,
+  createRootRoute,
+  createRoute,
+  createRouter,
+  RouterProvider,
+} from "@tanstack/react-router";
+import { act } from "react";
+import { createRoot } from "react-dom/client";
+import { afterEach, beforeEach, describe, expect, test, vi } from "vite-plus/test";
+import { ChinaOrderDetailPage } from "@/features/receiving/china-order-detail-page";
+import { ChinaOrderForm } from "@/features/receiving/china-order-form";
+
+(globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
+
+const editableOrder: ChinaOrderDetail = {
+  id: 7,
+  platform: "taobao",
+  platformOrderNo: "TB-261212-002",
+  status: "ordered",
+  orderedOn: "2026-12-12",
+  cnyPerUsd: "6.857710",
+  subtotalCny: "1000.00",
+  chinaShippingCny: "15.00",
+  totalCny: "1015.00",
+  totalUsd: "148.01",
+  note: "Shipped in one parcel",
+  editable: true,
+  cancellable: true,
+  items: [
+    {
+      id: 11,
+      variantId: 10,
+      productId: 1,
+      productName: "Smallwolf Mouse",
+      variantLabel: "Black",
+      productLinkId: 77,
+      productLinkUrl: "https://item.taobao.com/item.htm?id=123",
+      quantity: 10,
+      unitPriceCny: "100.00",
+      lineTotalCny: "1000.00",
+    },
+  ],
+  trackingNumbers: [],
+  createdBy: 1,
+  createdByName: "Chanthy Admin",
+  createdAt: "2026-12-12T08:00:00Z",
+};
+
+function jsonResponse(body: unknown, status = 200) {
+  return new Response(JSON.stringify(body), {
+    status,
+    headers: { "Content-Type": "application/json" },
+  });
+}
+
+async function flushUi() {
+  for (let i = 0; i < 6; i++) {
+    await act(async () => {
+      await new Promise((resolve) => setTimeout(resolve, 10));
+    });
+  }
+}
+
+function renderDetail(orderId = 7) {
+  const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+  const rootRoute = createRootRoute();
+  const listRoute = createRoute({
+    getParentRoute: () => rootRoute,
+    path: "/buying/orders",
+    component: () => <div>List</div>,
+  });
+  const detailRoute = createRoute({
+    getParentRoute: () => rootRoute,
+    path: "/buying/orders/$id",
+    component: () => <ChinaOrderDetailPage orderId={orderId} />,
+  });
+  const editRoute = createRoute({
+    getParentRoute: () => rootRoute,
+    path: "/buying/orders/$id/edit",
+    component: () => <div>Edit route</div>,
+  });
+  const router = createRouter({
+    routeTree: rootRoute.addChildren([listRoute, detailRoute, editRoute]),
+    history: createMemoryHistory({ initialEntries: [`/buying/orders/${orderId}`] }),
+  });
+
+  const container = document.createElement("div");
+  document.body.appendChild(container);
+  const root = createRoot(container);
+  act(() => {
+    root.render(
+      <QueryClientProvider client={queryClient}>
+        <RouterProvider router={router} />
+      </QueryClientProvider>,
+    );
+  });
+  return {
+    container,
+    unmount: () => {
+      act(() => root.unmount());
+      container.remove();
+    },
+  };
+}
+
+describe("ChinaOrderDetailPage and edit flow", () => {
+  const originalFetch = globalThis.fetch;
+
+  beforeEach(() => {
+    vi.restoreAllMocks();
+  });
+
+  afterEach(() => {
+    globalThis.fetch = originalFetch;
+    document.body.innerHTML = "";
+  });
+
+  test("renders order cost summary, locked rate, lines, link and Edit action", async () => {
+    globalThis.fetch = vi.fn(async () => jsonResponse(editableOrder)) as typeof fetch;
+
+    const view = renderDetail(7);
+    await flushUi();
+
+    expect(view.container.textContent).toContain("TB-261212-002");
+    expect(view.container.textContent).toContain("¥1,015.00");
+    expect(view.container.textContent).toContain("$148.01");
+    expect(view.container.textContent).toContain("6.857710");
+    expect(view.container.textContent).toContain("Smallwolf Mouse");
+    expect(view.container.textContent).toContain("Edit order");
+
+    view.unmount();
+  });
+
+  test("hides Edit order and shows Locked when order is not editable", async () => {
+    globalThis.fetch = vi.fn(async () =>
+      jsonResponse({ ...editableOrder, editable: false }),
+    ) as typeof fetch;
+
+    const view = renderDetail(7);
+    await flushUi();
+
+    expect(view.container.textContent).not.toContain("Edit order");
+    expect(view.container.textContent).toContain("Locked");
+
+    view.unmount();
+  });
+
+  test("ChinaOrderForm in edit mode disables platform and PATCHes updated lines", async () => {
+    let patchBody: unknown = null;
+    globalThis.fetch = vi.fn(async (input, init) => {
+      const url = typeof input === "string" ? input : input instanceof URL ? input.href : input.url;
+      const method = init?.method ?? "GET";
+      if (url.includes("/api/v1/staff/cny-topups")) {
+        return jsonResponse({
+          balance: { cnyBalance: "1000.00", usdValue: "145.82", averageRate: "6.857710" },
+          items: [],
+        });
+      }
+      if (url.includes("/api/v1/staff/products/1/links")) {
+        return jsonResponse({ items: [] });
+      }
+      if (url.includes("/api/v1/staff/china-orders/7") && method === "PATCH") {
+        patchBody = JSON.parse(String(init?.body));
+        return jsonResponse({ ...editableOrder, chinaShippingCny: "20.00", totalCny: "1020.00" });
+      }
+      return jsonResponse({ status: 404, code: "NOT_FOUND" }, 404);
+    }) as typeof fetch;
+
+    const onSaved = vi.fn();
+    const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+    const container = document.createElement("div");
+    document.body.appendChild(container);
+    const root = createRoot(container);
+    act(() => {
+      root.render(
+        <QueryClientProvider client={queryClient}>
+          <ChinaOrderForm order={editableOrder} onSaved={onSaved} onCancel={() => {}} />
+        </QueryClientProvider>,
+      );
+    });
+    await flushUi();
+
+    const shippingInput = container.querySelector<HTMLInputElement>(
+      "#china-order-chinaShippingCny",
+    )!;
+    const descriptor = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value");
+    descriptor?.set?.call(shippingInput, "20.00");
+    shippingInput.dispatchEvent(new Event("input", { bubbles: true }));
+    shippingInput.dispatchEvent(new Event("change", { bubbles: true }));
+
+    const saveBtn = Array.from(container.querySelectorAll("button")).find(
+      (b) => b.textContent?.trim() === "Save changes",
+    );
+    act(() => saveBtn!.click());
+    await flushUi();
+
+    expect(onSaved).toHaveBeenCalledWith(7);
+    expect(patchBody).toMatchObject({
+      platformOrderNo: "TB-261212-002",
+      chinaShippingCny: "20.00",
+    });
+
+    act(() => root.unmount());
+    container.remove();
+  });
+});

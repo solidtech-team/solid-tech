@@ -36,6 +36,7 @@ import {
 } from "@/features/receiving/china-order-labels";
 import { CHINA_PLATFORM_OPTIONS, formatChinaPlatform } from "@/features/receiving/platform-labels";
 import { formatCny, formatCount, formatUsd } from "@/lib/format";
+import { openOnRowClick } from "@/lib/row-click";
 import { cn } from "@/lib/utils";
 
 type StatusFilter = "all" | ChinaOrderStatus;
@@ -171,7 +172,12 @@ export function ChinaOrdersPage({
               {data.items.length === 0 ? (
                 <EmptyChinaOrders hasFilters={hasFilters} />
               ) : (
-                <ChinaOrderRows items={data.items} />
+                <ChinaOrderRows
+                  items={data.items}
+                  onOpen={(orderId) =>
+                    void navigate({ to: "/buying/orders/$id", params: { id: String(orderId) } })
+                  }
+                />
               )}
             </RefetchDim>
             <Pager
@@ -249,7 +255,13 @@ function formatLineSummary(order: ChinaOrderSummary): string {
   return `${formatCount(order.itemCount)} ${order.itemCount === 1 ? "line" : "lines"} · ${units}`;
 }
 
-function ChinaOrderRows({ items }: { items: ChinaOrderSummary[] }) {
+function ChinaOrderRows({
+  items,
+  onOpen,
+}: {
+  items: ChinaOrderSummary[];
+  onOpen: (orderId: number) => void;
+}) {
   return (
     <>
       <div className="hidden md:block">
@@ -261,17 +273,23 @@ function ChinaOrderRows({ items }: { items: ChinaOrderSummary[] }) {
             {items.map((order) => {
               const cancelled = order.status === "cancelled";
               return (
-                <TableRow key={order.id} className={cancelled ? "text-ink-muted" : undefined}>
+                <TableRow
+                  key={order.id}
+                  onClick={openOnRowClick(() => onOpen(order.id))}
+                  className={cn("cursor-pointer hover:bg-shelf", cancelled && "text-ink-muted")}
+                >
                   <TableCell className="max-w-0 whitespace-normal">
                     <div className="flex flex-col gap-1">
-                      <span
+                      <Link
+                        to="/buying/orders/$id"
+                        params={{ id: String(order.id) }}
                         className={cn(
-                          "type-label break-all",
+                          "type-label break-all no-underline hover:text-primary",
                           cancelled ? "text-ink-muted" : "text-ink",
                         )}
                       >
                         {order.platformOrderNo}
-                      </span>
+                      </Link>
                       <span className="type-caption text-ink-muted">
                         {formatChinaPlatform(order.platform)}
                         <span className="xl:hidden">
@@ -315,10 +333,20 @@ function ChinaOrderRows({ items }: { items: ChinaOrderSummary[] }) {
 
       <ul className="divide-y divide-line md:hidden">
         {items.map((order) => (
-          <li key={order.id} className="flex flex-col gap-2 p-4">
+          <li
+            key={order.id}
+            onClick={openOnRowClick(() => onOpen(order.id))}
+            className="flex cursor-pointer flex-col gap-2 p-4"
+          >
             <div className="flex items-start justify-between gap-3">
               <div className="min-w-0">
-                <p className="type-label break-all text-ink">{order.platformOrderNo}</p>
+                <Link
+                  to="/buying/orders/$id"
+                  params={{ id: String(order.id) }}
+                  className="type-label break-all text-ink no-underline hover:text-primary"
+                >
+                  {order.platformOrderNo}
+                </Link>
                 <p className="type-caption text-ink-muted">
                   {formatChinaPlatform(order.platform)} · {formatChinaOrderDate(order.orderedOn)}
                 </p>

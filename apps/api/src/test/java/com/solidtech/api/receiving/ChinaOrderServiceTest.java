@@ -179,6 +179,118 @@ class ChinaOrderServiceTest {
                 });
     }
 
+    @Test
+    void editIsRefusedWith409WhenOrderIsInACostedBatch() throws Exception {
+        ChinaOrderRepository orderRepo = mock(ChinaOrderRepository.class);
+        ChinaOrderItemRepository itemRepo = mock(ChinaOrderItemRepository.class);
+        ChinaTrackingNumberRepository trackingRepo = mock(ChinaTrackingNumberRepository.class);
+        ProductLinkRepository linkRepo = mock(ProductLinkRepository.class);
+        CnyTopupRepository topupRepo = mock(CnyTopupRepository.class);
+        CnyBalanceService balanceService = mock(CnyBalanceService.class);
+        ChinaOrderBatchLookup batchLookup = mock(ChinaOrderBatchLookup.class);
+        ProductService productService = mock(ProductService.class);
+        StaffService staffService = mock(StaffService.class);
+
+        ChinaOrder existing =
+                new ChinaOrder(
+                        ChinaPlatform.taobao,
+                        "TB-COSTED-1",
+                        LocalDate.of(2026, 12, 20),
+                        new BigDecimal("6.560000"),
+                        null,
+                        null,
+                        1L);
+        setField(existing, "id", 55L);
+        when(orderRepo.findById(55L)).thenReturn(Optional.of(existing));
+        when(batchLookup.isInCostedBatch(55L)).thenReturn(true);
+
+        ChinaOrderService service =
+                new ChinaOrderService(
+                        orderRepo,
+                        itemRepo,
+                        trackingRepo,
+                        linkRepo,
+                        topupRepo,
+                        balanceService,
+                        batchLookup,
+                        productService,
+                        staffService,
+                        null);
+
+        assertThatThrownBy(() ->
+                        service.update(
+                                55L,
+                                "TB-COSTED-1",
+                                LocalDate.of(2026, 12, 20),
+                                null,
+                                null,
+                                List.of(
+                                        new ChinaOrderService.ChinaOrderLineInput(
+                                                10L, null, 2, new BigDecimal("50.00")))))
+                .isInstanceOf(ApiException.class)
+                .satisfies(ex -> {
+                    ApiException api = (ApiException) ex;
+                    assertThat(api.getStatus()).isEqualTo(HttpStatus.CONFLICT);
+                    assertThat(api.getCode()).isEqualTo("CHINA_ORDER_IN_COSTED_BATCH");
+                });
+    }
+
+    @Test
+    void editIsRefusedWith409WhenOrderIsCancelled() throws Exception {
+        ChinaOrderRepository orderRepo = mock(ChinaOrderRepository.class);
+        ChinaOrderItemRepository itemRepo = mock(ChinaOrderItemRepository.class);
+        ChinaTrackingNumberRepository trackingRepo = mock(ChinaTrackingNumberRepository.class);
+        ProductLinkRepository linkRepo = mock(ProductLinkRepository.class);
+        CnyTopupRepository topupRepo = mock(CnyTopupRepository.class);
+        CnyBalanceService balanceService = mock(CnyBalanceService.class);
+        ChinaOrderBatchLookup batchLookup = mock(ChinaOrderBatchLookup.class);
+        ProductService productService = mock(ProductService.class);
+        StaffService staffService = mock(StaffService.class);
+
+        ChinaOrder cancelled =
+                new ChinaOrder(
+                        ChinaPlatform.pinduoduo,
+                        "PDD-CANCELLED-1",
+                        LocalDate.of(2026, 12, 20),
+                        new BigDecimal("6.560000"),
+                        null,
+                        null,
+                        1L);
+        setField(cancelled, "id", 56L);
+        cancelled.markCancelled();
+        when(orderRepo.findById(56L)).thenReturn(Optional.of(cancelled));
+
+        ChinaOrderService service =
+                new ChinaOrderService(
+                        orderRepo,
+                        itemRepo,
+                        trackingRepo,
+                        linkRepo,
+                        topupRepo,
+                        balanceService,
+                        batchLookup,
+                        productService,
+                        staffService,
+                        null);
+
+        assertThatThrownBy(() ->
+                        service.update(
+                                56L,
+                                "PDD-CANCELLED-1",
+                                LocalDate.of(2026, 12, 20),
+                                null,
+                                null,
+                                List.of(
+                                        new ChinaOrderService.ChinaOrderLineInput(
+                                                10L, null, 1, new BigDecimal("50.00")))))
+                .isInstanceOf(ApiException.class)
+                .satisfies(ex -> {
+                    ApiException api = (ApiException) ex;
+                    assertThat(api.getStatus()).isEqualTo(HttpStatus.CONFLICT);
+                    assertThat(api.getCode()).isEqualTo("CHINA_ORDER_NOT_EDITABLE");
+                });
+    }
+
     private static void setField(Object target, String name, Object value) throws Exception {
         Field field = target.getClass().getDeclaredField(name);
         field.setAccessible(true);

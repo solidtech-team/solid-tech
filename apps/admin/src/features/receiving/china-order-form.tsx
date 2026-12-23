@@ -1,6 +1,7 @@
 import { zodResolver } from "@hookform/resolvers/zod";
 import {
   applyFieldErrors,
+  getGetChinaOrderQueryKey,
   getListChinaOrdersQueryKey,
   getListCnyTopupsQueryKey,
   problemNotice,
@@ -9,7 +10,9 @@ import {
   useListCnyTopups,
   useListProductLinks,
   useSearchAdminVariants,
+  useUpdateChinaOrder,
   type AdminVariantSearchItem,
+  type ChinaOrderDetail,
   type ChinaPlatform,
   type FormFieldError,
   type ProblemNotice,
@@ -112,12 +115,15 @@ function emptyLine(): ChinaOrderFormValues["items"][number] {
 }
 
 export function ChinaOrderForm({
+  order,
   onSaved,
   onCancel,
 }: {
+  order?: ChinaOrderDetail;
   onSaved: (orderId: number) => void;
   onCancel: () => void;
 }) {
+  const isEditing = Boolean(order);
   const queryClient = useQueryClient();
   const topupsQuery = useListCnyTopups();
   const balance = topupsQuery.data?.balance;
@@ -131,18 +137,48 @@ export function ChinaOrderForm({
 
   const form = useForm<ChinaOrderFormValues>({
     resolver: zodResolver(chinaOrderFormSchema),
-    defaultValues: {
-      platform: "pinduoduo",
-      platformOrderNo: "",
-      orderedOn: todayLocalIso(),
-      chinaShippingCny: "",
-      note: "",
-      items: [emptyLine()],
-    },
+    defaultValues: order
+      ? {
+          platform: order.platform,
+          platformOrderNo: order.platformOrderNo,
+          orderedOn: order.orderedOn,
+          chinaShippingCny: order.chinaShippingCny ?? "",
+          note: order.note ?? "",
+          items: order.items.map((line) => ({
+            variantId: line.variantId,
+            productId: line.productId,
+            productName: line.productName,
+            variantLabel: line.variantLabel,
+            productLinkId: line.productLinkId != null ? String(line.productLinkId) : "",
+            quantity: String(line.quantity),
+            unitPriceCny: line.unitPriceCny,
+          })),
+        }
+      : {
+          platform: "pinduoduo",
+          platformOrderNo: "",
+          orderedOn: todayLocalIso(),
+          chinaShippingCny: "",
+          note: "",
+          items: [emptyLine()],
+        },
   });
 
   const lines = useFieldArray({ control: form.control, name: "items" });
   const selectedPlatform = useWatch({ control: form.control, name: "platform" });
+
+  const handleMutationError = (error: unknown) => {
+    const problem = problemOf(error);
+    const fields = applyFieldErrors(error, form.setError);
+    if (fields.length > 0) {
+      setSummary({ items: toSummary(fields) });
+    } else {
+      setSummary({
+        notice: problemNotice(error, "form"),
+        offerTopup: problem?.code === "INSUFFICIENT_CNY_BALANCE",
+      });
+    }
+  };
 
   const createMutation = useCreateChinaOrder({
     mutation: {
@@ -151,24 +187,26 @@ export function ChinaOrderForm({
         void queryClient.invalidateQueries({ queryKey: getListCnyTopupsQueryKey() });
         onSaved(created.id);
       },
-      onError: (error) => {
-        const problem = problemOf(error);
-        const fields = applyFieldErrors(error, form.setError);
-        if (fields.length > 0) {
-          setSummary({ items: toSummary(fields) });
-        } else {
-          setSummary({
-            notice: problemNotice(error, "form"),
-            offerTopup: problem?.code === "INSUFFICIENT_CNY_BALANCE",
-          });
-        }
-      },
+      onError: handleMutationError,
     },
   });
 
-  const isSubmitting = createMutation.isPending;
+  const updateMutation = useUpdateChinaOrder({
+    mutation: {
+      onSuccess: (updated) => {
+        void queryClient.invalidateQueries({ queryKey: getListChinaOrdersQueryKey() });
+        void queryClient.invalidateQueries({ queryKey: getGetChinaOrderQueryKey(updated.id) });
+        void queryClient.invalidateQueries({ queryKey: getListCnyTopupsQueryKey() });
+        onSaved(updated.id);
+      },
+      onError: handleMutationError,
+    },
+  });
+
+  const isSubmitting = createMutation.isPending || updateMutation.isPending;
 
   const handlePlatformChange = (next: ChinaPlatform) => {
+    if (isEditing) return;
     form.setValue("platform", next, { shouldDirty: true });
     // Clear selected product links since links belong to a specific platform.
     const currentItems = form.getValues("items");
@@ -183,21 +221,35 @@ export function ChinaOrderForm({
     setSummary({});
     const cleanShipping = values.chinaShippingCny.trim();
     const cleanNote = values.note.trim();
-    createMutation.mutate({
-      data: {
-        platform: values.platform,
-        platformOrderNo: values.platformOrderNo.trim(),
-        orderedOn: values.orderedOn.trim(),
-        chinaShippingCny: cleanShipping.length > 0 ? cleanShipping : null,
-        note: cleanNote.length > 0 ? cleanNote : null,
-        items: values.items.map((line) => ({
-          variantId: line.variantId,
-          productLinkId: line.productLinkId ? Number(line.productLinkId) : null,
-          quantity: Number(line.quantity),
-          unitPriceCny: line.unitPriceCny.trim(),
-        })),
-      },
-    });
+    const itemPayloads = values.items.map((line) => ({
+      variantId: line.variantId,
+      productLinkId: line.productLinkId ? Number(line.productLinkId) : null,
+      quantity: Number(line.quantity),
+      unitPriceCny: line.unitPriceCny.trim(),
+    }));
+    if (order) {
+      updateMutation.mutate({
+        id: order.id,
+        data: {
+          platformOrderNo: values.platformOrderNo.trim(),
+          orderedOn: values.orderedOn.trim(),
+          chinaShippingCny: cleanShipping.length > 0 ? cleanShipping : null,
+          note: cleanNote.length > 0 ? cleanNote : null,
+          items: itemPayloads,
+        },
+      });
+    } else {
+      createMutation.mutate({
+        data: {
+          platform: values.platform,
+          platformOrderNo: values.platformOrderNo.trim(),
+          orderedOn: values.orderedOn.trim(),
+          chinaShippingCny: cleanShipping.length > 0 ? cleanShipping : null,
+          note: cleanNote.length > 0 ? cleanNote : null,
+          items: itemPayloads,
+        },
+      });
+    }
   };
 
   const onInvalid = () => {
@@ -320,7 +372,7 @@ export function ChinaOrderForm({
                       labelledBy="china-order-platform-label"
                       value={field.value}
                       onChange={handlePlatformChange}
-                      disabled={isSubmitting}
+                      disabled={isSubmitting || isEditing}
                     />
                   )}
                 />
@@ -428,14 +480,16 @@ export function ChinaOrderForm({
           </CardContent>
           <CardFooter className="flex-wrap justify-between gap-3">
             <p className="type-body-sm text-ink-muted">
-              The current average rate is locked when you save.
+              {order
+                ? `Locked rate ${order.cnyPerUsd} stays unchanged.`
+                : "The current average rate is locked when you save."}
             </p>
             <div className="flex items-center gap-2">
               <Button type="button" variant="secondary" disabled={isSubmitting} onClick={onCancel}>
                 Cancel
               </Button>
               <Button type="submit" disabled={isSubmitting}>
-                {isSubmitting ? "Saving…" : "Save order"}
+                {isSubmitting ? "Saving…" : isEditing ? "Save changes" : "Save order"}
               </Button>
             </div>
           </CardFooter>
