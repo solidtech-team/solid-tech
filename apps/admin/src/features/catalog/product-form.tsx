@@ -233,6 +233,8 @@ export function CreateProductPage() {
           queryClient.invalidateQueries({ queryKey: getSearchAdminVariantsQueryKey() }),
           queryClient.invalidateQueries({ queryKey: getListStockQueryKey() }),
         ]);
+        // Awaited, so Save stays off ("Saving…") until Products has opened.
+        await backToProducts();
       },
     },
   });
@@ -256,10 +258,7 @@ export function CreateProductPage() {
               variants: payload.variants,
             },
           })
-          .then(async (created) => {
-            await backToProducts();
-            savePhotos(created.id, photoChanges);
-          }, onError);
+          .then((created) => savePhotos(created.id, photoChanges), onError);
       }}
     />
   );
@@ -306,6 +305,8 @@ export function EditProductPage({
     mutation: {
       onSuccess: async () => {
         await invalidateProductCaches();
+        // Awaited, so Save stays off ("Saving…") until Products has opened.
+        await backToProducts();
       },
     },
   });
@@ -401,10 +402,7 @@ export function EditProductPage({
               variants: payload.variants,
             },
           })
-          .then(async () => {
-            await backToProducts();
-            savePhotos(productId, photoChanges);
-          }, onError);
+          .then(() => savePhotos(productId, photoChanges), onError);
       }}
     />
   );

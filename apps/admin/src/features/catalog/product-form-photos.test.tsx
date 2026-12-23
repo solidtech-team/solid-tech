@@ -467,6 +467,51 @@ describe("the product form page", () => {
     expect(document.body.textContent).toContain("Save your changes first.");
   });
 
+  test("Save can't be pressed again while Products opens after a save", async () => {
+    const router = await openPage("/products/new");
+    // Stands for the Products page's code still downloading on a slow connection.
+    let openProducts = () => {};
+    router.routesById["/_app/products/"].options.loader = () =>
+      new Promise<void>((resolve) => (openProducts = resolve));
+    await fillNewProduct();
+
+    await save();
+    await settled(() => expect(changes).toEqual(["POST /products"]));
+    await save();
+
+    expect(changes).toEqual(["POST /products"]);
+    expect(saveButton().textContent).toBe("Saving…");
+    await act(async () => openProducts());
+    await settled(() => expect(router.state.location.pathname).toBe("/products"));
+  });
+
+  test("a save of one product doesn't take the admin off the next one", async () => {
+    let finish = () => {};
+    updateAnswer = () =>
+      new Promise((resolve) => {
+        finish = () => resolve(Response.json(product));
+      });
+    const router = await openPage("/products/7/edit");
+    await fill("product-name", "Smallwolf Mouse Pro");
+    await save();
+
+    // As "Open product" in a toast does, while product 7 is still saving.
+    act(() => void router.navigate({ to: "/products/$id/edit", params: { id: "8" } }));
+    await act(() => new Promise((resolve) => setTimeout(resolve)));
+    await settled(() => expect(button("Leave")).toBeTruthy());
+    await act(async () => button("Leave")!.click());
+    await settled(() =>
+      expect(document.querySelector<HTMLInputElement>("#product-name")?.value).toBe("Keyboard"),
+    );
+    expect(saveButton().textContent).not.toBe("Saving…");
+    await fill("product-name", "Keyboard Pro");
+    await act(async () => finish());
+    await act(() => new Promise((resolve) => setTimeout(resolve, 50)));
+
+    expect(router.state.location.pathname).toBe("/products/8/edit");
+    expect(document.querySelector<HTMLInputElement>("#product-name")?.value).toBe("Keyboard Pro");
+  });
+
   test("Enter in a field doesn't save a product nothing changed in", async () => {
     await openPage("/products/7/edit");
 
