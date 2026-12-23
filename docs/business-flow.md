@@ -628,7 +628,7 @@ Staff accounts and store-wide settings are managed by admins in the admin app.
 | `orders`: keep `discount_total`; add `discount_percent` (nullable), `discount_reason`, `discount_decided_by` (an admin, FK to `staff`), with a CHECK that a discount has both. `order_items`: keep `discount_amount` (bundle lines only); remove `discount_reason` and `discount_approved_by`. No discount-requests table | ORD-10 #73 |
 | `payment_method`: keep `cash`, `aba`, `exchange_credit`; remove `acleda`, `wing`, `khqr`, `other`, `warranty_credit`. `payments`: CHECKs | PAY-1 #76 |
 | Remove `suppliers`, `products.default_supplier_id`, `stock_receipts`, `stock_receipt_items` and `stock_movements.receipt_item_id`; add `product_links` | RCV-1 #78 |
-| Add `cny_topups` | RCV-4 #126 |
+| Add `cny_topups` and `cny_balance_lock` | RCV-4 #126 |
 | Add `china_orders`, `china_order_items` and `china_tracking_numbers` | RCV-5 #127 |
 | Add `forwarders` (starting rows LODA by weight, CTT by volume), `batches` and `batch_parcels` | RCV-6 #128 |
 | `products`: add `low_stock_threshold`; setting `low_stock_threshold` = 3 | RCV-7 #129 |

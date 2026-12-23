@@ -10,3 +10,9 @@ export function formatUsd(amount: string): string {
   const [dollars, cents] = amount.split(".");
   return `$${withCommas(dollars)}${cents ? `.${cents}` : ""}`;
 }
+
+/** The API's decimal string as shown on screen: "1234.00" -> "¥1,234.00". Never a number. */
+export function formatCny(amount: string): string {
+  const [yuan, fen] = amount.split(".");
+  return `¥${withCommas(yuan)}${fen ? `.${fen}` : ""}`;
+}

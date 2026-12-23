@@ -251,6 +251,11 @@ describe("problemNotice", () => {
       title: "That creates too many variants.",
       description: "Keep a product to 100 variants or fewer.",
     });
+    expect(problemNotice(problem("CNY_TOPUP_LOCKED", 409))).toEqual({
+      kind: "problem",
+      title: "This top-up can't be edited anymore.",
+      description: "A China order was already saved after it, so its rate is locked.",
+    });
   });
 
   it("never shows the server's detail", () => {

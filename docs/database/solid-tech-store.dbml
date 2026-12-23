@@ -427,6 +427,14 @@ Table cny_topups {
   Note: 'Store money only. CNY balance = top-ups minus China orders that are not cancelled; its USD value the same way. Average rate = CNY balance / USD value.'
 }
 
+Table cny_balance_lock {
+  id int [pk, note: 'Single fixed row (id = 1) locked with SELECT ... FOR UPDATE when saving a top-up, China order or cancel']
+  checks {
+    `id = 1` [name: 'cny_balance_lock_id_check']
+  }
+  Note: 'Single-row lock table so two admins cannot overdraw the CNY balance at the same moment (both PostgreSQL and Oracle).'
+}
+
 Table forwarders {
   id        bigint      [pk, increment]
   name      varchar(50) [not null, unique, note: 'LODA and CTT to start; admins add more']

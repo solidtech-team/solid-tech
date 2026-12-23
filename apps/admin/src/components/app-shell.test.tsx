@@ -65,7 +65,7 @@ describe("sidebar", () => {
 
     expect(groupsIn(sidebar)).toEqual([
       ["Overview", "Sell", "Orders"],
-      ["Products", "Stock"],
+      ["Products", "Stock", "Buying"],
       ["Customers", "Warranty"],
       ["Reports", "Settings"],
     ]);

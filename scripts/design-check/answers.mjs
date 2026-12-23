@@ -141,6 +141,52 @@ const links = {
   ],
 }
 
+const cnyTopups = {
+  balance: {
+    cnyBalance: "820000.00",
+    usdValue: "125000.00",
+    averageRate: "6.560000",
+  },
+  items: [
+    {
+      id: 3,
+      toppedUpOn: "2026-12-21",
+      usdAmount: "125000.00",
+      cnyAmount: "820000.00",
+      rate: "6.560000",
+      note: "Alipay transfer through ABA Bank for the December keyboard and charger restock run",
+      editable: true,
+      createdBy: 1,
+      createdByName: "Preah Sothearith Channarithvongsa Kim-Heng",
+      createdAt: at,
+    },
+    {
+      id: 2,
+      toppedUpOn: "2026-12-19",
+      usdAmount: "500.00",
+      cnyAmount: "3280.00",
+      rate: "6.560000",
+      note: "Top-up for supplier deposit",
+      editable: false,
+      createdBy: 1,
+      createdByName: "Chanthy Admin",
+      createdAt: at,
+    },
+    {
+      id: 1,
+      toppedUpOn: "2026-12-15",
+      usdAmount: "300.00",
+      cnyAmount: "2070.00",
+      rate: "6.900000",
+      note: null,
+      editable: false,
+      createdBy: 1,
+      createdByName: "Chanthy Admin",
+      createdAt: at,
+    },
+  ],
+}
+
 /**
  * The answer to a GET, as `{ status, body }` or `{ status, problem }`, or undefined when the check
  * has none yet. `as` is who is signed in.
@@ -162,6 +208,7 @@ export function answer(path, as) {
     [/^\/api\/v1\/staff\/stock\/\d+$/, () => stock[0]],
     [/^\/api\/v1\/staff\/stock\/\d+\/movements$/, () => page(movements)],
     [/^\/api\/v1\/staff\/accounts$/, () => staff],
+    [/^\/api\/v1\/staff\/cny-topups$/, () => cnyTopups],
   ]
   const body = routes.find(([pattern]) => pattern.test(path))?.[1]()
   return body?.problem ? body : body && { status: 200, body }
