@@ -92,7 +92,7 @@ export function ProductLinksPanel({ productId }: { productId: number }) {
   const links = linksQuery.data?.items ?? [];
 
   return (
-    <section aria-labelledby="product-links-heading" className="w-full max-w-3xl">
+    <section aria-labelledby="product-links-heading" className="w-full">
       <Card>
         <CardHeader>
           <CardTitle id="product-links-heading">Where we buy it</CardTitle>
@@ -268,8 +268,8 @@ export function ProductLinksPanel({ productId }: { productId: number }) {
 
         <CardFooter className="justify-start">
           <p className="type-caption text-pretty text-ink-muted">
-            Pinduoduo, Taobao or 1688. When you switch stores, add the new link and mark the old one
-            not current. Only admins see links.
+            Links save as soon as you add them. Pinduoduo, Taobao or 1688. When you switch stores,
+            add the new link and mark the old one not current. Only admins see links.
           </p>
         </CardFooter>
       </Card>

@@ -20,3 +20,22 @@
     }
   }
 }
+
+/* A form page's header sticks from lg (DESIGN.md "Main column and side panel"): whatever focus
+   or a link scrolls to stays below it, two lines of title included. */
+@media (min-width: 64rem) {
+  html:has([data-slot="form-header"]) {
+    scroll-padding-top: calc(var(--spacing-topbar) + --spacing(12));
+  }
+}
+
+/* A form page pins its Save to the bottom of the screen below lg, where the tab bar would be.
+   Focus moving to a field stops above that bar instead of behind it. */
+body:has([data-slot="pinned-actions"]) [data-slot="tab-bar"] {
+  display: none;
+}
+@media (max-width: 63.99rem) {
+  html:has([data-slot="pinned-actions"]) {
+    scroll-padding-bottom: calc(var(--spacing-topbar) + --spacing(6) + env(safe-area-inset-bottom));
+  }
+}

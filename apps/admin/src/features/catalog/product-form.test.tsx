@@ -1024,8 +1024,16 @@ describe("CreateProductPage with options and variants", () => {
     expect(variantPriceInput).not.toBeNull();
     expect(container.querySelector("#product-variant-price-mobile-0")).toBeNull();
     expect(variantPriceInput?.parentElement?.className).toContain("w-full");
-    expect(variantPriceInput?.parentElement?.className).toContain("md:w-32");
     expect(variantPriceInput?.parentElement?.parentElement?.className).toContain("w-full");
+    expect(variantPriceInput?.parentElement?.parentElement?.className).toContain("md:w-32");
+    // Variant · Stock · Price: the price input comes after the stock.
+    const row = variantPriceInput!.closest("li")!;
+    const stock = [...row.querySelectorAll("span")].find((el) =>
+      el.textContent?.endsWith("on hand"),
+    )!;
+    expect(
+      stock.compareDocumentPosition(variantPriceInput!) & Node.DOCUMENT_POSITION_FOLLOWING,
+    ).toBeTruthy();
 
     await act(async () => {
       root.unmount();
@@ -1693,7 +1701,15 @@ describe("EditProductPage with options and variants", () => {
     expect(container.querySelector("#product-price")).toBeNull();
     expect(container.textContent).toContain("This product was saved without options.");
 
-    // Submitting before adding an option is refused.
+    // Saving a change before adding an option is refused.
+    await act(async () => {
+      const name = container.querySelector<HTMLInputElement>("#product-name")!;
+      Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")?.set?.call(
+        name,
+        "Smallwolf Mouse 2",
+      );
+      name.dispatchEvent(new Event("input", { bubbles: true }));
+    });
     await act(async () => {
       const form = container.querySelector("form");
       form?.dispatchEvent(new Event("submit", { bubbles: true, cancelable: true }));
