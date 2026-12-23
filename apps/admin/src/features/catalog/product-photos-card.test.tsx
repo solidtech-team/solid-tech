@@ -656,6 +656,35 @@ describe("linking photos to option values", () => {
     expect(changes.variantLinks?.orderedPhotos.map((photo) => photo.savedId)).toEqual([3, 1, 2]);
   });
 
+  test("pressing All on one of two unlinked photos immediately shows disabled move arrows", async () => {
+    await renderForm(savedPhotos(2), 1, colorOnly, [
+      {
+        id: 1,
+        isActive: true,
+        optionValues: [{ optionName: "Color", value: "Black" }],
+        photoIds: [],
+      },
+      {
+        id: 2,
+        isActive: true,
+        optionValues: [{ optionName: "Color", value: "White" }],
+        photoIds: [],
+      },
+    ]);
+
+    const moveLeft = () => button("Move photo left") as HTMLButtonElement | undefined;
+    const moveRight = () => button("Move photo right") as HTMLButtonElement | undefined;
+
+    expect(moveLeft()).toBeUndefined();
+    expect(moveRight()).toBeUndefined();
+    expect(tiles()[0]!.getAttribute("draggable")).toBe("false");
+
+    await click(button("All"));
+    expect(moveLeft()?.disabled).toBe(true);
+    expect(moveRight()?.disabled).toBe(true);
+    expect(tiles()[0]!.getAttribute("draggable")).toBe("true");
+  });
+
   test("switching 'Photos follow' to another option and back restores the original picks without dirtying Save", async () => {
     await renderForm(savedPhotos(2), 1, colorAndLength, colorLengthVariants);
 

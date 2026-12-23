@@ -60,7 +60,6 @@ export function ProductPhotosCard({ photos }: { photos: ProductPhotosState }) {
     targetsByKey,
     missingPhotoNote,
     isOpenLinked,
-    canReorderPhotos,
     canMoveOpenLeft,
     canMoveOpenRight,
   } = photos;
@@ -272,7 +271,7 @@ export function ProductPhotosCard({ photos }: { photos: ProductPhotosState }) {
                     </Button>
                   )}
                   <div className="flex shrink-0 items-center gap-2">
-                    {canReorderPhotos && isOpenLinked && (
+                    {formPhotos.length > 1 && isOpenLinked && (
                       <>
                         <Button
                           type="button"
@@ -381,7 +380,7 @@ export function ProductPhotosCard({ photos }: { photos: ProductPhotosState }) {
                         aria-checked={isOpen}
                         aria-label={photoName(photo, index, isThumbnail)}
                         tabIndex={isOpen ? 0 : -1}
-                        draggable={canReorderPhotos && isLinked}
+                        draggable={formPhotos.length > 1 && isLinked}
                         className="relative cursor-pointer rounded-sm"
                         onClick={() => photos.openPhoto(photo)}
                         onDragStart={(event) => {

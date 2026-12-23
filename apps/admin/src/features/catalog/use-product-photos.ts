@@ -300,7 +300,6 @@ export function useProductPhotos(
   const openIndex = openPhoto ? photos.findIndex((photo) => photo.key === openPhoto.key) : -1;
   const openLinkedPos = openIndex === -1 ? -1 : linkedIndices.indexOf(openIndex);
   const isOpenLinked = openLinkedPos !== -1;
-  const canReorderPhotos = linkedIndices.length > 1;
   const canMoveOpenLeft = isOpenLinked && openLinkedPos > 0;
   const canMoveOpenRight = isOpenLinked && openLinkedPos < linkedIndices.length - 1;
 
@@ -392,7 +391,6 @@ export function useProductPhotos(
     missingPhotoNote,
     isPhotoLinked,
     isOpenLinked,
-    canReorderPhotos,
     canMoveOpenLeft,
     canMoveOpenRight,
     currentVariantLinks,
