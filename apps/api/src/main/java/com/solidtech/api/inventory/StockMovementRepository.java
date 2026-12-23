@@ -1,5 +1,6 @@
 package com.solidtech.api.inventory;
 
+import java.time.Instant;
 import java.util.Collection;
 import java.util.List;
 import org.springframework.data.domain.Page;
@@ -18,6 +19,13 @@ interface StockMovementRepository extends Repository<StockMovement, Long> {
      * time, under its row lock.
      */
     Page<StockMovement> findByVariantIdOrderByIdDesc(Long variantId, Pageable pageable);
+
+    /** Across every variant: by time, and by id within the same instant. */
+    Page<StockMovement> findByReasonInOrderByCreatedAtDescIdDesc(
+            Collection<MovementReason> reasons, Pageable pageable);
+
+    long countByReasonInAndCreatedAtGreaterThanEqual(
+            Collection<MovementReason> reasons, Instant since);
 
     /** The newest movement of each variant that has one. */
     @Query(
