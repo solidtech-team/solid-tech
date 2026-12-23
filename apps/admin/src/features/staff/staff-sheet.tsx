@@ -52,11 +52,16 @@ import { useEffect, useRef, useState } from "react";
 import { Controller, useForm } from "react-hook-form";
 import * as z from "zod";
 import { PasswordChecklist } from "@/components/password-checklist";
+import { SegmentedControl } from "@/components/segmented-control";
 import { CopyLine } from "@/features/staff/copy-line";
-import { RoleSegmentedControl } from "@/features/staff/role-segmented-control";
 import { hasRequiredPasswordClasses, isPasswordWithinByteLimit } from "@/lib/password-rules";
 import { isSignedOut } from "@/lib/session-redirect";
 import { useStaffSession } from "@/lib/staff-session";
+
+const ROLE_OPTIONS: ReadonlyArray<{ value: StaffRole; label: string }> = [
+  { value: "employee", label: "Employee" },
+  { value: "admin", label: "Admin" },
+];
 
 const usernamePattern = /^[A-Za-z0-9]+$/;
 
@@ -272,8 +277,9 @@ function CreateStaffSheet({
                   control={form.control}
                   name="role"
                   render={({ field }) => (
-                    <RoleSegmentedControl
+                    <SegmentedControl
                       id={inputIds.role}
+                      options={ROLE_OPTIONS}
                       labelledBy="create-staff-role-label"
                       value={field.value}
                       onChange={field.onChange}
@@ -572,8 +578,9 @@ function EditStaffSheet({
                       control={form.control}
                       name="role"
                       render={({ field }) => (
-                        <RoleSegmentedControl
+                        <SegmentedControl
                           id={inputIds.role}
+                          options={ROLE_OPTIONS}
                           labelledBy="edit-staff-role-label"
                           value={field.value}
                           onChange={field.onChange}

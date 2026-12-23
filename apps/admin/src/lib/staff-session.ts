@@ -135,6 +135,13 @@ const ADMIN_ONLY_ROUTES: ReadonlyArray<{ prefix: string; section: AdminOnlySecti
     },
   },
   {
+    prefix: "/stock/manual-changes",
+    section: {
+      title: "Manual changes",
+      detail: "Ask an admin if you need to know who changed a variant's stock.",
+    },
+  },
+  {
     prefix: "/buying",
     section: {
       title: "Buying",

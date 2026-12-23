@@ -13,6 +13,7 @@ import com.solidtech.api.catalog.ProductService.VariantOptionSelectionInput;
 import jakarta.servlet.http.Cookie;
 import java.math.BigDecimal;
 import java.sql.Timestamp;
+import java.time.Duration;
 import java.time.Instant;
 import java.time.LocalDate;
 import java.util.ArrayList;
@@ -37,7 +38,7 @@ import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.test.web.servlet.assertj.MockMvcTester;
 import org.springframework.test.web.servlet.assertj.MvcTestResult;
 
-/** INV-1 (#57): stock changes only through the ledger, starting with count corrections. */
+/** INV-1 (#57): stock changes only through the ledger, by count corrections, damage and gifts. */
 @SpringBootTest
 @AutoConfigureMockMvc
 @Import(TestDatabase.class)
@@ -315,6 +316,221 @@ class StockLedgerApiTest {
         assertRefusedByTheDatabase(0, 0, "Nothing changed");
         assertRefusedByTheDatabase(1, 1, null);
         assertRefusedByTheDatabase(-1, -1, "Below zero");
+    }
+
+    @Test
+    void anAdminRecordsADamagedUnitAndItLeavesTheStock() {
+        correctCount(employeeSession, 14, 0, "First count");
+
+        assertThat(removal(adminSession, "damaged", 1, 14, "  Dropped while unboxing  "))
+                .hasStatus(HttpStatus.CREATED)
+                .bodyJson()
+                .isLenientlyEqualTo(
+                        """
+                        {
+                          "quantityChange": -1,
+                          "stockAfter": 13,
+                          "reason": "damaged",
+                          "note": "Dropped while unboxing",
+                          "createdByName": "Chanthy Admin"
+                        }
+                        """);
+        assertThat(onHand()).isEqualTo(13);
+        assertThat(sumOfMovements()).isEqualTo(13);
+    }
+
+    @Test
+    void aDamagedUnitMayCutIntoReservedUnitsButAGiftMayNot() {
+        correctCount(employeeSession, 3, 0, "First count");
+        reserve(2);
+
+        assertProblem(
+                removal(adminSession, "gift", 2, 3, "Giveaway"),
+                HttpStatus.CONFLICT,
+                "INSUFFICIENT_STOCK");
+        assertThat(removal(adminSession, "gift", 1, 3, "Giveaway")).hasStatus(HttpStatus.CREATED);
+        assertThat(removal(adminSession, "damaged", 2, 2, "Box crushed"))
+                .hasStatus(HttpStatus.CREATED);
+
+        assertThat(onHand()).isZero();
+        assertThat(movementCount()).isEqualTo(3);
+    }
+
+    @Test
+    void moreDamagedUnitsThanOnHandAreRefusedWithInsufficientStock() {
+        correctCount(employeeSession, 2, 0, "First count");
+
+        assertProblem(
+                removal(adminSession, "damaged", 3, 2, "Box crushed"),
+                HttpStatus.CONFLICT,
+                "INSUFFICIENT_STOCK");
+
+        assertThat(onHand()).isEqualTo(2);
+        assertThat(movementCount()).isEqualTo(1);
+    }
+
+    @Test
+    void sendingTheSameRemovalTwiceTakesTheStockOnce() {
+        correctCount(employeeSession, 5, 0, "First count");
+
+        assertThat(removal(adminSession, "damaged", 1, 5, "Cracked")).hasStatus(HttpStatus.CREATED);
+        assertProblem(
+                removal(adminSession, "damaged", 1, 5, "Cracked"),
+                HttpStatus.CONFLICT,
+                "STOCK_CHANGED");
+
+        assertThat(onHand()).isEqualTo(4);
+    }
+
+    @Test
+    void onlyAnAdminRecordsDamageOrAGiftOrListsTheManualChanges() {
+        correctCount(employeeSession, 5, 0, "First count");
+
+        assertProblem(
+                removal(employeeSession, "damaged", 1, 5, "Cracked"),
+                HttpStatus.FORBIDDEN,
+                "FORBIDDEN");
+        assertProblem(manualChanges(employeeSession), HttpStatus.FORBIDDEN, "FORBIDDEN");
+        assertProblem(
+                removal(null, "gift", 1, 5, "Giveaway"),
+                HttpStatus.UNAUTHORIZED,
+                "UNAUTHENTICATED");
+        assertProblem(manualChanges(null), HttpStatus.UNAUTHORIZED, "UNAUTHENTICATED");
+        assertThat(onHand()).isEqualTo(5);
+    }
+
+    @Test
+    void anAdminRecordsDamageOnAnArchivedVariant() {
+        correctCount(employeeSession, 5, 0, "First count");
+        archiveMouse();
+
+        assertThat(removal(adminSession, "damaged", 1, 5, "Cracked")).hasStatus(HttpStatus.CREATED);
+    }
+
+    @Test
+    void aRemovalNeedsANoteAQuantityAndADamagedOrGiftReason() {
+        correctCount(employeeSession, 5, 0, "First count");
+
+        assertProblem(
+                removal(adminSession, "damaged", 1, 5, " "),
+                HttpStatus.BAD_REQUEST,
+                "VALIDATION_FAILED");
+        assertProblem(
+                removal(adminSession, "gift", 0, 5, "Giveaway"),
+                HttpStatus.BAD_REQUEST,
+                "VALIDATION_FAILED");
+        assertProblem(
+                removal(adminSession, "sale", 1, 5, "Sold"), HttpStatus.BAD_REQUEST, "BAD_REQUEST");
+        assertThat(movementCount()).isEqualTo(1);
+    }
+
+    @Test
+    void theManualChangesListHasOnlyCorrectionsDamageAndGiftsNewestFirst() {
+        long padId = createVariant("Desk Pad");
+        correctCount(employeeSession, 14, 0, "First count");
+        jdbc.sql(
+                        """
+                        insert into stock_movements (variant_id, quantity_change, stock_after, reason)
+                        values (:variantId, 10, 10, 'received')
+                        """)
+                .param("variantId", padId)
+                .update();
+        removal(adminSession, "damaged", 1, 14, "Cracked");
+        removal(adminSession, "gift", 1, 13, "Giveaway");
+
+        assertThat(manualChanges(adminSession))
+                .hasStatusOk()
+                .bodyJson()
+                .isLenientlyEqualTo(
+                        """
+                        {
+                          "items": [
+                            {
+                              "variantId": %d,
+                              "productName": "Smallwolf Mouse",
+                              "variantLabel": "Black",
+                              "isActive": true,
+                              "movement": {"reason": "gift", "quantityChange": -1, "note": "Giveaway"}
+                            },
+                            {"movement": {"reason": "damaged", "createdByName": "Chanthy Admin"}},
+                            {"movement": {"reason": "count_correction", "createdByName": "Sophea Chan"}}
+                          ],
+                          "totalItems": 3,
+                          "recentCount": 3
+                        }
+                        """
+                                .formatted(mouseId));
+    }
+
+    @Test
+    void aPageFarPastTheEndIsEmpty() {
+        correctCount(employeeSession, 14, 0, "First count");
+
+        assertThat(movements(adminSession, Integer.MAX_VALUE, 50))
+                .hasStatusOk()
+                .bodyJson()
+                .isLenientlyEqualTo(
+                        """
+                        {"items": [], "page": %d, "totalItems": 1}
+                        """
+                                .formatted(Integer.MAX_VALUE));
+        assertThat(
+                        mvc.get()
+                                .uri("/api/v1/staff/admin/stock/manual-changes")
+                                .param("page", String.valueOf(Integer.MAX_VALUE))
+                                .param("size", "50")
+                                .cookie(adminSession)
+                                .exchange())
+                .hasStatusOk()
+                .bodyJson()
+                .isLenientlyEqualTo(
+                        """
+                        {"items": [], "page": %d, "totalItems": 1, "recentCount": 1}
+                        """
+                                .formatted(Integer.MAX_VALUE));
+    }
+
+    @Test
+    void aChangeOlderThanSevenDaysIsNotRecent() {
+        insertCountCorrection(Instant.now().minus(Duration.ofDays(8)));
+        insertCountCorrection(Instant.now().minus(Duration.ofDays(6)));
+
+        assertThat(manualChanges(adminSession))
+                .bodyJson()
+                .isLenientlyEqualTo("{\"totalItems\": 2, \"recentCount\": 1}");
+    }
+
+    private void insertCountCorrection(Instant createdAt) {
+        jdbc.sql(
+                        """
+                        insert into stock_movements
+                            (variant_id, quantity_change, stock_after, reason, note, created_at)
+                        values (:variantId, 1, 1, 'count_correction', 'Found 1', :createdAt)
+                        """)
+                .param("variantId", mouseId)
+                .param("createdAt", Timestamp.from(createdAt))
+                .update();
+    }
+
+    private MvcTestResult removal(
+            Cookie session, String reason, int quantity, int onHandSeen, String note) {
+        MockMvcTester.MockMvcRequestBuilder request =
+                mvc.post()
+                        .uri("/api/v1/staff/stock/{id}/removals", mouseId)
+                        .with(csrf())
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(
+                                """
+                                {"reason": "%s", "quantity": %d, "onHandSeen": %d, "note": "%s"}
+                                """
+                                        .formatted(reason, quantity, onHandSeen, note));
+        return (session == null ? request : request.cookie(session)).exchange();
+    }
+
+    private MvcTestResult manualChanges(Cookie session) {
+        MockMvcTester.MockMvcRequestBuilder request =
+                mvc.get().uri("/api/v1/staff/admin/stock/manual-changes");
+        return (session == null ? request : request.cookie(session)).exchange();
     }
 
     private void assertRefusedByTheDatabase(int change, int stockAfter, String note) {

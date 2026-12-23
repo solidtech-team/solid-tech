@@ -29,6 +29,7 @@ import { Route as AppProductsCategoriesRouteImport } from './routes/_app/product
 import { Route as AppProductsNewRouteImport } from './routes/_app/products/new'
 import { Route as AppStockIndexRouteImport } from './routes/_app/stock/index'
 import { Route as AppStockVariantIdRouteImport } from './routes/_app/stock/$variantId'
+import { Route as AppStockManualChangesRouteImport } from './routes/_app/stock/manual-changes'
 import { Route as AppProductsIdEditRouteImport } from './routes/_app/products/$id.edit'
 
 const AppRoute = AppRouteImport.update({
@@ -130,6 +131,11 @@ const AppStockVariantIdRoute = AppStockVariantIdRouteImport.update({
   path: '/stock/$variantId',
   getParentRoute: () => AppRoute,
 } as any)
+const AppStockManualChangesRoute = AppStockManualChangesRouteImport.update({
+  id: '/stock/manual-changes',
+  path: '/stock/manual-changes',
+  getParentRoute: () => AppRoute,
+} as any)
 const AppProductsIdEditRoute = AppProductsIdEditRouteImport.update({
   id: '/products/$id/edit',
   path: '/products/$id/edit',
@@ -153,6 +159,7 @@ export interface FileRoutesByFullPath {
   '/products/categories': typeof AppProductsCategoriesRoute
   '/products/new': typeof AppProductsNewRoute
   '/stock/$variantId': typeof AppStockVariantIdRoute
+  '/stock/manual-changes': typeof AppStockManualChangesRoute
   '/buying/': typeof AppBuyingIndexRoute
   '/products/': typeof AppProductsIndexRoute
   '/stock/': typeof AppStockIndexRoute
@@ -175,6 +182,7 @@ export interface FileRoutesByTo {
   '/products/categories': typeof AppProductsCategoriesRoute
   '/products/new': typeof AppProductsNewRoute
   '/stock/$variantId': typeof AppStockVariantIdRoute
+  '/stock/manual-changes': typeof AppStockManualChangesRoute
   '/buying': typeof AppBuyingIndexRoute
   '/products': typeof AppProductsIndexRoute
   '/stock': typeof AppStockIndexRoute
@@ -199,6 +207,7 @@ export interface FileRoutesById {
   '/_app/products/categories': typeof AppProductsCategoriesRoute
   '/_app/products/new': typeof AppProductsNewRoute
   '/_app/stock/$variantId': typeof AppStockVariantIdRoute
+  '/_app/stock/manual-changes': typeof AppStockManualChangesRoute
   '/_app/buying/': typeof AppBuyingIndexRoute
   '/_app/products/': typeof AppProductsIndexRoute
   '/_app/stock/': typeof AppStockIndexRoute
@@ -223,6 +232,7 @@ export interface FileRouteTypes {
     | '/products/categories'
     | '/products/new'
     | '/stock/$variantId'
+    | '/stock/manual-changes'
     | '/buying/'
     | '/products/'
     | '/stock/'
@@ -245,6 +255,7 @@ export interface FileRouteTypes {
     | '/products/categories'
     | '/products/new'
     | '/stock/$variantId'
+    | '/stock/manual-changes'
     | '/buying'
     | '/products'
     | '/stock'
@@ -268,6 +279,7 @@ export interface FileRouteTypes {
     | '/_app/products/categories'
     | '/_app/products/new'
     | '/_app/stock/$variantId'
+    | '/_app/stock/manual-changes'
     | '/_app/buying/'
     | '/_app/products/'
     | '/_app/stock/'
@@ -422,6 +434,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AppStockVariantIdRouteImport
       parentRoute: typeof AppRoute
     }
+    '/_app/stock/manual-changes': {
+      id: '/_app/stock/manual-changes'
+      path: '/stock/manual-changes'
+      fullPath: '/stock/manual-changes'
+      preLoaderRoute: typeof AppStockManualChangesRouteImport
+      parentRoute: typeof AppRoute
+    }
     '/_app/products/$id/edit': {
       id: '/_app/products/$id/edit'
       path: '/products/$id/edit'
@@ -447,6 +466,7 @@ interface AppRouteChildren {
   AppProductsCategoriesRoute: typeof AppProductsCategoriesRoute
   AppProductsNewRoute: typeof AppProductsNewRoute
   AppStockVariantIdRoute: typeof AppStockVariantIdRoute
+  AppStockManualChangesRoute: typeof AppStockManualChangesRoute
   AppBuyingIndexRoute: typeof AppBuyingIndexRoute
   AppProductsIndexRoute: typeof AppProductsIndexRoute
   AppStockIndexRoute: typeof AppStockIndexRoute
@@ -468,6 +488,7 @@ const AppRouteChildren: AppRouteChildren = {
   AppProductsCategoriesRoute: AppProductsCategoriesRoute,
   AppProductsNewRoute: AppProductsNewRoute,
   AppStockVariantIdRoute: AppStockVariantIdRoute,
+  AppStockManualChangesRoute: AppStockManualChangesRoute,
   AppBuyingIndexRoute: AppBuyingIndexRoute,
   AppProductsIndexRoute: AppProductsIndexRoute,
   AppStockIndexRoute: AppStockIndexRoute,
