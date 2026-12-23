@@ -95,20 +95,23 @@ export function useProductPhotos(savedPhotos: ProductPhoto[], savedThumbnailId?:
     );
     setPreparingCount((count) => count + accepted.length);
     // One at a time: a phone can run out of memory with ten camera photos open at once.
+    let lastAddedKey: string | undefined;
     for (const file of accepted) {
       try {
         const picked = await preparePhoto(file);
         const src = addPreview(picked.files);
         const key = `new-${nextId.current++}`;
         setNewPhotos((current) => [...current, { key, src, picked }]);
-        // The last photo added opens, because it is the one to check and adjust.
-        setOpenKey(key);
+        lastAddedKey = key;
       } catch {
         setProblems((current) => [...current, unusableFile(file)]);
       } finally {
         setPreparingCount((count) => count - 1);
       }
     }
+    // The last photo added opens, because it is the one to check and adjust. Only once they are
+    // all ready, so the open photo doesn't change under the admin's finger while they come in.
+    if (lastAddedKey) setOpenKey(lastAddedKey);
   };
 
   const adjustPhoto = async ({ key, src, picked }: FormPhoto, crop: PhotoCrop, cropArea: Area) => {

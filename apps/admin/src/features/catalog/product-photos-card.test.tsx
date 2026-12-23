@@ -9,17 +9,23 @@ import { useProductPhotos } from "@/features/catalog/use-product-photos";
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
+// A file named "slow" is read only once the test lets it, as a big camera photo takes a while.
+const slowPhoto = vi.hoisted(() => {
+  let finish = () => {};
+  const read = new Promise<void>((resolve) => (finish = resolve));
+  return { read, finish: () => finish() };
+});
+
 // The test DOM can't open images; a file named "broken" stands for one a browser can't read.
 vi.mock("@/features/catalog/photo-image", async (importOriginal) => ({
   ...(await importOriginal<object>()),
-  readPhoto: (file: File) =>
-    file.name.startsWith("broken")
-      ? Promise.reject(new Error("unreadable"))
-      : Promise.resolve(
-          file.name.startsWith("small")
-            ? { width: 700, height: 900, close: () => {} }
-            : { width: 1600, height: 1200, close: () => {} },
-        ),
+  readPhoto: async (file: File) => {
+    if (file.name.startsWith("slow")) await slowPhoto.read;
+    if (file.name.startsWith("broken")) throw new Error("unreadable");
+    return file.name.startsWith("small")
+      ? { width: 700, height: 900, close: () => {} }
+      : { width: 1600, height: 1200, close: () => {} };
+  },
   makePhotoFiles: () => Promise.resolve({ large: new Blob(["large"]), small: new Blob(["small"]) }),
 }));
 
@@ -161,7 +167,12 @@ describe("the Photos card", () => {
     await renderForm(savedPhotos(2), 1);
     expect(openPosition()).toBe(1);
 
-    await pick("one.jpg", "two.jpg");
+    await pick("one.jpg", "slow.jpg");
+    // The first is ready, the second still coming: the open photo stays put meanwhile.
+    expect(tiles()).toHaveLength(3);
+    expect(openPosition()).toBe(1);
+
+    await act(async () => slowPhoto.finish());
 
     expect(openPosition()).toBe(4);
     expect(button("Adjust")).toBeDefined();
@@ -178,6 +189,13 @@ describe("the Photos card", () => {
     await press("ArrowLeft");
     expect(openPosition()).toBe(3);
     await press("Home");
+    expect(openPosition()).toBe(1);
+    // Alt+Left is the browser's Back: the tiles leave it alone.
+    await act(async () => {
+      document.activeElement?.dispatchEvent(
+        new KeyboardEvent("keydown", { key: "ArrowLeft", altKey: true, bubbles: true }),
+      );
+    });
     expect(openPosition()).toBe(1);
     // Only the open tile is a tab stop, so Tab leaves the group in one press.
     expect(tiles().map((tile) => tile.tabIndex)).toEqual([0, -1, -1]);

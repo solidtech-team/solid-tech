@@ -92,6 +92,8 @@ export function ProductPhotosCard({ photos }: { photos: ProductPhotosState }) {
 
   // The tiles are one group: the arrow keys move along it and open the photo they reach.
   const moveOpen = (event: KeyboardEvent) => {
+    // Alt+Left is the browser's Back, and Ctrl or Cmd with an arrow belongs to the system.
+    if (event.altKey || event.ctrlKey || event.metaKey) return;
     const last = formPhotos.length - 1;
     const step = ARROW_STEPS[event.key];
     const next =
