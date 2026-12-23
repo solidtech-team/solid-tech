@@ -749,9 +749,9 @@ paths:
       operationId: setProductVariantPhotos
       summary: Set which photos belong to each variant and in what order
       description: |
-        Replaces the photo links of this product's variants. Each photo must belong to the product,
-        and each variant must belong to the product. Variants omitted from the request keep no
-        photo links.
+        Replaces the photo links of each variant in the request. Each photo and each variant must
+        belong to the product. Variants left out of the request keep their existing photo links;
+        send `photoIds: []` to clear a variant's links.
       parameters:
         - name: id
           in: path

@@ -59,12 +59,20 @@ export function ProductPhotosCard({ photos }: { photos: ProductPhotosState }) {
     followValues,
     targetsByKey,
     missingPhotoNote,
+    isOpenLinked,
+    canReorderPhotos,
+    canMoveOpenLeft,
+    canMoveOpenRight,
   } = photos;
   const isFull = photoCount >= MAX_PRODUCT_PHOTOS;
   const openIndex = formPhotos.findIndex((photo) => photo.key === openKey);
   const open = formPhotos[openIndex];
   const isOpenThumbnail = open !== undefined && open.key === thumbnailKey;
   const openTarget = open ? (targetsByKey[open.key] ?? []) : [];
+  const linkedIndices = formPhotos
+    .map((photo, index) => (photos.isPhotoLinked(photo) ? index : -1))
+    .filter((index) => index !== -1);
+  const openLinkedPos = linkedIndices.indexOf(openIndex);
 
   // Remove, Undo, "Use as thumbnail" and the arrow keys replace or move the control that was used,
   // so once the card has drawn again, focus goes to the control named here, or to Add photos.
@@ -140,18 +148,19 @@ export function ProductPhotosCard({ photos }: { photos: ProductPhotosState }) {
             <label htmlFor="product-photos-follow" className="type-body-sm shrink-0 text-ink-muted">
               Photos follow
             </label>
-            <Select
-              id="product-photos-follow"
-              value={followOption}
-              onChange={(event) => photos.setFollowOption(event.target.value)}
-              className="w-auto min-w-36"
-            >
-              {linkOptions.map((option) => (
-                <option key={option.name} value={option.name}>
-                  {option.name}
-                </option>
-              ))}
-            </Select>
+            <div className="min-w-0 max-w-60 flex-1">
+              <Select
+                id="product-photos-follow"
+                value={followOption}
+                onChange={(event) => photos.setFollowOption(event.target.value)}
+              >
+                {linkOptions.map((option) => (
+                  <option key={option.name} value={option.name}>
+                    {option.name}
+                  </option>
+                ))}
+              </Select>
+            </div>
           </div>
         )}
         <input
@@ -263,7 +272,7 @@ export function ProductPhotosCard({ photos }: { photos: ProductPhotosState }) {
                     </Button>
                   )}
                   <div className="flex shrink-0 items-center gap-2">
-                    {formPhotos.length > 1 && (
+                    {canReorderPhotos && isOpenLinked && (
                       <>
                         <Button
                           type="button"
@@ -271,9 +280,10 @@ export function ProductPhotosCard({ photos }: { photos: ProductPhotosState }) {
                           size="icon-sm"
                           aria-label="Move photo left"
                           data-photo="move-left"
-                          disabled={openIndex <= 0}
+                          disabled={!canMoveOpenLeft}
                           onClick={() => {
-                            if (openIndex === 1) focusNext.current = '[data-photo="move-right"]';
+                            if (openLinkedPos === 1)
+                              focusNext.current = '[data-photo="move-right"]';
                             photos.moveOpenPhoto(-1);
                           }}
                         >
@@ -285,9 +295,9 @@ export function ProductPhotosCard({ photos }: { photos: ProductPhotosState }) {
                           size="icon-sm"
                           aria-label="Move photo right"
                           data-photo="move-right"
-                          disabled={openIndex >= formPhotos.length - 1}
+                          disabled={!canMoveOpenRight}
                           onClick={() => {
-                            if (openIndex === formPhotos.length - 2) {
+                            if (openLinkedPos === linkedIndices.length - 2) {
                               focusNext.current = '[data-photo="move-left"]';
                             }
                             photos.moveOpenPhoto(1);
@@ -341,6 +351,7 @@ export function ProductPhotosCard({ photos }: { photos: ProductPhotosState }) {
                           key={value}
                           pressed={selected}
                           onPressedChange={() => photos.toggleValueForPhoto(open, value)}
+                          className="h-auto! min-h-control-sm max-w-full shrink py-1 text-left whitespace-normal"
                         >
                           {value}
                         </Chip>
@@ -360,6 +371,7 @@ export function ProductPhotosCard({ photos }: { photos: ProductPhotosState }) {
                   {formPhotos.map((photo, index) => {
                     const isOpen = photo.key === openKey;
                     const isThumbnail = photo.key === thumbnailKey;
+                    const isLinked = photos.isPhotoLinked(photo);
                     const isDragTarget = dragOverKey === photo.key;
                     return (
                       <button
@@ -369,16 +381,23 @@ export function ProductPhotosCard({ photos }: { photos: ProductPhotosState }) {
                         aria-checked={isOpen}
                         aria-label={photoName(photo, index, isThumbnail)}
                         tabIndex={isOpen ? 0 : -1}
-                        draggable={formPhotos.length > 1 && !photo.isRemoved}
+                        draggable={canReorderPhotos && isLinked}
                         className="relative cursor-pointer rounded-sm"
                         onClick={() => photos.openPhoto(photo)}
                         onDragStart={(event) => {
+                          if (!isLinked) return;
                           draggingKey.current = photo.key;
                           event.dataTransfer.effectAllowed = "move";
                           event.dataTransfer.setData("text/plain", photo.key);
                         }}
                         onDragOver={(event) => {
-                          if (!draggingKey.current || draggingKey.current === photo.key) return;
+                          if (
+                            !isLinked ||
+                            !draggingKey.current ||
+                            draggingKey.current === photo.key
+                          ) {
+                            return;
+                          }
                           event.preventDefault();
                           event.stopPropagation();
                           event.dataTransfer.dropEffect = "move";
@@ -388,7 +407,7 @@ export function ProductPhotosCard({ photos }: { photos: ProductPhotosState }) {
                           if (dragOverKey === photo.key) setDragOverKey(null);
                         }}
                         onDrop={(event) => {
-                          if (!draggingKey.current) return;
+                          if (!isLinked || !draggingKey.current) return;
                           event.preventDefault();
                           event.stopPropagation();
                           const fromIndex = formPhotos.findIndex(
@@ -410,7 +429,8 @@ export function ProductPhotosCard({ photos }: { photos: ProductPhotosState }) {
                           className={cn(
                             "w-full rounded-sm transition-opacity duration-150",
                             isOpen && "ring-2 ring-primary",
-                            isDragTarget && "ring-2 ring-primary ring-offset-2",
+                            isDragTarget &&
+                              "ring-2 ring-primary ring-offset-2 ring-offset-surface-raised",
                             photo.isRemoved && "opacity-40",
                           )}
                         />

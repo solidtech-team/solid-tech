@@ -14,6 +14,7 @@ import {
   formatMissingPhotoNote,
   inferFollowOption,
   inferPhotoTargets,
+  isVariantInForm,
   orderSavedPhotos,
   readyLinkOptions,
   sanitizePhotoTarget,
@@ -64,7 +65,9 @@ export function useProductPhotos(
   const [preparingCount, setPreparingCount] = useState(0);
   const [problems, setProblems] = useState<string[]>([]);
   const [pickedFollowOption, setPickedFollowOption] = useState<string>();
-  const [pickedTargets, setPickedTargets] = useState<Record<string, PhotoTarget>>({});
+  const [pickedTargetsByOption, setPickedTargetsByOption] = useState<
+    Record<string, Record<string, PhotoTarget>>
+  >({});
   const [customOrder, setCustomOrder] = useState<string[]>();
   const nextId = useRef(1);
   const previewUrls = useRef(new Set<string>());
@@ -111,9 +114,9 @@ export function useProductPhotos(
         savedPhotos.map((photo) => photo.id),
         linkOptions,
         savedVariants,
-        followOption,
+        inferredFollowOption,
       ),
-    [savedPhotos, linkOptions, savedVariants, followOption],
+    [savedPhotos, linkOptions, savedVariants, inferredFollowOption],
   );
 
   const orderedSavedPhotos = useMemo(
@@ -142,23 +145,45 @@ export function useProductPhotos(
   const photoCount = keptPhotos.length + preparingCount;
   const freeSpaces = MAX_PRODUCT_PHOTOS - photoCount;
 
+  const activeBucketKey = optionBucketKey(followOption);
+  const inferredBucketKey = optionBucketKey(inferredFollowOption);
+  const activeBucket = pickedTargetsByOption[activeBucketKey] ?? {};
+  const inferredBucket = pickedTargetsByOption[inferredBucketKey] ?? {};
+  const isInferredOption = activeBucketKey === inferredBucketKey;
+
   const targetsByKey: Record<string, PhotoTarget> = {};
   for (const photo of photos) {
-    const picked = pickedTargets[photo.key];
+    const picked = activeBucket[photo.key];
     if (picked !== undefined) {
       targetsByKey[photo.key] = sanitizePhotoTarget(picked, followValues);
     } else if (photo.savedId !== undefined) {
-      targetsByKey[photo.key] = inferredTargets[photo.savedId] ?? [];
+      if (isInferredOption) {
+        targetsByKey[photo.key] = inferredTargets[photo.savedId] ?? [];
+      } else {
+        const inferredOrPicked = inferredBucket[photo.key] ?? inferredTargets[photo.savedId];
+        targetsByKey[photo.key] = inferredOrPicked === "all" ? "all" : [];
+      }
     } else {
-      // Newly added photos default to All so saving without touching chips still links every variant.
-      targetsByKey[photo.key] = "all";
+      // Newly added photos default to All unless explicitly narrowed under another option.
+      const narrowedElsewhere = Object.entries(pickedTargetsByOption).some(
+        ([bucketKey, bucket]) =>
+          bucketKey !== activeBucketKey && photo.key in bucket && bucket[photo.key] !== "all",
+      );
+      targetsByKey[photo.key] = narrowedElsewhere ? [] : "all";
     }
   }
 
-  // Without a pick it is what the API would choose: the saved one, or else the oldest one left.
+  // Without a pick it is what the API would choose: the saved one, or else the oldest saved photo left.
   const findKept = (key?: string) => keptPhotos.find((photo) => photo.key === key);
+  const oldestKeptSaved = keptPhotos.reduce<FormPhoto | undefined>((oldest, photo) => {
+    if (photo.savedId === undefined) return oldest;
+    if (!oldest || oldest.savedId === undefined || photo.savedId < oldest.savedId) return photo;
+    return oldest;
+  }, undefined);
   const defaultThumbnail =
-    (savedThumbnailId != null && findKept(savedKey(savedThumbnailId))) || keptPhotos[0];
+    (savedThumbnailId != null && findKept(savedKey(savedThumbnailId))) ||
+    oldestKeptSaved ||
+    keptPhotos[0];
   const thumbnail = findKept(pickedThumbnailKey) ?? defaultThumbnail;
   // The photo shown large: the one last tapped or added, else the thumbnail.
   const openPhoto = photos.find((photo) => photo.key === openKey) ?? thumbnail ?? photos[0];
@@ -216,11 +241,20 @@ export function useProductPhotos(
       return;
     }
     setNewPhotos((current) => current.filter((photo) => photo.key !== key));
-    setPickedTargets((current) => {
-      if (!(key in current)) return current;
-      const next = { ...current };
-      delete next[key];
-      return next;
+    setPickedTargetsByOption((current) => {
+      let changed = false;
+      const next: Record<string, Record<string, PhotoTarget>> = {};
+      for (const [bucketKey, bucket] of Object.entries(current)) {
+        if (key in bucket) {
+          changed = true;
+          const rest = { ...bucket };
+          delete rest[key];
+          next[bucketKey] = rest;
+        } else {
+          next[bucketKey] = bucket;
+        }
+      }
+      return changed ? next : current;
     });
     dropPreview(src);
   };
@@ -237,25 +271,38 @@ export function useProductPhotos(
   const setFollowOption = (nextName: string) => {
     if (nextName === followOption) return;
     setPickedFollowOption(nextName);
-    setPickedTargets((current) => {
-      const next: Record<string, PhotoTarget> = {};
-      for (const photo of photos) {
-        const existing = current[photo.key] ?? targetsByKey[photo.key];
-        next[photo.key] = existing === "all" ? "all" : [];
-      }
-      return next;
-    });
   };
 
   const selectAllForPhoto = (photo: FormPhoto) => {
-    setPickedTargets((existing) => ({ ...existing, [photo.key]: "all" }));
+    setPickedTargetsByOption((existing) => ({
+      ...existing,
+      [activeBucketKey]: { ...existing[activeBucketKey], [photo.key]: "all" },
+    }));
   };
 
   const toggleValueForPhoto = (photo: FormPhoto, value: string) => {
     const current = targetsByKey[photo.key] ?? [];
     const next = computeToggledValue(current, value, followValues);
-    setPickedTargets((existing) => ({ ...existing, [photo.key]: next }));
+    setPickedTargetsByOption((existing) => ({
+      ...existing,
+      [activeBucketKey]: { ...existing[activeBucketKey], [photo.key]: next },
+    }));
   };
+
+  const isPhotoLinked = (photo: FormPhoto | undefined): boolean => {
+    if (!photo || photo.isRemoved || linkOptions.length === 0) return false;
+    const target = targetsByKey[photo.key];
+    return target === "all" || (Array.isArray(target) && target.length > 0);
+  };
+  const linkedIndices = photos
+    .map((photo, index) => (isPhotoLinked(photo) ? index : -1))
+    .filter((index) => index !== -1);
+  const openIndex = openPhoto ? photos.findIndex((photo) => photo.key === openPhoto.key) : -1;
+  const openLinkedPos = openIndex === -1 ? -1 : linkedIndices.indexOf(openIndex);
+  const isOpenLinked = openLinkedPos !== -1;
+  const canReorderPhotos = linkedIndices.length > 1;
+  const canMoveOpenLeft = isOpenLinked && openLinkedPos > 0;
+  const canMoveOpenRight = isOpenLinked && openLinkedPos < linkedIndices.length - 1;
 
   const movePhoto = (fromIndex: number, toIndex: number) => {
     if (
@@ -263,7 +310,9 @@ export function useProductPhotos(
       fromIndex < 0 ||
       toIndex < 0 ||
       fromIndex >= photos.length ||
-      toIndex >= photos.length
+      toIndex >= photos.length ||
+      !isPhotoLinked(photos[fromIndex]) ||
+      !isPhotoLinked(photos[toIndex])
     ) {
       return;
     }
@@ -275,10 +324,10 @@ export function useProductPhotos(
   };
 
   const moveOpenPhoto = (delta: -1 | 1) => {
-    if (!openPhoto) return;
-    const index = photos.findIndex((photo) => photo.key === openPhoto.key);
-    if (index === -1) return;
-    movePhoto(index, index + delta);
+    if (!isOpenLinked) return;
+    const targetIndex = linkedIndices[openLinkedPos + delta];
+    if (targetIndex === undefined) return;
+    movePhoto(openIndex, targetIndex);
   };
 
   const hasVariantLinkChanges = computeHasVariantLinkChanges(
@@ -287,7 +336,7 @@ export function useProductPhotos(
     targetsByKey,
     followOption,
     savedVariants,
-    linkOptions.length > 0,
+    linkOptions,
   );
   const currentVariantLinks =
     linkOptions.length > 0 && keptPhotos.length > 0
@@ -297,6 +346,7 @@ export function useProductPhotos(
             keptPhotos.map((photo) => [photo.key, targetsByKey[photo.key]]),
           ),
           followOption,
+          formOptions: linkOptions,
         }
       : undefined;
 
@@ -322,6 +372,7 @@ export function useProductPhotos(
             keptPhotos.map((photo) => [photo.key, targetsByKey[photo.key]]),
           ),
           followOption,
+          formOptions: linkOptions,
         }
       : undefined,
   };
@@ -339,6 +390,11 @@ export function useProductPhotos(
     followValues,
     targetsByKey,
     missingPhotoNote,
+    isPhotoLinked,
+    isOpenLinked,
+    canReorderPhotos,
+    canMoveOpenLeft,
+    canMoveOpenRight,
     currentVariantLinks,
     changes,
     addFiles,
@@ -362,9 +418,9 @@ function computeHasVariantLinkChanges(
   targetsByKey: Record<string, PhotoTarget>,
   followOption: string | undefined,
   savedVariants: VariantPhotoSnapshot[],
-  hasOptions: boolean,
+  linkOptions: PhotoLinkOption[],
 ): boolean {
-  if (!hasOptions) return false;
+  if (linkOptions.length === 0) return false;
   // On a new product, save links whenever any kept photo is assigned to variants.
   if (savedVariants.length === 0) {
     return keptPhotos.some((photo) => {
@@ -382,14 +438,26 @@ function computeHasVariantLinkChanges(
   ) {
     return true;
   }
+  const variantsInForm = savedVariants.filter((variant) => isVariantInForm(variant, linkOptions));
   const removed = new Set(removedIds);
-  const desired = buildVariantPhotoPayload(keptPhotos, targetsByKey, followOption, savedVariants);
-  return savedVariants.some((variant, index) => {
+  const desired = buildVariantPhotoPayload(
+    keptPhotos,
+    targetsByKey,
+    followOption,
+    variantsInForm,
+    undefined,
+    linkOptions,
+  );
+  return variantsInForm.some((variant, index) => {
     const expectedAfterDeletes = variant.photoIds.filter((id) => !removed.has(id));
     const nextIds = desired[index]?.photoIds ?? [];
     if (expectedAfterDeletes.length !== nextIds.length) return true;
     return expectedAfterDeletes.some((id, pos) => id !== nextIds[pos]);
   });
+}
+
+function optionBucketKey(name: string | undefined): string {
+  return name ? name.trim().toLowerCase() : "";
 }
 
 function savedKey(photoId: number): string {

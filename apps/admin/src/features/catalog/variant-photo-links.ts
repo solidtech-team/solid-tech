@@ -63,6 +63,63 @@ function sourceVariantsOf(variants: VariantPhotoSnapshot[]): VariantPhotoSnapsho
 }
 
 /**
+ * True when a variant's whole option combination belongs to the form: the exact same option set,
+ * with every option value still listed in the form.
+ */
+export function isVariantInForm(
+  variant: Pick<VariantPhotoSnapshot, "optionValues">,
+  options: PhotoLinkOption[],
+): boolean {
+  const ready = readyLinkOptions(options);
+  if (ready.length === 0 || variant.optionValues.length !== ready.length) return false;
+  const valuesByOption = new Map(
+    ready.map((opt) => [keyOf(opt.name), new Set(opt.values.map(keyOf))]),
+  );
+  const seenOptions = new Set<string>();
+  for (const sel of variant.optionValues) {
+    const optKey = keyOf(sel.optionName);
+    const allowedValues = valuesByOption.get(optKey);
+    if (!allowedValues || seenOptions.has(optKey)) return false;
+    if (!allowedValues.has(keyOf(sel.value))) return false;
+    seenOptions.add(optKey);
+  }
+  return seenOptions.size === ready.length;
+}
+
+/**
+ * Resolves the saved variants to read links from for `followOption`: only variants whose whole
+ * combination is in the form, preferring active variants for each value of `followOption` and
+ * falling back to archived variants for a value with no active variant (so re-adding an archived
+ * colour brings back its saved photos).
+ */
+function effectiveInFormVariants(
+  variants: VariantPhotoSnapshot[],
+  options: PhotoLinkOption[],
+  followOption: string | undefined,
+): VariantPhotoSnapshot[] {
+  const inForm = variants.filter((variant) => isVariantInForm(variant, options));
+  if (inForm.length === 0) return [];
+  if (!followOption) return sourceVariantsOf(inForm);
+
+  const byValue = new Map<string, VariantPhotoSnapshot[]>();
+  for (const variant of inForm) {
+    const val = variantValueFor(variant, followOption);
+    if (val === undefined) continue;
+    const valKey = keyOf(val);
+    const list = byValue.get(valKey) ?? [];
+    list.push(variant);
+    byValue.set(valKey, list);
+  }
+
+  const effective: VariantPhotoSnapshot[] = [];
+  for (const group of byValue.values()) {
+    const active = group.filter((variant) => variant.isActive);
+    effective.push(...(active.length > 0 ? active : group));
+  }
+  return effective;
+}
+
+/**
  * Infers which option the product's variant photo links follow, so nothing extra needs to be stored
  * in the database (docs/design/admin-redesign.md "Photos for each colour").
  */
@@ -123,10 +180,22 @@ export function inferPhotoTargets(
   variants: VariantPhotoSnapshot[],
   followOption: string | undefined,
 ): Record<number, PhotoTarget> {
-  const source = sourceVariantsOf(variants);
+  const ready = readyLinkOptions(options);
   const option = followOption
-    ? readyLinkOptions(options).find((opt) => keyOf(opt.name) === keyOf(followOption))
+    ? ready.find((opt) => keyOf(opt.name) === keyOf(followOption))
     : undefined;
+  const source =
+    ready.length > 0
+      ? effectiveInFormVariants(variants, ready, option?.name)
+      : sourceVariantsOf(variants);
+
+  const savedOptionValueKeys = new Set<string>();
+  if (option) {
+    for (const variant of source) {
+      const value = variantValueFor(variant, option.name);
+      if (value !== undefined) savedOptionValueKeys.add(keyOf(value));
+    }
+  }
 
   const result: Record<number, PhotoTarget> = {};
   for (const photoId of photoIds) {
@@ -146,11 +215,12 @@ export function inferPhotoTargets(
         if (value !== undefined) linkedKeys.add(keyOf(value));
       }
       const matchedValues = option.values.filter((value) => linkedKeys.has(keyOf(value)));
+      if (savedOptionValueKeys.size >= 2 && linked.length === source.length) {
+        result[photoId] = "all";
+        continue;
+      }
       if (option.values.length > 1) {
-        result[photoId] =
-          matchedValues.length === option.values.length && linked.length === source.length
-            ? "all"
-            : matchedValues;
+        result[photoId] = matchedValues;
         continue;
       }
     }
@@ -334,6 +404,7 @@ export function buildVariantPhotoPayload(
     optionValues: Array<{ optionName: string; value: string }>;
   }>,
   uploadedIdByKey?: ReadonlyMap<string, number>,
+  formOptions?: PhotoLinkOption[],
 ): VariantPhotoLinksInput[] {
   const resolvedPhotos = orderedPhotos
     .map((photo) => ({
@@ -342,7 +413,13 @@ export function buildVariantPhotoPayload(
     }))
     .filter((entry): entry is { id: number; target: PhotoTarget | undefined } => entry.id != null);
 
-  return savedVariants.map((variant) => {
+  const readyFormOptions = formOptions ? readyLinkOptions(formOptions) : [];
+  const variantsInScope =
+    readyFormOptions.length > 0
+      ? savedVariants.filter((variant) => isVariantInForm(variant, readyFormOptions))
+      : savedVariants;
+
+  return variantsInScope.map((variant) => {
     const value = followOption ? variantValueFor(variant, followOption) : undefined;
     const valueKey = value === undefined ? undefined : keyOf(value);
     const photoIds: number[] = [];

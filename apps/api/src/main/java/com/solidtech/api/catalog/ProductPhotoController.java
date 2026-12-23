@@ -52,8 +52,10 @@ class ProductPhotoController implements ProductPhotosApi {
         List<ProductPhotoService.VariantPhotoLinks> links =
                 request.getVariants().stream()
                         .map(item ->
-                                new ProductPhotoService.VariantPhotoLinks(
-                                        item.getVariantId(), item.getPhotoIds()))
+                                item == null
+                                        ? null
+                                        : new ProductPhotoService.VariantPhotoLinks(
+                                                item.getVariantId(), item.getPhotoIds()))
                         .toList();
         service.setVariantPhotos(id, links);
         return ResponseEntity.noContent().build();

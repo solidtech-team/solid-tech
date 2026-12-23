@@ -398,6 +398,166 @@ describe("photos in the product form", () => {
     expect(document.body.textContent).toContain("Gray Orange has no photo yet.");
   });
 
+  test("an archived color keeps its photos on open and rename, and gets them back when re-added", async () => {
+    const archivedWhiteVariant = {
+      id: 11,
+      price: "25.00",
+      stockOnHand: 0,
+      isActive: false,
+      optionValues: [{ optionId: 1, optionName: "Color", optionValueId: 102, value: "White" }],
+      photoIds: [51],
+    };
+    product = {
+      ...savedProduct,
+      photos: [
+        { id: 50, url: "/media/50.webp", smallUrl: "/media/50-640.webp" },
+        { id: 51, url: "/media/51.webp", smallUrl: "/media/51-640.webp" },
+      ],
+      thumbnailPhotoId: 50,
+      variants: [{ ...savedProduct.variants[0]!, photoIds: [50] }],
+      archivedVariants: [archivedWhiteVariant],
+    };
+
+    // 1. Opening with archived White leaves Save off.
+    await openPage("/products/7/edit");
+    expect(canSave()).toBe(false);
+
+    // 2. Renaming and saving doesn't wipe White's photo links.
+    await fill("product-name", "Smallwolf Mouse Pro");
+    await save();
+    await settled(() => expect(changes).toEqual(["PATCH /products/7"]));
+    expect(variantPhotosBody).toBeUndefined();
+
+    // 3. Adding White back restores photo 51 on White and saving keeps both colors' photos.
+    unmount();
+    changes = [];
+    variantPhotosBody = undefined;
+    const restoredProduct: ProductDetail = {
+      ...product,
+      options: [
+        {
+          id: 1,
+          name: "Color",
+          position: 0,
+          values: [
+            { id: 101, value: "Black", position: 0 },
+            { id: 102, value: "White", position: 1 },
+          ],
+        },
+      ],
+      variants: [
+        { ...savedProduct.variants[0]!, photoIds: [50] },
+        { ...archivedWhiteVariant, isActive: true },
+      ],
+      archivedVariants: [],
+    };
+    updateAnswer = () => Promise.resolve(Response.json(restoredProduct));
+
+    await openPage("/products/7/edit");
+    await fill("product-option-value-0", "White");
+    await act(async () => button("Add value")!.click());
+    await fill("product-variant-price-1", "25.00");
+
+    const secondTile = document.querySelectorAll<HTMLElement>("[role=radio]")[1]!;
+    await act(async () => secondTile.click());
+    expect(button("White")?.getAttribute("aria-pressed")).toBe("true");
+    expect(button("Black")?.getAttribute("aria-pressed")).toBe("false");
+
+    await save();
+    await settled(() =>
+      expect(changes).toEqual(["PATCH /products/7", "PUT /products/7/variant-photos"]),
+    );
+    expect(variantPhotosBody).toEqual({
+      variants: [
+        { variantId: 10, photoIds: [50] },
+        { variantId: 11, photoIds: [51] },
+      ],
+    });
+  });
+
+  test("an All photo stays All when a new color is added and links to the new color on save", async () => {
+    const blackVariant = {
+      id: 10,
+      price: "25.00",
+      stockOnHand: 2,
+      isActive: true,
+      optionValues: [{ optionId: 1, optionName: "Color", optionValueId: 101, value: "Black" }],
+      photoIds: [50],
+    };
+    const whiteVariant = {
+      id: 11,
+      price: "25.00",
+      stockOnHand: 1,
+      isActive: true,
+      optionValues: [{ optionId: 1, optionName: "Color", optionValueId: 102, value: "White" }],
+      photoIds: [50],
+    };
+    const redVariant = {
+      id: 12,
+      price: "25.00",
+      stockOnHand: 0,
+      isActive: true,
+      optionValues: [{ optionId: 1, optionName: "Color", optionValueId: 103, value: "Red" }],
+      photoIds: [],
+    };
+    product = {
+      ...savedProduct,
+      options: [
+        {
+          id: 1,
+          name: "Color",
+          position: 0,
+          values: [
+            { id: 101, value: "Black", position: 0 },
+            { id: 102, value: "White", position: 1 },
+          ],
+        },
+      ],
+      variants: [blackVariant, whiteVariant],
+      archivedVariants: [],
+    };
+    updateAnswer = () =>
+      Promise.resolve(
+        Response.json({
+          ...product,
+          options: [
+            {
+              id: 1,
+              name: "Color",
+              position: 0,
+              values: [
+                { id: 101, value: "Black", position: 0 },
+                { id: 102, value: "White", position: 1 },
+                { id: 103, value: "Red", position: 2 },
+              ],
+            },
+          ],
+          variants: [blackVariant, whiteVariant, redVariant],
+        }),
+      );
+
+    await openPage("/products/7/edit");
+    expect(button("All")?.getAttribute("aria-pressed")).toBe("true");
+
+    await fill("product-option-value-0", "Red");
+    await act(async () => button("Add value")!.click());
+    await fill("product-variant-price-2", "25.00");
+
+    expect(button("All")?.getAttribute("aria-pressed")).toBe("true");
+
+    await save();
+    await settled(() =>
+      expect(changes).toEqual(["PATCH /products/7", "PUT /products/7/variant-photos"]),
+    );
+    expect(variantPhotosBody).toEqual({
+      variants: [
+        { variantId: 10, photoIds: [50] },
+        { variantId: 11, photoIds: [50] },
+        { variantId: 12, photoIds: [50] },
+      ],
+    });
+  });
+
   test("a photo picked for one product doesn't follow the admin to another", async () => {
     const router = await openPage("/products/7/edit");
     const open = async (id: string, name: string) => {

@@ -127,6 +127,31 @@ describe("variant-photo-links", () => {
     ).toEqual({ 50: ["Black"] });
   });
 
+  test("inferPhotoTargets keeps All when a third color is added to a product with two saved colors", () => {
+    const twoColorVariants: VariantPhotoSnapshot[] = [
+      {
+        id: 10,
+        isActive: true,
+        optionValues: [{ optionName: "Color", value: "Black" }],
+        photoIds: [50],
+      },
+      {
+        id: 11,
+        isActive: true,
+        optionValues: [{ optionName: "Color", value: "White" }],
+        photoIds: [50],
+      },
+    ];
+    expect(
+      inferPhotoTargets(
+        [50],
+        [{ name: "Color", values: ["Black", "White", "Red"] }],
+        twoColorVariants,
+        "Color",
+      ),
+    ).toEqual({ 50: "all" });
+  });
+
   test("togglePhotoValue switches from All to one value, collapses full selection to All, and can unselect", () => {
     const values = ["Black", "White", "Gray"];
     expect(togglePhotoValue("all", "White", values)).toEqual(["White"]);
@@ -199,5 +224,56 @@ describe("variant-photo-links", () => {
     );
     expect(valuesWithoutOwnPhoto(["Black"], ["a"], { a: "all" })).toEqual([]);
     expect(valuesWithoutOwnPhoto(["Black", "White"], [], {})).toEqual([]);
+  });
+
+  test("inferPhotoTargets restores an archived color's photos when that color is added back", () => {
+    const variantsWithArchivedWhite: VariantPhotoSnapshot[] = [
+      {
+        id: 10,
+        isActive: true,
+        optionValues: [{ optionName: "Color", value: "Black" }],
+        photoIds: [50],
+      },
+      {
+        id: 11,
+        isActive: false,
+        optionValues: [{ optionName: "Color", value: "White" }],
+        photoIds: [51],
+      },
+    ];
+    expect(
+      inferPhotoTargets(
+        [50, 51],
+        [{ name: "Color", values: ["Black", "White"] }],
+        variantsWithArchivedWhite,
+        "Color",
+      ),
+    ).toEqual({ 50: ["Black"], 51: ["White"] });
+  });
+
+  test("buildVariantPhotoPayload omits variants outside the form's options or values", () => {
+    const formOptions: PhotoLinkOption[] = [{ name: "Color", values: ["Black"] }];
+    const savedVariants = [
+      { id: 10, optionValues: [{ optionName: "Color", value: "Black" }] },
+      { id: 11, optionValues: [{ optionName: "Color", value: "White" }] },
+      {
+        id: 12,
+        optionValues: [
+          { optionName: "Color", value: "Black" },
+          { optionName: "Length", value: "1m" },
+        ],
+      },
+    ];
+
+    expect(
+      buildVariantPhotoPayload(
+        [{ key: "saved-50", savedId: 50 }],
+        { "saved-50": "all" },
+        "Color",
+        savedVariants,
+        undefined,
+        formOptions,
+      ),
+    ).toEqual([{ variantId: 10, photoIds: [50] }]);
   });
 });

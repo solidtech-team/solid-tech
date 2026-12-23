@@ -413,10 +413,11 @@ class ProductPhotoApiTest {
 
     @Test
     @WithMockUser(roles = "ADMIN")
-    void savingVariantPhotosReplacesPreviousLinksAndClearsOmittedVariants() throws Exception {
+    void savingVariantPhotosReplacesSentVariantsAndKeepsOmittedVariants() throws Exception {
         ProductService.ProductDetailView cable = createColorLengthProduct();
         long black1m = variantIdFor(cable, "Black", "1m");
         long white1m = variantIdFor(cable, "White", "1m");
+        long white2m = variantIdFor(cable, "White", "2m");
         long photoA = idIn(upload(cable.id(), WEBP, SMALL_WEBP));
         long photoB = idIn(upload(cable.id(), WEBP, SMALL_WEBP));
 
@@ -427,11 +428,13 @@ class ProductPhotoApiTest {
                                 {
                                   "variants": [
                                     { "variantId": %d, "photoIds": [%d] },
+                                    { "variantId": %d, "photoIds": [%d] },
                                     { "variantId": %d, "photoIds": [%d] }
                                   ]
                                 }
                                 """
-                                        .formatted(black1m, photoA, white1m, photoB)))
+                                        .formatted(
+                                                black1m, photoA, white1m, photoB, white2m, photoB)))
                 .hasStatus(HttpStatus.NO_CONTENT);
 
         assertThat(
@@ -440,16 +443,18 @@ class ProductPhotoApiTest {
                                 """
                                 {
                                   "variants": [
-                                    { "variantId": %d, "photoIds": [%d, %d] }
+                                    { "variantId": %d, "photoIds": [%d, %d] },
+                                    { "variantId": %d, "photoIds": [] }
                                   ]
                                 }
                                 """
-                                        .formatted(black1m, photoB, photoA)))
+                                        .formatted(black1m, photoB, photoA, white1m)))
                 .hasStatus(HttpStatus.NO_CONTENT);
 
         ProductService.ProductDetailView reloaded = productService.getById(cable.id());
         assertThat(variantById(reloaded, black1m).photoIds()).containsExactly(photoB, photoA);
         assertThat(variantById(reloaded, white1m).photoIds()).isEmpty();
+        assertThat(variantById(reloaded, white2m).photoIds()).containsExactly(photoB);
     }
 
     @Test
@@ -504,6 +509,11 @@ class ProductPhotoApiTest {
                         }
                         """
                                 .formatted(ownVariant, ownPhoto, ownVariant)),
+                HttpStatus.BAD_REQUEST,
+                "VALIDATION_FAILED");
+
+        assertProblem(
+                setVariantPhotos(productId, "{ \"variants\": [null] }"),
                 HttpStatus.BAD_REQUEST,
                 "VALIDATION_FAILED");
     }

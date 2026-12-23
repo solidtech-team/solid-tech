@@ -580,4 +580,114 @@ describe("linking photos to option values", () => {
     await click(button("Gray Orange"));
     expect(document.body.textContent).not.toContain("has no photo yet.");
   });
+
+  test("removing the thumbnail falls back to the oldest remaining saved photo, not the first tile in display order", async () => {
+    const photos: ProductPhoto[] = [
+      { id: 50, url: "/media/50.webp", smallUrl: "/media/50-640.webp" },
+      { id: 51, url: "/media/51.webp", smallUrl: "/media/51-640.webp" },
+      { id: 52, url: "/media/52.webp", smallUrl: "/media/52-640.webp" },
+    ];
+    await renderForm(photos, 50, colorOnly, [
+      {
+        id: 1,
+        isActive: true,
+        optionValues: [{ optionName: "Color", value: "Black" }],
+        photoIds: [52, 51, 50],
+      },
+    ]);
+
+    // Display order is 52 (tile 1), 51 (tile 2), 50 (tile 3, thumbnail).
+    expect(thumbnailPosition()).toBe(3);
+
+    await choose(3, "Remove");
+
+    // API hands the thumbnail to 51 (lowest remaining savedId), which sits at tile 2.
+    expect(thumbnailPosition()).toBe(2);
+    expect(changes.thumbnail).toBeUndefined();
+  });
+
+  test("unlinked photos hide move arrows and cannot be dragged until linked, and arrows skip unlinked photos", async () => {
+    await renderForm(savedPhotos(3), 1, colorOnly, [
+      {
+        id: 1,
+        isActive: true,
+        optionValues: [{ optionName: "Color", value: "Black" }],
+        photoIds: [1, 3],
+      },
+      {
+        id: 2,
+        isActive: true,
+        optionValues: [{ optionName: "Color", value: "White" }],
+        photoIds: [],
+      },
+    ]);
+
+    const moveLeft = () => button("Move photo left") as HTMLButtonElement | undefined;
+    const moveRight = () => button("Move photo right") as HTMLButtonElement | undefined;
+
+    // Tiles are [photo 1 (linked), photo 3 (linked), photo 2 (unlinked)] per orderSavedPhotos.
+    // Open photo 2 (unlinked, at tile 3): move buttons hidden and tile not draggable.
+    await click(tiles()[2]);
+    expect(moveLeft()).toBeUndefined();
+    expect(moveRight()).toBeUndefined();
+    expect(tiles()[2]!.getAttribute("draggable")).toBe("false");
+    expect(tiles()[0]!.getAttribute("draggable")).toBe("true");
+    expect(tiles()[1]!.getAttribute("draggable")).toBe("true");
+
+    // Pressing All links photo 2, bringing the move arrows and draggability back.
+    await click(button("All"));
+    expect(moveLeft()?.disabled).toBe(false);
+    expect(moveRight()?.disabled).toBe(true);
+    expect(tiles()[2]!.getAttribute("draggable")).toBe("true");
+
+    // Unlink photo 2 again by clicking Black twice (All -> Black -> []).
+    await click(button("Black"));
+    await click(button("Black"));
+    expect(moveLeft()).toBeUndefined();
+    expect(tiles()[2]!.getAttribute("draggable")).toBe("false");
+
+    // Open photo 1 (tile 1, linked): moving right skips any unlinked photo and lands after photo 3.
+    await click(tiles()[0]);
+    expect(moveLeft()?.disabled).toBe(true);
+    expect(moveRight()?.disabled).toBe(false);
+    await click(moveRight());
+    expect(moveLeft()?.disabled).toBe(false);
+    expect(moveRight()?.disabled).toBe(true);
+    expect(changes.variantLinks?.orderedPhotos.map((photo) => photo.savedId)).toEqual([3, 1, 2]);
+  });
+
+  test("switching 'Photos follow' to another option and back restores the original picks without dirtying Save", async () => {
+    await renderForm(savedPhotos(2), 1, colorAndLength, colorLengthVariants);
+
+    const select = document.querySelector<HTMLSelectElement>("#product-photos-follow")!;
+    expect(select.value).toBe("Color");
+    expect(button("Black")?.getAttribute("aria-pressed")).toBe("true");
+    expect(changes.variantLinks).toBeUndefined();
+
+    // Switch to Length and pick 1m for photo 1.
+    await act(async () => {
+      select.value = "Length";
+      select.dispatchEvent(new Event("change", { bubbles: true }));
+    });
+    expect(button("1m")?.getAttribute("aria-pressed")).toBe("false");
+    await click(button("1m"));
+    expect(button("1m")?.getAttribute("aria-pressed")).toBe("true");
+    expect(changes.variantLinks?.followOption).toBe("Length");
+
+    // Switch back to Color: original Black/White picks return and Save turns back off.
+    await act(async () => {
+      select.value = "Color";
+      select.dispatchEvent(new Event("change", { bubbles: true }));
+    });
+    expect(button("Black")?.getAttribute("aria-pressed")).toBe("true");
+    expect(button("White")?.getAttribute("aria-pressed")).toBe("false");
+    expect(changes.variantLinks).toBeUndefined();
+
+    // Switching back to Length remembers the 1m pick made earlier.
+    await act(async () => {
+      select.value = "Length";
+      select.dispatchEvent(new Event("change", { bubbles: true }));
+    });
+    expect(button("1m")?.getAttribute("aria-pressed")).toBe("true");
+  });
 });

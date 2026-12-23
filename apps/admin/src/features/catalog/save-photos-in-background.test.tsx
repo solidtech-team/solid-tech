@@ -243,4 +243,39 @@ describe("savePhotosInBackground", () => {
       'PUT /variant-photos {"variants":[{"variantId":10,"photoIds":[1]},{"variantId":11,"photoIds":[50]}]}',
     ]);
   });
+
+  test("prunes a photo another admin deleted on 404 NOT_FOUND and retries variant photo links", async () => {
+    // Only photo 2 still exists on the server; photo 1 was deleted by another admin.
+    stored.set(2, new Blob(["2"]));
+    const variants: SavedVariantForPhotos[] = [
+      { id: 10, optionValues: [{ optionName: "Color", value: "Black" }] },
+      { id: 11, optionValues: [{ optionName: "Color", value: "White" }] },
+    ];
+    answers = [
+      new Response(JSON.stringify({ status: 404, code: "NOT_FOUND" }), {
+        status: 404,
+        headers: { "Content-Type": "application/problem+json" },
+      }),
+    ];
+
+    await save(
+      {
+        variantLinks: {
+          orderedPhotos: [
+            { key: "saved-1", savedId: 1 },
+            { key: "saved-2", savedId: 2 },
+          ],
+          targetsByKey: { "saved-1": ["Black"], "saved-2": ["White"] },
+          followOption: "Color",
+        },
+      },
+      variants,
+    );
+
+    await vi.waitFor(() => expect(toastText()).toBe("Photos saved."));
+    expect(calls).toEqual([
+      'PUT /variant-photos {"variants":[{"variantId":10,"photoIds":[1]},{"variantId":11,"photoIds":[2]}]}',
+      'PUT /variant-photos {"variants":[{"variantId":10,"photoIds":[]},{"variantId":11,"photoIds":[2]}]}',
+    ]);
+  });
 });

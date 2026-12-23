@@ -7,7 +7,11 @@ import {
   setProductVariantPhotos,
 } from "@solid-tech/api-client";
 import type { FormPhoto } from "@/features/catalog/use-product-photos";
-import { buildVariantPhotoPayload, type PhotoTarget } from "@/features/catalog/variant-photo-links";
+import {
+  buildVariantPhotoPayload,
+  type PhotoLinkOption,
+  type PhotoTarget,
+} from "@/features/catalog/variant-photo-links";
 
 /**
  * The photo-to-variant link intent from the Photos card, ready to resolve against the saved
@@ -17,6 +21,8 @@ export interface PendingVariantPhotoLinks {
   orderedPhotos: Array<{ key: string; savedId?: number }>;
   targetsByKey: Record<string, PhotoTarget | undefined>;
   followOption?: string;
+  /** The form's option combinations, so variants outside the form keep their existing links. */
+  formOptions?: PhotoLinkOption[];
 }
 
 export interface SavedVariantForPhotos {
@@ -135,17 +141,42 @@ export async function savePhotos(
       return target === "all" || (Array.isArray(target) && target.length > 0);
     });
     if (!missingUpload) {
-      try {
+      const sendVariantLinks = async () => {
         const variants = buildVariantPhotoPayload(
-          left.variantLinks.orderedPhotos,
-          left.variantLinks.targetsByKey,
-          left.variantLinks.followOption,
+          left.variantLinks!.orderedPhotos,
+          left.variantLinks!.targetsByKey,
+          left.variantLinks!.followOption,
           savedVariants,
+          undefined,
+          left.variantLinks!.formOptions,
         );
         await setProductVariantPhotos(productId, { variants });
         left.variantLinks = undefined;
+      };
+      try {
+        await sendVariantLinks();
       } catch (error) {
-        lastError = error;
+        // Another admin may have removed one of the saved photos since this form opened: drop
+        // missing photos from the retry payload and try once more.
+        if (problemOf(error)?.code === "NOT_FOUND") {
+          try {
+            const current = await getStaffProduct(productId);
+            const livePhotoIds = new Set(current.photos.map((photo) => photo.id));
+            const pruned = left.variantLinks.orderedPhotos.filter(
+              (entry) => entry.savedId === undefined || livePhotoIds.has(entry.savedId),
+            );
+            if (pruned.length < left.variantLinks.orderedPhotos.length) {
+              left.variantLinks.orderedPhotos = pruned;
+              await sendVariantLinks();
+            } else {
+              lastError = error;
+            }
+          } catch (retryError) {
+            lastError = retryError;
+          }
+        } else {
+          lastError = error;
+        }
       }
     }
   } else if (left.variantLinks && savedVariants.length === 0) {

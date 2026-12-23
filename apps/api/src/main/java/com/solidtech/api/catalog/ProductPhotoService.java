@@ -97,9 +97,10 @@ public class ProductPhotoService {
     }
 
     /**
-     * Replaces which photos belong to each variant of a product and in what order (business-flow,
-     * Catalog: Photos). Every variant and photo must belong to the product; variants omitted from
-     * {@code links} keep no photo links.
+     * Replaces which photos belong to each variant in {@code links} and in what order
+     * (business-flow, Catalog: Photos). Every variant and photo must belong to the product;
+     * variants left out of {@code links} keep their existing photo links, and sending an empty
+     * {@code photoIds} list clears a variant's links.
      */
     @Transactional
     public void setVariantPhotos(Long productId, List<VariantPhotoLinks> links) {
@@ -168,8 +169,8 @@ public class ProductPhotoService {
             }
         }
 
-        if (!productVariantIds.isEmpty()) {
-            variantImageRepository.deleteByVariantIdIn(productVariantIds);
+        if (!seenVariantIds.isEmpty()) {
+            variantImageRepository.deleteByVariantIdIn(seenVariantIds);
         }
         if (!rowsToSave.isEmpty()) {
             variantImageRepository.saveAll(rowsToSave);
