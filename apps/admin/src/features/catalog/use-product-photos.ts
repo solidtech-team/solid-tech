@@ -40,6 +40,7 @@ export interface FormPhoto {
 export function useProductPhotos(savedPhotos: ProductPhoto[], savedThumbnailId?: number | null) {
   const [newPhotos, setNewPhotos] = useState<FormPhoto[]>([]);
   const [pickedThumbnailKey, setPickedThumbnailKey] = useState<string>();
+  const [openKey, setOpenKey] = useState<string>();
   const [removedIds, setRemovedIds] = useState<number[]>([]);
   const [preparingCount, setPreparingCount] = useState(0);
   const [problems, setProblems] = useState<string[]>([]);
@@ -82,6 +83,8 @@ export function useProductPhotos(savedPhotos: ProductPhoto[], savedThumbnailId?:
   const defaultThumbnail =
     (savedThumbnailId != null && findKept(savedKey(savedThumbnailId))) || keptPhotos[0];
   const thumbnail = findKept(pickedThumbnailKey) ?? defaultThumbnail;
+  // The photo shown large: the one last tapped or added, else the thumbnail.
+  const openPhoto = photos.find((photo) => photo.key === openKey) ?? thumbnail ?? photos[0];
 
   const addFiles = async (files: File[]) => {
     const accepted = files.slice(0, Math.max(0, freeSpaces));
@@ -98,6 +101,8 @@ export function useProductPhotos(savedPhotos: ProductPhoto[], savedThumbnailId?:
         const src = addPreview(picked.files);
         const key = `new-${nextId.current++}`;
         setNewPhotos((current) => [...current, { key, src, picked }]);
+        // The last photo added opens, because it is the one to check and adjust.
+        setOpenKey(key);
       } catch {
         setProblems((current) => [...current, unusableFile(file)]);
       } finally {
@@ -125,6 +130,8 @@ export function useProductPhotos(savedPhotos: ProductPhoto[], savedThumbnailId?:
   const removePhoto = ({ key, src, savedId }: FormPhoto) => {
     setProblems([]);
     if (savedId !== undefined) {
+      // It stays open under its veil, with Undo, even when it was the thumbnail.
+      setOpenKey(key);
       setRemovedIds((ids) => [...ids, savedId]);
       return;
     }
@@ -153,6 +160,8 @@ export function useProductPhotos(savedPhotos: ProductPhoto[], savedThumbnailId?:
   return {
     photos,
     thumbnailKey: thumbnail?.key,
+    openKey: openPhoto?.key,
+    openPhoto: (photo: FormPhoto) => setOpenKey(photo.key),
     preparingCount,
     problems,
     photoCount,

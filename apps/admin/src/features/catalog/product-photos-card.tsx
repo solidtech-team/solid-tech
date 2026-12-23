@@ -6,24 +6,17 @@ import {
   CardHeader,
   CardTitle,
 } from "@solid-tech/ui/components/card";
-import {
-  DropdownMenu,
-  DropdownMenuContent,
-  DropdownMenuItem,
-  DropdownMenuTrigger,
-} from "@solid-tech/ui/components/dropdown-menu";
 import { FieldDescription, FieldError } from "@solid-tech/ui/components/field";
 import { PhotoTile } from "@solid-tech/ui/components/photo-tile";
 import {
   CropIcon,
-  EllipsisIcon,
   ImagePlusIcon,
   Loader2Icon,
   StarIcon,
   Trash2Icon,
   UploadIcon,
 } from "lucide-react";
-import { useEffect, useRef, useState, type DragEvent } from "react";
+import { useEffect, useRef, useState, type DragEvent, type KeyboardEvent } from "react";
 import { PhotoCropDialog } from "@/features/catalog/photo-crop-dialog";
 import { ACCEPTED_PHOTO_TYPES, MIN_SHARP_PHOTO_SIZE } from "@/features/catalog/photo-image";
 import { SmallPhotoWarning } from "@/features/catalog/small-photo-warning";
@@ -34,25 +27,45 @@ import {
 } from "@/features/catalog/use-product-photos";
 import { cn } from "@/lib/utils";
 
-/** The Photos card of the product form. Its changes are saved with the product. */
+const ARROW_STEPS: Record<string, number> = {
+  ArrowRight: 1,
+  ArrowDown: 1,
+  ArrowLeft: -1,
+  ArrowUp: -1,
+};
+
+/**
+ * The Photos card of the product form (DESIGN.md "Product photos (admin)"): the open photo large,
+ * what can be done with it in words, and every photo as a small tile. Its changes are saved with
+ * the product.
+ */
 export function ProductPhotosCard({ photos }: { photos: ProductPhotosState }) {
+  const card = useRef<HTMLDivElement>(null);
   const fileInput = useRef<HTMLInputElement>(null);
   const [isDropTarget, setIsDropTarget] = useState(false);
-  const { photos: formPhotos, thumbnailKey, preparingCount, problems, photoCount } = photos;
+  const {
+    photos: formPhotos,
+    thumbnailKey,
+    openKey,
+    preparingCount,
+    problems,
+    photoCount,
+  } = photos;
   const isFull = photoCount >= MAX_PRODUCT_PHOTOS;
+  const openIndex = formPhotos.findIndex((photo) => photo.key === openKey);
+  const open = formPhotos[openIndex];
+  const isOpenThumbnail = open !== undefined && open.key === thumbnailKey;
 
-  // Remove and Undo replace the button that was just used, so focus goes to the one in its place,
-  // or to "Add photos" when the photo is gone.
-  const grid = useRef<HTMLUListElement>(null);
-  const addButton = useRef<HTMLButtonElement>(null);
-  const photoButton = (key?: string) =>
-    grid.current?.querySelector<HTMLElement>(`[data-photo-button="${key}"]`) ?? null;
-  const changedPhotoKey = useRef<string>(undefined);
+  // Remove, Undo, "Use as thumbnail" and the arrow keys replace or move the control that was used,
+  // so once the card has drawn again, focus goes to the control named here, or to Add photos.
+  const focusNext = useRef<string>(undefined);
   useEffect(() => {
-    if (changedPhotoKey.current === undefined) return;
-    (photoButton(changedPhotoKey.current) ?? addButton.current)?.focus();
-    changedPhotoKey.current = undefined;
+    if (focusNext.current === undefined) return;
+    const find = (selector: string) => card.current?.querySelector<HTMLElement>(selector);
+    (find(focusNext.current) ?? find('[data-photo="add"]'))?.focus();
+    focusNext.current = undefined;
   });
+  const openTile = '[role="radio"][aria-checked="true"]';
 
   const [adjustedPhoto, setAdjustedPhoto] = useState<FormPhoto>();
   const [isAdjusting, setIsAdjusting] = useState(false);
@@ -77,8 +90,27 @@ export function ProductPhotosCard({ photos }: { photos: ProductPhotosState }) {
     },
   };
 
+  // The tiles are one group: the arrow keys move along it and open the photo they reach.
+  const moveOpen = (event: KeyboardEvent) => {
+    const last = formPhotos.length - 1;
+    const step = ARROW_STEPS[event.key];
+    const next =
+      step !== undefined
+        ? (openIndex + step + formPhotos.length) % formPhotos.length
+        : event.key === "Home"
+          ? 0
+          : event.key === "End"
+            ? last
+            : undefined;
+    const photo = next === undefined ? undefined : formPhotos[next];
+    if (!photo) return;
+    event.preventDefault();
+    photos.openPhoto(photo);
+    focusNext.current = openTile;
+  };
+
   return (
-    <Card {...dropHandlers}>
+    <Card ref={card} {...dropHandlers} className={cn(isDropTarget && "outline-2 outline-primary")}>
       <CardHeader>
         <CardTitle>Photos</CardTitle>
         {photoCount > 0 && (
@@ -106,69 +138,178 @@ export function ProductPhotosCard({ photos }: { photos: ProductPhotosState }) {
         {formPhotos.length + preparingCount === 0 ? (
           <div
             className={cn(
-              "flex min-h-40 flex-col items-center justify-center gap-2 rounded-md border border-dashed border-line-strong bg-surface p-6 text-center transition-control",
+              "flex aspect-4/3 flex-col items-center justify-center gap-2 rounded-md border border-dashed border-line-strong bg-surface p-6 text-center transition-control",
               isDropTarget && "border-primary bg-primary-soft",
             )}
           >
             <PhotoTile className="size-14" />
-            <Button ref={addButton} type="button" variant="secondary" size="sm" onClick={pickFiles}>
+            <Button
+              type="button"
+              variant="secondary"
+              size="sm"
+              data-photo="add"
+              onClick={pickFiles}
+            >
               <UploadIcon strokeWidth={2} aria-hidden="true" data-icon="inline-start" />
               Add photos
             </Button>
-            <span className="hidden type-caption text-ink-muted md:block">or drop them here</span>
+            <span className="hidden type-caption text-ink-muted md:block">
+              or drop them here, up to {MAX_PRODUCT_PHOTOS}
+            </span>
           </div>
         ) : (
-          <ul
-            ref={grid}
-            className="grid grid-cols-2 gap-4 @sm:grid-cols-3 @lg:grid-cols-4 @2xl:grid-cols-5"
-          >
-            {formPhotos.map((photo, index) => (
-              <PhotoItem
-                key={photo.key}
-                photo={photo}
-                position={index + 1}
-                isThumbnail={photo.key === thumbnailKey}
-                onAdjust={() => {
-                  setAdjustedPhoto(photo);
-                  setIsAdjusting(true);
-                }}
-                onMakeThumbnail={() => photos.makeThumbnail(photo)}
-                onRemove={() => {
-                  changedPhotoKey.current = photo.key;
-                  photos.removePhoto(photo);
-                }}
-                onUndoRemove={() => {
-                  changedPhotoKey.current = photo.key;
-                  photos.undoRemove(photo);
-                }}
-              />
-            ))}
-            {Array.from({ length: preparingCount }, (_, index) => (
-              <li
-                key={`preparing-${index}`}
-                className="grid aspect-square place-items-center rounded-md bg-shelf text-ink-muted"
-              >
-                <Loader2Icon className="size-6 animate-spin" aria-hidden="true" />
-                <span className="sr-only">Preparing photo</span>
-              </li>
-            ))}
-            {!isFull && (
-              <li>
-                <button
-                  ref={addButton}
-                  type="button"
-                  onClick={pickFiles}
-                  className={cn(
-                    "flex aspect-square w-full cursor-pointer flex-col items-center justify-center gap-1 rounded-md border border-dashed border-line-strong bg-surface-raised p-2 type-label text-primary transition-control hover:bg-primary-soft active:scale-96",
-                    isDropTarget && "border-primary bg-primary-soft",
-                  )}
-                >
-                  <ImagePlusIcon className="size-5" strokeWidth={2} aria-hidden="true" />
-                  Add photos
-                </button>
-              </li>
+          // From a card as wide as the page (768 to 1279): the large photo on the left at 320px.
+          <div className="flex flex-col gap-3 @xl:flex-row @xl:items-start @xl:gap-4">
+            {open ? (
+              <div className="relative @xl:w-80 @xl:shrink-0">
+                <PhotoTile src={open.src} alt={photoName(open, openIndex)} className="w-full" />
+                {isOpenThumbnail && !open.isRemoved && (
+                  <span className="pointer-events-none absolute bottom-2 left-2 rounded-sm bg-primary px-2 py-1 type-caption-strong text-on-primary">
+                    Thumbnail
+                  </span>
+                )}
+                {open.picked && (
+                  <Button
+                    type="button"
+                    variant="secondary"
+                    size="sm"
+                    data-photo="adjust"
+                    className="absolute! right-2 bottom-2"
+                    onClick={() => {
+                      setAdjustedPhoto(open);
+                      setIsAdjusting(true);
+                    }}
+                  >
+                    <CropIcon strokeWidth={2} aria-hidden="true" data-icon="inline-start" />
+                    Adjust
+                  </Button>
+                )}
+                {open.isRemoved && (
+                  <div className="absolute inset-0 flex animate-in flex-col items-center justify-center gap-2 rounded-md bg-surface-raised/90 p-4 text-center duration-150 fade-in">
+                    <p className="type-body-sm text-pretty text-ink">Removed when you save</p>
+                    <Button
+                      type="button"
+                      variant="secondary"
+                      size="sm"
+                      aria-label={`Undo removing photo ${openIndex + 1}`}
+                      data-photo="undo"
+                      onClick={() => {
+                        focusNext.current = '[data-photo="remove"]';
+                        photos.undoRemove(open);
+                      }}
+                    >
+                      Undo
+                    </Button>
+                  </div>
+                )}
+              </div>
+            ) : (
+              // Only new photos still being prepared: their tile spins below.
+              <PhotoTile className="w-full @xl:w-80 @xl:shrink-0" />
             )}
-          </ul>
+
+            {/* Four 80px tiles wide beside the large photo, like the side column. */}
+            <div className="flex min-w-0 flex-1 flex-col gap-3 @xl:max-w-86">
+              {open && !open.isRemoved && (
+                <div className="flex min-h-control-sm items-center justify-between gap-2">
+                  {isOpenThumbnail ? (
+                    <p className="type-body-sm text-ink-muted">This one is shown in lists</p>
+                  ) : (
+                    <Button
+                      type="button"
+                      variant="secondary"
+                      size="sm"
+                      onClick={() => {
+                        focusNext.current = openTile;
+                        photos.makeThumbnail(open);
+                      }}
+                    >
+                      <StarIcon strokeWidth={2} aria-hidden="true" data-icon="inline-start" />
+                      Use as thumbnail
+                    </Button>
+                  )}
+                  <Button
+                    type="button"
+                    variant="secondary"
+                    size="icon-sm"
+                    aria-label={`Remove photo ${openIndex + 1}`}
+                    data-photo="remove"
+                    className="text-danger"
+                    onClick={() => {
+                      focusNext.current =
+                        open.savedId === undefined ? openTile : '[data-photo="undo"]';
+                      photos.removePhoto(open);
+                    }}
+                  >
+                    <Trash2Icon strokeWidth={2} aria-hidden="true" />
+                  </Button>
+                </div>
+              )}
+
+              <div className="grid grid-cols-4 gap-2">
+                <div
+                  role="radiogroup"
+                  aria-label="Photos"
+                  className="contents"
+                  onKeyDown={moveOpen}
+                >
+                  {formPhotos.map((photo, index) => {
+                    const isOpen = photo.key === openKey;
+                    const isThumbnail = photo.key === thumbnailKey;
+                    return (
+                      <button
+                        key={photo.key}
+                        type="button"
+                        role="radio"
+                        aria-checked={isOpen}
+                        aria-label={photoName(photo, index, isThumbnail)}
+                        tabIndex={isOpen ? 0 : -1}
+                        className="relative cursor-pointer rounded-sm"
+                        onClick={() => photos.openPhoto(photo)}
+                      >
+                        <PhotoTile
+                          src={photo.src}
+                          className={cn(
+                            "w-full rounded-sm transition-opacity duration-150",
+                            isOpen && "ring-2 ring-primary",
+                            photo.isRemoved && "opacity-40",
+                          )}
+                        />
+                        {isThumbnail && (
+                          <span className="pointer-events-none absolute bottom-1 left-1 grid size-5 place-items-center rounded-sm bg-primary text-on-primary">
+                            <StarIcon className="size-3 fill-current" aria-hidden="true" />
+                          </span>
+                        )}
+                      </button>
+                    );
+                  })}
+                </div>
+                {Array.from({ length: preparingCount }, (_, index) => (
+                  <span
+                    key={`preparing-${index}`}
+                    className="grid aspect-square place-items-center rounded-sm bg-shelf text-ink-muted"
+                  >
+                    <Loader2Icon className="size-5 animate-spin" aria-hidden="true" />
+                    <span className="sr-only">Preparing photo</span>
+                  </span>
+                ))}
+                {!isFull && (
+                  <button
+                    type="button"
+                    aria-label="Add photos"
+                    data-photo="add"
+                    onClick={pickFiles}
+                    className={cn(
+                      "flex aspect-square cursor-pointer items-center justify-center rounded-sm border border-dashed border-line-strong bg-surface-raised text-primary transition-control hover:bg-primary-soft active:scale-96",
+                      isDropTarget && "border-primary bg-primary-soft",
+                    )}
+                  >
+                    <ImagePlusIcon className="size-5" strokeWidth={2} aria-hidden="true" />
+                  </button>
+                )}
+              </div>
+            </div>
+          </div>
         )}
 
         {formPhotos.map(
@@ -180,7 +321,14 @@ export function ProductPhotosCard({ photos }: { photos: ProductPhotosState }) {
         )}
         <FieldError errors={problems.map((message) => ({ message }))} />
         <FieldDescription>
-          Photos are cropped to a square. The thumbnail is the one shown in lists.
+          {formPhotos.length + preparingCount === 0 ? (
+            "The first photo becomes the thumbnail, the one shown in lists. You can pick another one later."
+          ) : (
+            <>
+              <span className="hidden md:inline">Drop photos anywhere on this card. </span>
+              Photos are cropped to a square.
+            </>
+          )}
         </FieldDescription>
       </CardContent>
       <PhotoCropDialog
@@ -190,98 +338,21 @@ export function ProductPhotosCard({ photos }: { photos: ProductPhotosState }) {
         onApply={async (crop, cropArea) => {
           if (adjustedPhoto) await photos.adjustPhoto(adjustedPhoto, crop, cropArea);
         }}
-        returnFocusTo={() => photoButton(adjustedPhoto?.key)}
+        returnFocusTo={() =>
+          card.current?.querySelector<HTMLElement>('[data-photo="adjust"]') ?? null
+        }
       />
     </Card>
   );
 }
 
-function PhotoItem({
-  photo,
-  position,
-  isThumbnail,
-  onAdjust,
-  onMakeThumbnail,
-  onRemove,
-  onUndoRemove,
-}: {
-  photo: FormPhoto;
-  position: number;
-  isThumbnail: boolean;
-  onAdjust: () => void;
-  onMakeThumbnail: () => void;
-  onRemove: () => void;
-  onUndoRemove: () => void;
-}) {
-  const alt = `Photo ${position}${photo.savedId === undefined ? ", not saved yet" : ""}`;
-
-  if (photo.isRemoved) {
-    return (
-      <li className="relative">
-        <PhotoTile src={photo.src} alt={alt} className="w-full" />
-        <div className="absolute inset-0 flex flex-col items-center justify-center gap-2 rounded-md border border-line bg-surface-raised/90 p-2 text-center">
-          <p className="type-caption text-pretty text-ink">Removed when you save</p>
-          <Button
-            type="button"
-            variant="secondary"
-            size="sm"
-            aria-label={`Undo removing photo ${position}`}
-            data-photo-button={photo.key}
-            onClick={onUndoRemove}
-          >
-            Undo
-          </Button>
-        </div>
-      </li>
-    );
-  }
-
-  return (
-    <li className="relative">
-      <PhotoTile
-        src={photo.src}
-        alt={alt}
-        className={cn("w-full", isThumbnail && "outline-2 outline-primary")}
-      />
-      {isThumbnail && (
-        <span className="pointer-events-none absolute bottom-2 left-2 rounded-sm bg-primary px-2 py-1 type-caption-strong text-on-primary">
-          Thumbnail
-        </span>
-      )}
-      <DropdownMenu>
-        <DropdownMenuTrigger
-          render={
-            <Button
-              type="button"
-              variant="secondary"
-              size="icon-sm"
-              aria-label={`Options for photo ${position}`}
-              data-photo-button={photo.key}
-              className="absolute! top-2 right-2"
-            />
-          }
-        >
-          <EllipsisIcon strokeWidth={2} aria-hidden="true" />
-        </DropdownMenuTrigger>
-        <DropdownMenuContent align="end">
-          {photo.picked && (
-            <DropdownMenuItem onClick={onAdjust}>
-              <CropIcon strokeWidth={2} aria-hidden="true" />
-              Adjust
-            </DropdownMenuItem>
-          )}
-          {!isThumbnail && (
-            <DropdownMenuItem onClick={onMakeThumbnail}>
-              <StarIcon strokeWidth={2} aria-hidden="true" />
-              Make thumbnail
-            </DropdownMenuItem>
-          )}
-          <DropdownMenuItem variant="danger" onClick={onRemove}>
-            <Trash2Icon strokeWidth={2} aria-hidden="true" />
-            Remove
-          </DropdownMenuItem>
-        </DropdownMenuContent>
-      </DropdownMenu>
-    </li>
-  );
+function photoName(photo: FormPhoto, index: number, isThumbnail = false): string {
+  return [
+    `Photo ${index + 1}`,
+    isThumbnail && "thumbnail",
+    photo.savedId === undefined && "not saved yet",
+    photo.isRemoved && "removed when you save",
+  ]
+    .filter(Boolean)
+    .join(", ");
 }

@@ -213,7 +213,7 @@ describe("photos in the product form", () => {
     );
     expect(changes).toEqual(["POST /products"]);
     expect(router.state.location.pathname).toBe("/products/new");
-    expect(document.querySelector('[aria-label="Options for photo 1"]')).not.toBeNull();
+    expect(document.querySelector('[role="radio"][aria-label^="Photo 1"]')).not.toBeNull();
   });
 
   test("editing a product saves it, then its photo changes", async () => {
@@ -235,7 +235,7 @@ describe("photos in the product form", () => {
     };
     await open("8", "Keyboard");
     await pickPhoto();
-    expect(document.querySelectorAll("[data-photo-button]")).toHaveLength(1);
+    expect(document.querySelectorAll('[role="radio"]')).toHaveLength(1);
 
     // As "Open product" in a toast does. The picked photo isn't saved, so leaving asks first;
     // product 7 is cached, so its form shows as soon as the admin leaves.
@@ -250,7 +250,7 @@ describe("photos in the product form", () => {
       ),
     );
 
-    expect(document.querySelectorAll("[data-photo-button]")).toHaveLength(1);
+    expect(document.querySelectorAll('[role="radio"]')).toHaveLength(1);
     expect(document.querySelector('img[alt="Photo 2, not saved yet"]')).toBeNull();
   });
 
@@ -306,7 +306,7 @@ describe("photos in the product form", () => {
     );
 
     await settled(() =>
-      expect(document.querySelector('[aria-label="Options for photo 2"]')).not.toBeNull(),
+      expect(document.querySelector('[role="radio"][aria-label^="Photo 2"]')).not.toBeNull(),
     );
     expect(document.querySelector<HTMLInputElement>("#product-name")!.value).toBe(
       "Smallwolf Mouse Pro",
