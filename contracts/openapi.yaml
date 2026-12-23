@@ -1824,9 +1824,6 @@ components:
           format: int64
         price:
           $ref: "#/components/schemas/Money"
-        archived:
-          type: boolean
-          description: Optional on update. True archives this variant on Save, false unarchives it (requires the product to be active), and omitting it preserves an individually archived variant's archived state.
         stockOnHand:
           type: integer
           format: int32
@@ -2021,9 +2018,6 @@ components:
           format: int64
         price:
           $ref: "#/components/schemas/Money"
-        archived:
-          type: boolean
-          description: Optional on update. True archives this variant on Save, false unarchives it (requires the product to be active), and omitting it preserves an individually archived variant's archived state.
         availableStock:
           type: integer
           format: int32
@@ -2123,9 +2117,6 @@ components:
           examples: ["Black, 1m"]
         price:
           $ref: "#/components/schemas/Money"
-        archived:
-          type: boolean
-          description: Optional on update. True archives this variant on Save, false unarchives it (requires the product to be active), and omitting it preserves an individually archived variant's archived state.
         availableStock:
           type: integer
           format: int32
@@ -2317,9 +2308,6 @@ components:
           examples: ["Black, 1m"]
         price:
           $ref: "#/components/schemas/Money"
-        archived:
-          type: boolean
-          description: Optional on update. True archives this variant on Save, false unarchives it (requires the product to be active), and omitting it preserves an individually archived variant's archived state.
         avgCost:
           $ref: "#/components/schemas/Money"
           description: Weighted average cost rounded half-up to two decimal places for display (admin only).

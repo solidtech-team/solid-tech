@@ -818,7 +818,7 @@ export function ProductOptionsEditor({
 
       {isEditing && extraArchivedVariants.length > 0 && (
         <Card>
-          <CardHeader className="flex flex-col gap-1">
+          <CardHeader>
             <CardTitle>Archived variants</CardTitle>
             <p className="type-body-sm text-pretty text-ink-muted">
               Variants from removed option values stay in past orders and stock history. Add their

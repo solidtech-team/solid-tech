@@ -138,54 +138,54 @@ export function ProductsPage({
 
       <Card>
         <div className="flex flex-col gap-3 border-b border-line px-4 py-3 md:px-5 lg:flex-row lg:items-center lg:justify-between">
-          <div className="flex flex-col gap-3 md:flex-row md:items-center lg:flex-1">
-            <SearchBox
-              value={q}
-              onSearch={(next) => updateSearch({ q: next, page: 0 })}
-              label="Search products and variants"
-              placeholder='Search by name or variant, e.g. "smallwolf black"'
-            />
-            {isAdmin && !isSearching && (
-              <ChipGroup
-                aria-label="Show"
-                className="shrink-0"
-                value={effectiveStatus}
-                onValueChange={(next) =>
-                  updateSearch({
-                    page: 0,
-                    status: next === "archived" ? "archived" : undefined,
-                  })
-                }
-              >
-                <Chip value="active">Active</Chip>
-                <Chip value="archived">Archived</Chip>
-              </ChipGroup>
-            )}
-          </div>
+          <SearchBox
+            value={q}
+            onSearch={(next) => updateSearch({ q: next, page: 0 })}
+            label="Search products and variants"
+            placeholder='Search by name or variant, e.g. "smallwolf black"'
+          />
 
           {!isSearching && (
-            <div className="flex shrink-0 items-center gap-2">
-              <label htmlFor="products-sort" className="type-caption text-ink-muted">
-                Sort
-              </label>
-              <div className="w-44">
-                <Select
-                  id="products-sort"
-                  value={sort}
-                  onChange={(event) =>
+            <div className="-m-1 flex items-center gap-3 overflow-x-auto p-1 lg:flex-1">
+              {isAdmin && (
+                <ChipGroup
+                  aria-label="Show"
+                  className="shrink-0"
+                  value={effectiveStatus}
+                  onValueChange={(next) =>
                     updateSearch({
                       page: 0,
-                      sort: event.target.value as ListStaffProductsSort,
+                      status: next === "archived" ? "archived" : undefined,
                     })
                   }
-                  className="h-control-sm type-body-sm"
                 >
-                  {(Object.keys(SORT_LABELS) as ListStaffProductsSort[]).map((option) => (
-                    <option key={option} value={option}>
-                      {SORT_LABELS[option]}
-                    </option>
-                  ))}
-                </Select>
+                  <Chip value="active">Active</Chip>
+                  <Chip value="archived">Archived</Chip>
+                </ChipGroup>
+              )}
+              <div className="ms-auto flex shrink-0 items-center gap-2">
+                <label htmlFor="products-sort" className="type-caption text-ink-muted">
+                  Sort
+                </label>
+                <div className="w-44">
+                  <Select
+                    id="products-sort"
+                    value={sort}
+                    onChange={(event) =>
+                      updateSearch({
+                        page: 0,
+                        sort: event.target.value as ListStaffProductsSort,
+                      })
+                    }
+                    className="h-control-sm type-body-sm"
+                  >
+                    {(Object.keys(SORT_LABELS) as ListStaffProductsSort[]).map((option) => (
+                      <option key={option} value={option}>
+                        {SORT_LABELS[option]}
+                      </option>
+                    ))}
+                  </Select>
+                </div>
               </div>
             </div>
           )}
