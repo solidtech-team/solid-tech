@@ -65,6 +65,16 @@ const stock = products.map((product, index) => ({
   lastChange: movements[index],
 }))
 
+// Each stock row with a count correction, damaged unit or gift, the long notes included.
+const manualChanges = stock.map((item, index) => ({
+  variantId: item.variantId,
+  productName: item.productName,
+  variantLabel: item.variantLabel,
+  thumbnailUrl: null,
+  isActive: item.isActive,
+  movement: { ...movements[index], reason: ["damaged", "gift", "count_correction"][index % 3] },
+}))
+
 const variants = (withCost) =>
   stock.map((item, index) => ({
     variantId: item.variantId,
@@ -105,21 +115,34 @@ const staff = [
   },
 ].map((account) => ({ ...account, createdAt: at }))
 
+// Six variants: none, a few and many on hand, and a colour name long enough to wrap.
+const colours = [
+  ["White", 1234, "1234.50"],
+  ["Black", 0, "1234.50"],
+  ["Ice Blue", 3, "1199.00"],
+  ["Midnight Green with a matte finish and a braided cable", 12, "1234.50"],
+  ["Sunset Orange", 5, "999.99"],
+  ["Gray", 48, "1234.50"],
+]
+
 const productDetail = {
   ...products[0],
   description: "Charges a laptop and a phone at once.",
   options: [
-    { id: 1, name: "Colour", position: 0, values: [{ id: 1, value: "White", position: 0 }] },
-  ],
-  variants: [
     {
       id: 1,
-      price: "1234.50",
-      stockOnHand: 1234,
-      isActive: true,
-      optionValues: [{ optionId: 1, optionName: "Colour", optionValueId: 1, value: "White" }],
+      name: "Colour",
+      position: 0,
+      values: colours.map(([value], i) => ({ id: i + 1, value, position: i })),
     },
   ],
+  variants: colours.map(([value, stockOnHand, price], i) => ({
+    id: i + 1,
+    price,
+    stockOnHand,
+    isActive: true,
+    optionValues: [{ optionId: 1, optionName: "Colour", optionValueId: i + 1, value }],
+  })),
   archivedVariants: [],
   photos: [],
   thumbnailPhotoId: null,
@@ -282,6 +305,10 @@ export function answer(path, as) {
     [/^\/api\/v1\/staff\/stock$/, () => page(stock)],
     [/^\/api\/v1\/staff\/stock\/\d+$/, () => stock[0]],
     [/^\/api\/v1\/staff\/stock\/\d+\/movements$/, () => page(movements)],
+    [
+      /^\/api\/v1\/staff\/admin\/stock\/manual-changes$/,
+      () => ({ ...page(manualChanges), recentCount: 1234 }),
+    ],
     [/^\/api\/v1\/staff\/accounts$/, () => staff],
     [/^\/api\/v1\/staff\/cny-topups$/, () => cnyTopups],
     [/^\/api\/v1\/staff\/china-orders$/, () => chinaOrders],

@@ -53,10 +53,10 @@ export const problemMessages: Record<string, Message> = {
   },
   INSUFFICIENT_STOCK: {
     title: "Not enough stock.",
-    description: "Lower the quantity or take it off the sale.",
+    description: "Lower the quantity, then try again.",
   },
   STOCK_CHANGED: {
-    title: "The stock changed while you were counting.",
+    title: "The stock changed in the meantime.",
     description: "Check the new number, then save again.",
   },
   COUNT_UNCHANGED: {

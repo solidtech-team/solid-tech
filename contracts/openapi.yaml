@@ -1747,6 +1747,115 @@ paths:
             application/problem+json:
               schema:
                 $ref: "#/components/schemas/ProblemDetail"
+  /api/v1/staff/stock/{variantId}/removals:
+    parameters:
+      - name: variantId
+        in: path
+        required: true
+        schema:
+          type: integer
+          format: int64
+    post:
+      tags: [stock]
+      operationId: recordStockRemoval
+      summary: Take units out of stock because they broke or were given away (admin only)
+      description: |
+        Saves a damaged or gift movement. A damaged unit may cut into reserved units, down to 0 on
+        hand; a gift can only use available units. Works on archived variants too.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/RecordStockRemovalRequest"
+      responses:
+        "201":
+          description: The movement that was saved.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/StockMovement"
+        "400":
+          description: Invalid quantity or blank note (code VALIDATION_FAILED), or a reason other than damaged or gift (code BAD_REQUEST).
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+        "401":
+          description: Not signed in.
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+        "403":
+          description: Signed in, but not an admin.
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+        "404":
+          description: No such variant (code NOT_FOUND).
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+        "409":
+          description: |
+            Nothing was saved. The stock on hand is no longer onHandSeen (code STOCK_CHANGED), or
+            there aren't that many units: on hand for damage, available for a gift (code
+            INSUFFICIENT_STOCK).
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+  /api/v1/staff/admin/stock/manual-changes:
+    get:
+      tags: [stock]
+      operationId: listManualStockChanges
+      summary: List count corrections, damaged units and gifts, newest first (admin only)
+      parameters:
+        - name: page
+          in: query
+          required: false
+          schema:
+            type: integer
+            format: int32
+            minimum: 0
+            default: 0
+        - name: size
+          in: query
+          required: false
+          schema:
+            type: integer
+            format: int32
+            minimum: 1
+            maximum: 50
+            default: 20
+      responses:
+        "200":
+          description: A page of manual changes, with how many were made in the last 7 days.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ManualStockChangePage"
+        "400":
+          description: Invalid paging parameters.
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+        "401":
+          description: Not signed in.
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+        "403":
+          description: Signed in, but not an admin.
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
   /api/v1/staff/session:
     get:
       tags: [session]
@@ -3139,6 +3248,81 @@ components:
           maxLength: 200
           description: Why the count differs.
           examples: ["1 missing after Sunday count"]
+    RecordStockRemovalRequest:
+      type: object
+      required: [reason, quantity, onHandSeen, note]
+      properties:
+        reason:
+          $ref: "#/components/schemas/StockRemovalReason"
+        quantity:
+          type: integer
+          format: int32
+          minimum: 1
+          description: How many units to take out of stock.
+        onHandSeen:
+          type: integer
+          format: int32
+          minimum: 0
+          description: The stock on hand the person saw when they entered the change.
+        note:
+          type: string
+          minLength: 1
+          maxLength: 200
+          description: What happened.
+          examples: ["Dropped while unboxing, left click doesn't work"]
+    StockRemovalReason:
+      type: string
+      description: Why units leave stock outside an order.
+      enum:
+        - damaged
+        - gift
+    ManualStockChange:
+      type: object
+      description: A count correction, damaged unit or gift, with the variant it changed.
+      required: [variantId, productName, isActive, movement]
+      properties:
+        variantId:
+          type: integer
+          format: int64
+        productName:
+          type: string
+          examples: [Smallwolf Mouse]
+        variantLabel:
+          type: [string, "null"]
+          description: Option values joined with ", " in option position order.
+          examples: ["Black"]
+        thumbnailUrl:
+          type: [string, "null"]
+          description: The small size of the product's thumbnail, or null when it has no photo.
+        isActive:
+          type: boolean
+          description: True when both the product and the variant are active.
+        movement:
+          $ref: "#/components/schemas/StockMovement"
+    ManualStockChangePage:
+      type: object
+      required: [items, page, size, totalItems, totalPages, recentCount]
+      properties:
+        items:
+          type: array
+          items:
+            $ref: "#/components/schemas/ManualStockChange"
+        page:
+          type: integer
+          format: int32
+        size:
+          type: integer
+          format: int32
+        totalItems:
+          type: integer
+          format: int64
+        totalPages:
+          type: integer
+          format: int32
+        recentCount:
+          type: integer
+          format: int64
+          description: Manual changes made in the last 7 days.
     StockMovementReason:
       type: string
       description: Why the stock changed.

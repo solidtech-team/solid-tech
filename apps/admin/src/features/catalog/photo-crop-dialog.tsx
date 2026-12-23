@@ -36,7 +36,7 @@ export function PhotoCropDialog({
   const [isFullSize, setIsFullSize] = useState(false);
   return (
     <Dialog open={open} onOpenChange={onOpenChange} onOpenChangeComplete={setIsFullSize}>
-      <DialogContent finalFocus={returnFocusTo}>
+      <DialogContent finalFocus={returnFocusTo} className="sm:max-w-130">
         <DialogHeader>
           <DialogTitle>Adjust photo</DialogTitle>
           <DialogDescription>Drag or zoom the photo to choose what to keep.</DialogDescription>

@@ -8,13 +8,17 @@ import com.solidtech.api.catalog.VariantStockService;
 import com.solidtech.api.platform.web.ApiException;
 import com.solidtech.api.staff.StaffService;
 import jakarta.validation.constraints.NotBlank;
+import java.time.Clock;
+import java.time.Duration;
 import java.time.Instant;
+import java.util.EnumSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.function.Function;
 import java.util.stream.Collectors;
 import org.springframework.data.domain.Page;
+import org.springframework.data.domain.PageRequest;
 import org.springframework.data.domain.Pageable;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
@@ -46,20 +50,42 @@ public class StockService {
     public record StockItemPageView(
             List<StockItemView> items, int page, int size, long totalItems, int totalPages) {}
 
+    /** A count correction, damaged unit or gift, with the variant it changed. */
+    public record ManualChangeView(VariantStockView variant, StockMovementView movement) {}
+
+    /** {@code recentCount}: manual changes in the last {@link #RECENT}. */
+    public record ManualChangePageView(
+            List<ManualChangeView> items,
+            int page,
+            int size,
+            long totalItems,
+            int totalPages,
+            long recentCount) {}
+
+    /** The changes a person makes by hand; admins see every one (business-flow, Stock ledger). */
+    private static final EnumSet<MovementReason> MANUAL_REASONS =
+            EnumSet.of(
+                    MovementReason.count_correction, MovementReason.damaged, MovementReason.gift);
+
+    private static final Duration RECENT = Duration.ofDays(7);
+
     private final ProductService productService;
     private final VariantStockService variantStockService;
     private final StaffService staffService;
     private final StockMovementRepository movementRepository;
+    private final Clock clock;
 
     StockService(
             ProductService productService,
             VariantStockService variantStockService,
             StaffService staffService,
-            StockMovementRepository movementRepository) {
+            StockMovementRepository movementRepository,
+            Clock clock) {
         this.productService = productService;
         this.variantStockService = variantStockService;
         this.staffService = staffService;
         this.movementRepository = movementRepository;
+        this.clock = clock;
     }
 
     /** Lists variants with their stock. Only an admin sees archived ones (business-flow, Stock). */
@@ -86,10 +112,10 @@ public class StockService {
     public StockMovementPageView listMovements(Long variantId, boolean isAdmin, Pageable pageable) {
         getVariant(variantId, isAdmin);
         Page<StockMovement> page =
-                movementRepository.findByVariantIdOrderByIdDesc(variantId, pageable);
+                movementRepository.findByVariantIdOrderByIdDesc(variantId, withinReach(pageable));
         return new StockMovementPageView(
                 toViews(page.getContent()),
-                page.getNumber(),
+                pageable.getPageNumber(),
                 page.getSize(),
                 page.getTotalElements(),
                 page.getTotalPages());
@@ -108,7 +134,7 @@ public class StockService {
             @NotBlank String note,
             Long staffId,
             boolean isAdmin) {
-        int onHand = lockForManualChange(variantId, onHandSeen, isAdmin);
+        int onHand = lockForManualChange(variantId, onHandSeen, isAdmin).onHand();
         if (countedQuantity == onHand) {
             throw new ApiException(
                     HttpStatus.CONFLICT,
@@ -124,20 +150,89 @@ public class StockService {
     }
 
     /**
-     * Makes every change to this variant wait its turn, then checks that the person may change it
-     * and that the number they acted on is still the current one. Returns the stock on hand.
+     * Takes units out of stock that broke or were given away, for an admin only. A damaged unit may
+     * cut into reserved units, because it is gone from the shelf either way; a gift is a choice, so
+     * it can only use available units (business-flow, Stock ledger).
      */
-    private int lockForManualChange(Long variantId, int onHandSeen, boolean isAdmin) {
+    @Transactional
+    public StockMovementView recordRemoval(
+            Long variantId,
+            MovementReason reason,
+            int quantity,
+            int onHandSeen,
+            @NotBlank String note,
+            Long staffId) {
+        if (reason != MovementReason.damaged && reason != MovementReason.gift) {
+            throw new IllegalArgumentException("Not a removal: " + reason);
+        }
+        VariantStockView variant = lockForManualChange(variantId, onHandSeen, true);
+        if (reason == MovementReason.gift && quantity > variant.available()) {
+            throw new ApiException(
+                    HttpStatus.CONFLICT,
+                    "INSUFFICIENT_STOCK",
+                    "Variant " + variantId + " has " + variant.available() + " available");
+        }
+        // More than on hand is refused by the guarded update, with the same code.
+        return record(variantId, -quantity, reason, note.strip(), staffId);
+    }
+
+    /** Every count correction, damaged unit and gift, newest first, for admins. */
+    @Transactional(readOnly = true)
+    public ManualChangePageView listManualChanges(Pageable pageable) {
+        Page<StockMovement> page =
+                movementRepository.findByReasonInOrderByCreatedAtDescIdDesc(
+                        MANUAL_REASONS, withinReach(pageable));
+        List<StockMovementView> movements = toViews(page.getContent());
+        Map<Long, VariantStockView> variantsById =
+                productService
+                        .stockByIds(
+                                movements.stream()
+                                        .map(StockMovementView::variantId)
+                                        .distinct()
+                                        .toList())
+                        .stream()
+                        .collect(
+                                Collectors.toMap(VariantStockView::variantId, Function.identity()));
+        return new ManualChangePageView(
+                movements.stream()
+                        .map(movement ->
+                                new ManualChangeView(
+                                        variantsById.get(movement.variantId()), movement))
+                        .toList(),
+                pageable.getPageNumber(),
+                page.getSize(),
+                page.getTotalElements(),
+                page.getTotalPages(),
+                movementRepository.countByReasonInAndCreatedAtGreaterThanEqual(
+                        MANUAL_REASONS, clock.instant().minus(RECENT)));
+    }
+
+    /**
+     * The same rows for a page past the last offset a database query takes: there are none, but
+     * asking for that page would fail.
+     */
+    private static Pageable withinReach(Pageable pageable) {
+        int size = pageable.getPageSize();
+        return pageable.getOffset() <= Integer.MAX_VALUE
+                ? pageable
+                : PageRequest.of(Integer.MAX_VALUE / size, size, pageable.getSort());
+    }
+
+    /**
+     * Makes every change to this variant wait its turn, then checks that the person may change it
+     * and that the number they acted on is still the current one. Returns the variant's stock.
+     */
+    private VariantStockView lockForManualChange(Long variantId, int onHandSeen, boolean isAdmin) {
         // The lock comes first: see VariantStockService.lockOnHand.
         int onHand = variantStockService.lockOnHand(variantId);
-        getVariant(variantId, isAdmin);
+        VariantStockView variant = getVariant(variantId, isAdmin);
         if (onHand != onHandSeen) {
             throw new ApiException(
                     HttpStatus.CONFLICT,
                     "STOCK_CHANGED",
                     "Variant " + variantId + " has " + onHand + " on hand, not " + onHandSeen);
         }
-        return onHand;
+        return variant;
     }
 
     /** The one place stock changes: the new stock on hand and its movement, saved together. */

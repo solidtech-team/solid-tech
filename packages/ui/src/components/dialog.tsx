@@ -51,7 +51,7 @@ function DialogContent({
       <DialogPrimitive.Popup
         data-slot="dialog-content"
         className={cn(
-          "fixed top-1/2 left-1/2 z-50 grid max-h-[calc(100dvh-2rem)] w-full max-w-[calc(100%-2rem)] -translate-x-1/2 -translate-y-1/2 gap-5 overflow-y-auto rounded-lg bg-surface-raised px-6 pt-5 pb-6 text-ink shadow-pop outline-none transition-[opacity,scale] duration-200 ease-out sm:max-w-120 data-starting-style:scale-96 data-starting-style:opacity-0 data-ending-style:scale-96 data-ending-style:opacity-0 data-ending-style:duration-150",
+          "fixed top-1/2 left-1/2 z-50 grid max-h-[calc(100dvh-2rem)] w-full max-w-[calc(100%-2rem)] -translate-x-1/2 -translate-y-1/2 gap-5 overflow-y-auto scroll-pb-36 rounded-lg sm:scroll-pb-24 bg-surface-raised px-6 pt-5 pb-6 text-ink shadow-pop outline-none transition-[opacity,scale] duration-200 ease-out sm:max-w-120 data-starting-style:scale-96 data-starting-style:opacity-0 data-ending-style:scale-96 data-ending-style:opacity-0 data-ending-style:duration-150",
           className,
         )}
         {...props}
@@ -96,7 +96,9 @@ function DialogFooter({
     <div
       data-slot="dialog-footer"
       className={cn(
-        "-mx-6 -mb-6 flex flex-col-reverse gap-2 rounded-b-lg border-t border-line px-6 py-4 sm:flex-row sm:justify-end",
+        // Stays in view while a long dialog scrolls, so Save can always be reached; -bottom-6 undoes
+        // the dialog's bottom padding, as -mb-6 does.
+        "sticky -bottom-6 -mx-6 -mb-6 flex flex-col-reverse gap-2 rounded-b-lg border-t border-line bg-surface-raised px-6 py-4 sm:flex-row sm:justify-end",
         className,
       )}
       {...props}

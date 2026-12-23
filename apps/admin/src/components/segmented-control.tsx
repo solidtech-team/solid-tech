@@ -1,21 +1,21 @@
-import type { ChinaPlatform } from "@solid-tech/api-client";
 import { useRef, type KeyboardEvent } from "react";
-import { CHINA_PLATFORM_OPTIONS } from "@/features/receiving/platform-labels";
 import { cn } from "@/lib/utils";
 
 // DESIGN.md "Screen patterns > Segmented control":
 // surface-sunken with a line border, md radius, padding 4. Segments 36px, sm radius,
 // label ink-muted; selected surface-raised + ink + shadow-border. radiogroup, arrow keys.
-export function PlatformSegmentedControl({
+export function SegmentedControl<Value extends string>({
   id,
+  options,
   value,
   onChange,
   disabled,
   labelledBy,
 }: {
   id?: string;
-  value: ChinaPlatform;
-  onChange: (next: ChinaPlatform) => void;
+  options: ReadonlyArray<{ value: Value; label: string }>;
+  value: Value;
+  onChange: (next: Value) => void;
   disabled?: boolean;
   labelledBy?: string;
 }) {
@@ -23,17 +23,17 @@ export function PlatformSegmentedControl({
 
   const handleKeyDown = (event: KeyboardEvent<HTMLButtonElement>, index: number) => {
     if (disabled) return;
-    if (event.key === "ArrowRight" || event.key === "ArrowDown") {
-      event.preventDefault();
-      const nextIndex = (index + 1) % CHINA_PLATFORM_OPTIONS.length;
-      onChange(CHINA_PLATFORM_OPTIONS[nextIndex].value);
-      buttonRefs.current[nextIndex]?.focus();
-    } else if (event.key === "ArrowLeft" || event.key === "ArrowUp") {
-      event.preventDefault();
-      const prevIndex = (index - 1 + CHINA_PLATFORM_OPTIONS.length) % CHINA_PLATFORM_OPTIONS.length;
-      onChange(CHINA_PLATFORM_OPTIONS[prevIndex].value);
-      buttonRefs.current[prevIndex]?.focus();
-    }
+    const step =
+      event.key === "ArrowRight" || event.key === "ArrowDown"
+        ? 1
+        : event.key === "ArrowLeft" || event.key === "ArrowUp"
+          ? -1
+          : 0;
+    if (step === 0) return;
+    event.preventDefault();
+    const nextIndex = (index + step + options.length) % options.length;
+    onChange(options[nextIndex].value);
+    buttonRefs.current[nextIndex]?.focus();
   };
 
   return (
@@ -44,7 +44,7 @@ export function PlatformSegmentedControl({
       aria-disabled={disabled || undefined}
       className="flex gap-1 rounded-md border border-line bg-surface-sunken p-1"
     >
-      {CHINA_PLATFORM_OPTIONS.map((option, index) => {
+      {options.map((option, index) => {
         const selected = option.value === value;
         return (
           <button

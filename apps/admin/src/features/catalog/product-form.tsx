@@ -51,12 +51,13 @@ import {
 } from "@solid-tech/ui/components/field";
 import { Input } from "@solid-tech/ui/components/input";
 import { Select } from "@solid-tech/ui/components/select";
+import { Skeleton } from "@solid-tech/ui/components/skeleton";
 import { toast, toastNotice } from "@solid-tech/ui/components/sonner";
 import { Textarea } from "@solid-tech/ui/components/textarea";
 import { useQueryClient } from "@tanstack/react-query";
-import { Link, useNavigate } from "@tanstack/react-router";
+import { Link, useBlocker, useNavigate } from "@tanstack/react-router";
 import { ArchiveIcon, ArrowLeftIcon, FolderIcon } from "lucide-react";
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState, type FormEvent, type ReactNode } from "react";
 import { useForm } from "react-hook-form";
 import * as z from "zod";
 import {
@@ -71,10 +72,12 @@ import {
   type VariantRowDraft,
 } from "@/features/catalog/product-options-editor";
 import { ProductPhotosCard } from "@/features/catalog/product-photos-card";
-import type { PhotoChanges } from "@/features/catalog/save-photos";
+import { hasPhotoChanges, type PhotoChanges } from "@/features/catalog/save-photos";
 import { savePhotosInBackground } from "@/features/catalog/save-photos-in-background";
 import { slugPreview } from "@/features/catalog/slug-preview";
 import { useProductPhotos } from "@/features/catalog/use-product-photos";
+import { useMediaQuery } from "@/lib/use-media-query";
+import { cn } from "@/lib/utils";
 
 const moneyError = "Enter a USD amount like 12.50.";
 
@@ -196,9 +199,28 @@ function useSavePhotos() {
     });
 }
 
+/**
+ * Goes back to Products once a save succeeded, without asking "Leave without saving?" (nothing is
+ * lost). Only while the page that saved is still open: if the admin left during the save, they may
+ * be typing on another form by now.
+ */
+function useBackToProductsAfterSave() {
+  const navigate = useNavigate();
+  const isOpen = useRef(false);
+  useEffect(() => {
+    isOpen.current = true;
+    return () => {
+      isOpen.current = false;
+    };
+  }, []);
+  return async () => {
+    if (isOpen.current) await navigate({ to: "/products", ignoreBlocker: true });
+  };
+}
+
 export function CreateProductPage() {
   const queryClient = useQueryClient();
-  const navigate = useNavigate();
+  const backToProducts = useBackToProductsAfterSave();
   const savePhotos = useSavePhotos();
 
   const createMutation = useCreateProduct({
@@ -211,7 +233,8 @@ export function CreateProductPage() {
           queryClient.invalidateQueries({ queryKey: getSearchAdminVariantsQueryKey() }),
           queryClient.invalidateQueries({ queryKey: getListStockQueryKey() }),
         ]);
-        await navigate({ to: "/products" });
+        // Awaited, so Save stays off ("Saving…") until Products has opened.
+        await backToProducts();
       },
     },
   });
@@ -241,9 +264,16 @@ export function CreateProductPage() {
   );
 }
 
-export function EditProductPage({ productId }: { productId: number }) {
+export function EditProductPage({
+  productId,
+  whereWeBuy,
+}: {
+  productId: number;
+  /** "Where we buy it", which saves on its own: the page puts it in the side column. */
+  whereWeBuy?: ReactNode;
+}) {
   const queryClient = useQueryClient();
-  const navigate = useNavigate();
+  const backToProducts = useBackToProductsAfterSave();
   const savePhotos = useSavePhotos();
 
   // Two views of one request. Photos still uploading reload the product when they finish, and the
@@ -275,7 +305,8 @@ export function EditProductPage({ productId }: { productId: number }) {
     mutation: {
       onSuccess: async () => {
         await invalidateProductCaches();
-        await navigate({ to: "/products" });
+        // Awaited, so Save stays off ("Saving…") until Products has opened.
+        await backToProducts();
       },
     },
   });
@@ -313,16 +344,7 @@ export function EditProductPage({ productId }: { productId: number }) {
     );
   }
 
-  if (productQuery.isPending || categoriesQuery.isPending) {
-    return (
-      <div className="flex w-full max-w-3xl flex-col gap-4">
-        <BackToProducts />
-        <Card>
-          <CardContent className="py-8 type-body-sm text-ink-muted">Loading product…</CardContent>
-        </Card>
-      </div>
-    );
-  }
+  if (productQuery.isPending || categoriesQuery.isPending) return <ProductFormSkeleton />;
 
   if (productQuery.isError || categoriesQuery.isError) {
     const notice = problemNotice(productQuery.isError ? productQuery.error : categoriesQuery.error);
@@ -360,6 +382,7 @@ export function EditProductPage({ productId }: { productId: number }) {
       product={productQuery.data}
       savedPhotos={photosQuery.data}
       initialCategories={categoriesQuery.data}
+      whereWeBuy={whereWeBuy}
       isPending={updateMutation.isPending}
       isArchivingProduct={archiveMutation.isPending}
       isUnarchivingProduct={unarchiveMutation.isPending}
@@ -496,6 +519,7 @@ function ProductFormLayout({
   product,
   savedPhotos,
   initialCategories,
+  whereWeBuy,
   isPending,
   isArchivingProduct = false,
   isUnarchivingProduct = false,
@@ -508,6 +532,7 @@ function ProductFormLayout({
   product?: ProductDetails;
   savedPhotos?: ProductPhotos;
   initialCategories?: Category[];
+  whereWeBuy?: ReactNode;
   isPending: boolean;
   isArchivingProduct?: boolean;
   isUnarchivingProduct?: boolean;
@@ -632,6 +657,36 @@ function ProductFormLayout({
   }, [isEditing, product]);
 
   const hydratedProductVariants = useMemo(() => hydrateVariants(product), [product]);
+
+  // Save is enabled only when something changed, and leaving with changes asks first.
+  const savedDraft = useMemo(
+    () => draftKey(hydrateOptions(product), hydrateVariants(product)),
+    [product],
+  );
+  const hasChanges =
+    form.formState.isDirty ||
+    draftKey(options, variantRows) !== savedDraft ||
+    Object.values(valueDrafts).some((draft) => draft.trim() !== "") ||
+    hasPhotoChanges(photos.changes) ||
+    isPreparingPhotos;
+  // While a save runs this still asks, as the save can fail. A link within the page (the skip
+  // link) doesn't leave it, so it doesn't ask.
+  const leave = useBlocker({
+    shouldBlockFn: ({ current, next }) => hasChanges && current.pathname !== next.pathname,
+    enableBeforeUnload: () => hasChanges,
+    withResolver: true,
+  });
+
+  const isWide = useMediaQuery("(min-width: 80rem)");
+  const [headerSentinel, isHeaderStuck] = useIsStuck();
+  const formRef = useRef<HTMLFormElement>(null);
+  // A notice isn't about a field and keeps the focus on Save, so bring it into view instead.
+  useEffect(() => {
+    if (!summary.notice) return;
+    formRef.current
+      ?.querySelector('[data-slot="error-summary"]')
+      ?.scrollIntoView({ block: "nearest" });
+  }, [summary.notice]);
 
   const syncVariants = (nextOptions: OptionDraft[], previousRows: VariantRowDraft[]) => {
     const resolvedOptions = attachRestoredOptionKeyIds(nextOptions, product?.options ?? []);
@@ -908,15 +963,264 @@ function ProductFormLayout({
     );
   });
 
+  // Warranty and delivery fee share label, input and hint rows, and an error row once one has
+  // an error; an empty row would still leave its gap.
+  const feeFieldRows =
+    errors.warrantyDays || errors.flatDeliveryFee ? "md:row-span-4" : "md:row-span-3";
+
+  const detailsCard = (
+    <Card>
+      <CardHeader>
+        <CardTitle>Details</CardTitle>
+      </CardHeader>
+      <CardContent>
+        {/* From xl: the short fields on the left, the web address and description on the right. */}
+        <div className="grid gap-4 xl:grid-cols-2">
+          <FieldGroup>
+            <Field data-invalid={!!errors.name}>
+              <FieldLabel htmlFor="product-name">Name</FieldLabel>
+              <Input
+                id="product-name"
+                placeholder="Smallwolf Mouse"
+                autoComplete="off"
+                aria-invalid={!!errors.name}
+                {...form.register("name")}
+              />
+              <FieldDescription>Brand first, as customers search for it.</FieldDescription>
+              <FieldError errors={[errors.name]} />
+            </Field>
+
+            <Field data-invalid={!!errors.categoryId} data-disabled={noActiveCategories}>
+              <FieldLabel htmlFor="product-category">Category</FieldLabel>
+              <Select
+                id="product-category"
+                disabled={categoriesLoading || noActiveCategories}
+                aria-invalid={!!errors.categoryId}
+                {...form.register("categoryId")}
+              >
+                <option value="">
+                  {categoriesLoading ? "Loading categories…" : "Pick a category"}
+                </option>
+                {categoryOptions.map((option) => (
+                  <option key={option.id} value={String(option.id)}>
+                    {option.label}
+                  </option>
+                ))}
+              </Select>
+              <FieldDescription>
+                {selectedCategoryArchived
+                  ? "This category is archived. Pick an active one to move it."
+                  : "Only active categories are shown."}
+              </FieldDescription>
+              <FieldError errors={[errors.categoryId]} />
+            </Field>
+
+            {/* Side by side, each field's label, input, hint and error share a row with the
+                other's, so a label that wraps to two lines doesn't push its input down. */}
+            <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
+              <Field
+                data-invalid={!!errors.warrantyDays}
+                className={cn("md:grid md:grid-rows-subgrid", feeFieldRows)}
+              >
+                <FieldLabel htmlFor="product-warranty-days" className="md:self-end">
+                  Warranty (days)
+                </FieldLabel>
+                <Input
+                  id="product-warranty-days"
+                  inputMode="numeric"
+                  placeholder="7"
+                  autoComplete="off"
+                  aria-invalid={!!errors.warrantyDays}
+                  {...form.register("warrantyDays")}
+                />
+                <FieldDescription>Use 0 for accessories without a warranty.</FieldDescription>
+                <FieldError errors={[errors.warrantyDays]} />
+              </Field>
+
+              <Field
+                data-invalid={!!errors.flatDeliveryFee}
+                className={cn("md:grid md:grid-rows-subgrid", feeFieldRows)}
+              >
+                <FieldLabel htmlFor="product-flat-delivery-fee" className="md:self-end">
+                  Flat delivery fee, USD (Optional)
+                </FieldLabel>
+                <Input
+                  id="product-flat-delivery-fee"
+                  inputMode="decimal"
+                  placeholder="2.00"
+                  autoComplete="off"
+                  aria-invalid={!!errors.flatDeliveryFee}
+                  {...form.register("flatDeliveryFee")}
+                />
+                <FieldDescription>
+                  Leave blank to use the delivery method fee instead.
+                </FieldDescription>
+                <FieldError errors={[errors.flatDeliveryFee]} />
+              </Field>
+            </div>
+          </FieldGroup>
+          <FieldGroup>
+            <Field>
+              <FieldLabel htmlFor="product-slug-preview">Web address</FieldLabel>
+              <output
+                id="product-slug-preview"
+                className="flex min-h-control-md items-center rounded-md bg-surface-sunken px-3 py-2 type-body-sm"
+              >
+                <span className="min-w-0 wrap-anywhere">
+                  <span className="text-ink-muted">/p/</span>
+                  <span className="font-semibold text-ink">{displayedSlug}</span>
+                </span>
+              </output>
+              <FieldDescription>
+                {isEditing
+                  ? "Renaming a product keeps its web address, so existing links don’t break."
+                  : "Made from the name. If another product already uses it, a number is added."}
+              </FieldDescription>
+            </Field>
+
+            <Field data-invalid={!!errors.description}>
+              <FieldLabel htmlFor="product-description">Description (Optional)</FieldLabel>
+              <Textarea
+                id="product-description"
+                placeholder="Key specs, box contents and compatibility notes."
+                aria-invalid={!!errors.description}
+                {...form.register("description")}
+              />
+              <FieldError errors={[errors.description]} />
+            </Field>
+          </FieldGroup>
+        </div>
+      </CardContent>
+    </Card>
+  );
+
+  const photosCard = <ProductPhotosCard photos={photos} />;
+
+  const optionsCards = enableOptionsEditor && (
+    <ProductOptionsEditor
+      options={options}
+      variants={variantRows}
+      optionsCardError={optionsCardError}
+      optionErrors={optionErrors}
+      stockValueErrors={stockValueErrors}
+      variantErrors={variantErrors}
+      valueDrafts={valueDrafts}
+      valueDraftErrors={valueDraftErrors}
+      lockedOptionIds={lockedOptionIds}
+      lockedValuesByOptionId={lockedValuesByOptionId}
+      isEditing={isEditing}
+      isProductArchived={isEditing && !product.isActive}
+      hasExistingStock={hasExistingStock}
+      isLegacyOptionless={isLegacyOptionless}
+      extraArchivedVariants={extraArchivedVariants}
+      onAddOption={handleAddOption}
+      onRenameOption={handleRenameOption}
+      onRemoveOption={handleRemoveOption}
+      onChangeValueDraft={handleChangeValueDraft}
+      onCommitValueDraft={handleCommitValueDraft}
+      onRemoveValue={handleRemoveValue}
+      onChangeExistingStockValue={handleChangeExistingStockValue}
+      onChangeVariantPrice={handleChangeVariantPrice}
+      onToggleVariantArchived={isEditing ? handleToggleVariantArchived : undefined}
+    />
+  );
+
+  // Archiving reloads the product, which would replace unsaved changes, so it waits for Save.
+  const archiveAction = isEditing && product.isActive && onArchiveProduct && (
+    <div className="flex flex-wrap items-center gap-3">
+      <Button
+        type="button"
+        variant="secondary"
+        disabled={isArchivingProduct || isPending || hasChanges}
+        focusableWhenDisabled
+        onClick={() => setArchiveDialogOpen(true)}
+      >
+        Archive product
+      </Button>
+      {hasChanges && <p className="type-body-sm text-ink-muted">Save your changes first.</p>}
+    </div>
+  );
+
+  const isSaveDisabled = !hasChanges || isPending || noActiveCategories || isPreparingPhotos;
+  // Shown beside the pinned Save on phones (DESIGN.md "Main column and side panel").
+  const saveOffReason = isPending
+    ? undefined
+    : noActiveCategories
+      ? "Add a category first"
+      : isPreparingPhotos
+        ? "Preparing photos…"
+        : !hasChanges
+          ? "No changes yet"
+          : undefined;
+
   return (
-    <div className="flex w-full max-w-3xl flex-col gap-4">
-      <header className="flex flex-col gap-3">
+    // The form holds the whole page, "Where we buy it" too: it ignores submits from forms inside
+    // it, such as a link dialog's, which React passes up through the dialog's portal.
+    <form
+      ref={formRef}
+      id="product-form"
+      noValidate
+      onSubmit={(event: FormEvent<HTMLFormElement>) => {
+        if (event.target !== event.currentTarget) return;
+        // Save stays focusable while it can't be used, so Enter in a field still lands here.
+        if (isSaveDisabled) return event.preventDefault();
+        void submitForm(event);
+      }}
+      className="flex flex-col gap-4"
+    >
+      <div className="relative">
         <BackToProducts />
-        <div className="flex flex-wrap items-center gap-2">
-          <h1 className="type-page-title text-balance text-ink">
+        {/* Where the header starts to stick: from then on it has a line under it. */}
+        <div
+          ref={headerSentinel}
+          aria-hidden="true"
+          className="absolute inset-x-0 -bottom-4 h-px"
+        />
+      </div>
+
+      {/* From lg the header sticks, with Cancel and Save. Below lg, Save is pinned to the bottom of
+          the screen instead and the tab bar hides; the back link above is the way to cancel. */}
+      <header
+        data-slot="form-header"
+        className={cn(
+          "-mx-4 flex items-center justify-between gap-4 border-b border-transparent bg-surface-sunken px-4 md:-mx-8 md:px-8 lg:sticky lg:top-0 lg:z-10 lg:min-h-topbar lg:py-2",
+          isHeaderStuck && "lg:border-line",
+        )}
+      >
+        <div className="flex min-w-0 flex-wrap items-center gap-2">
+          <h1 className="type-page-title text-balance wrap-anywhere text-ink">
             {isEditing ? `Edit ${product.name}` : "New product"}
           </h1>
           {isEditing && !product.isActive && <Badge tone="neutral">Archived</Badge>}
+        </div>
+        <div
+          data-slot="pinned-actions"
+          className="fixed inset-x-0 bottom-0 z-30 bg-surface-raised pb-safe shadow-sheet lg:static lg:z-auto lg:shrink-0 lg:bg-transparent lg:pb-0 lg:shadow-none"
+        >
+          <div className="flex items-center gap-3 px-4 py-3 lg:gap-2 lg:p-0">
+            {saveOffReason && (
+              <p className="min-w-0 flex-1 type-body-sm text-ink-muted lg:hidden">
+                {saveOffReason}
+              </p>
+            )}
+            <Link
+              to="/products"
+              className={cn(buttonVariants({ variant: "secondary" }), "hidden lg:inline-flex")}
+            >
+              Cancel
+            </Link>
+            <Button
+              type="submit"
+              disabled={isSaveDisabled}
+              focusableWhenDisabled
+              className={cn(
+                "max-lg:active:not-disabled:not-aria-disabled:scale-98 lg:w-auto",
+                saveOffReason === undefined && "w-full",
+              )}
+            >
+              {isPending ? "Saving…" : isEditing ? "Save changes" : "Save product"}
+            </Button>
+          </div>
         </div>
       </header>
 
@@ -929,16 +1233,20 @@ function ProductFormLayout({
             stay intact.
           </CalloutDescription>
           {onUnarchiveProduct && (
-            <CalloutActions>
+            <CalloutActions className="flex-wrap items-center">
               <Button
                 type="button"
                 variant="secondary"
                 size="sm"
-                disabled={isUnarchivingProduct}
+                disabled={isUnarchivingProduct || hasChanges}
+                focusableWhenDisabled
                 onClick={onUnarchiveProduct}
               >
                 {isUnarchivingProduct ? "Unarchiving…" : "Unarchive product"}
               </Button>
+              {hasChanges && (
+                <p className="type-body-sm text-ink-muted">Save your changes first.</p>
+              )}
             </CalloutActions>
           )}
         </Callout>
@@ -963,183 +1271,66 @@ function ProductFormLayout({
         </Callout>
       )}
 
-      <form noValidate onSubmit={submitForm} className="flex flex-col gap-4">
-        <ErrorSummary {...summary}>
-          {summary.notice?.kind === "offline" && (
-            <Button
-              type="button"
-              variant="secondary"
-              size="sm"
-              disabled={isPreparingPhotos}
-              onClick={() => void submitForm()}
-            >
-              Try again
-            </Button>
-          )}
-        </ErrorSummary>
-
-        <Card>
-          <CardHeader>
-            <CardTitle>Details</CardTitle>
-          </CardHeader>
-          <CardContent>
-            <FieldGroup>
-              <Field data-invalid={!!errors.name}>
-                <FieldLabel htmlFor="product-name">Name</FieldLabel>
-                <Input
-                  id="product-name"
-                  placeholder="Smallwolf Mouse"
-                  autoComplete="off"
-                  aria-invalid={!!errors.name}
-                  {...form.register("name")}
-                />
-                <FieldDescription>Brand first, as customers search for it.</FieldDescription>
-                <FieldError errors={[errors.name]} />
-              </Field>
-
-              <Field>
-                <FieldLabel htmlFor="product-slug-preview">Web address</FieldLabel>
-                <output
-                  id="product-slug-preview"
-                  className="flex min-h-control-md items-center rounded-md bg-surface-sunken px-3 type-body-sm"
-                >
-                  <span className="text-ink-muted">/p/</span>
-                  <span className="font-semibold text-ink">{displayedSlug}</span>
-                </output>
-                <FieldDescription>
-                  {isEditing
-                    ? "Renaming a product keeps its web address, so existing links don’t break."
-                    : "Made from the name. If another product already uses it, a number is added."}
-                </FieldDescription>
-              </Field>
-
-              <Field data-invalid={!!errors.categoryId} data-disabled={noActiveCategories}>
-                <FieldLabel htmlFor="product-category">Category</FieldLabel>
-                <Select
-                  id="product-category"
-                  disabled={categoriesLoading || noActiveCategories}
-                  aria-invalid={!!errors.categoryId}
-                  {...form.register("categoryId")}
-                >
-                  <option value="">
-                    {categoriesLoading ? "Loading categories…" : "Pick a category"}
-                  </option>
-                  {categoryOptions.map((option) => (
-                    <option key={option.id} value={String(option.id)}>
-                      {option.label}
-                    </option>
-                  ))}
-                </Select>
-                <FieldDescription>
-                  {selectedCategoryArchived
-                    ? "This category is archived. Pick an active one to move it."
-                    : "Only active categories are shown."}
-                </FieldDescription>
-                <FieldError errors={[errors.categoryId]} />
-              </Field>
-
-              <Field data-invalid={!!errors.description}>
-                <FieldLabel htmlFor="product-description">Description (Optional)</FieldLabel>
-                <Textarea
-                  id="product-description"
-                  placeholder="Key specs, box contents and compatibility notes."
-                  aria-invalid={!!errors.description}
-                  {...form.register("description")}
-                />
-                <FieldError errors={[errors.description]} />
-              </Field>
-
-              <div className="grid grid-cols-1 gap-6 md:grid-cols-2">
-                <Field data-invalid={!!errors.warrantyDays}>
-                  <FieldLabel htmlFor="product-warranty-days">Warranty (days)</FieldLabel>
-                  <Input
-                    id="product-warranty-days"
-                    inputMode="numeric"
-                    placeholder="7"
-                    autoComplete="off"
-                    aria-invalid={!!errors.warrantyDays}
-                    {...form.register("warrantyDays")}
-                  />
-                  <FieldDescription>Use 0 for accessories without a warranty.</FieldDescription>
-                  <FieldError errors={[errors.warrantyDays]} />
-                </Field>
-
-                <Field data-invalid={!!errors.flatDeliveryFee}>
-                  <FieldLabel htmlFor="product-flat-delivery-fee">
-                    Flat delivery fee, USD (Optional)
-                  </FieldLabel>
-                  <Input
-                    id="product-flat-delivery-fee"
-                    inputMode="decimal"
-                    placeholder="2.00"
-                    autoComplete="off"
-                    aria-invalid={!!errors.flatDeliveryFee}
-                    {...form.register("flatDeliveryFee")}
-                  />
-                  <FieldDescription>
-                    Leave blank to use the delivery method fee instead.
-                  </FieldDescription>
-                  <FieldError errors={[errors.flatDeliveryFee]} />
-                </Field>
-              </div>
-            </FieldGroup>
-          </CardContent>
-        </Card>
-
-        <ProductPhotosCard photos={photos} />
-
-        {enableOptionsEditor && (
-          <ProductOptionsEditor
-            options={options}
-            variants={variantRows}
-            optionsCardError={optionsCardError}
-            optionErrors={optionErrors}
-            stockValueErrors={stockValueErrors}
-            variantErrors={variantErrors}
-            valueDrafts={valueDrafts}
-            valueDraftErrors={valueDraftErrors}
-            lockedOptionIds={lockedOptionIds}
-            lockedValuesByOptionId={lockedValuesByOptionId}
-            isEditing={isEditing}
-            isProductArchived={isEditing && !product.isActive}
-            hasExistingStock={hasExistingStock}
-            isLegacyOptionless={isLegacyOptionless}
-            extraArchivedVariants={extraArchivedVariants}
-            onAddOption={handleAddOption}
-            onRenameOption={handleRenameOption}
-            onRemoveOption={handleRemoveOption}
-            onChangeValueDraft={handleChangeValueDraft}
-            onCommitValueDraft={handleCommitValueDraft}
-            onRemoveValue={handleRemoveValue}
-            onChangeExistingStockValue={handleChangeExistingStockValue}
-            onChangeVariantPrice={handleChangeVariantPrice}
-            onToggleVariantArchived={isEditing ? handleToggleVariantArchived : undefined}
-          />
+      <ErrorSummary {...summary}>
+        {summary.notice?.kind === "offline" && (
+          <Button
+            type="button"
+            variant="secondary"
+            size="sm"
+            disabled={isPreparingPhotos}
+            onClick={() => void submitForm()}
+          >
+            Try again
+          </Button>
         )}
+      </ErrorSummary>
 
-        <div className="flex flex-wrap items-center justify-between gap-3">
-          <div>
-            {isEditing && product.isActive && onArchiveProduct && (
-              <Button
-                type="button"
-                variant="secondary"
-                disabled={isArchivingProduct || isPending}
-                onClick={() => setArchiveDialogOpen(true)}
-              >
-                Archive product
-              </Button>
-            )}
+      {/* From xl: Details and Options in the main column, Photos and Where we buy it beside them.
+          Below xl one column in the order the handoff gives. Chosen in React rather than CSS, so
+          the order a keyboard goes through is the order on the screen. */}
+      {isWide ? (
+        <div className="grid grid-cols-[minmax(0,1fr)_var(--spacing-side-panel)] items-start gap-4">
+          <div className="flex min-w-0 flex-col gap-4">
+            {detailsCard}
+            {optionsCards}
+            {archiveAction}
           </div>
-          <div className="flex flex-wrap justify-end gap-3">
-            <Link to="/products" className={buttonVariants({ variant: "secondary" })}>
-              Cancel
-            </Link>
-            <Button type="submit" disabled={isPending || noActiveCategories || isPreparingPhotos}>
-              {isPending ? "Saving…" : isEditing ? "Save changes" : "Save product"}
-            </Button>
+          <div className="flex min-w-0 flex-col gap-4">
+            {photosCard}
+            {whereWeBuy}
           </div>
         </div>
-      </form>
+      ) : (
+        <>
+          {detailsCard}
+          {photosCard}
+          {optionsCards}
+          {whereWeBuy}
+          {archiveAction}
+        </>
+      )}
+
+      <Dialog
+        open={leave.status === "blocked"}
+        onOpenChange={(open) => {
+          if (!open) leave.reset?.();
+        }}
+      >
+        <DialogContent role="alertdialog">
+          <DialogHeader>
+            <DialogTitle>Leave without saving?</DialogTitle>
+            <DialogDescription>The changes you made on this page will be lost.</DialogDescription>
+          </DialogHeader>
+          <DialogFooter>
+            <Button type="button" variant="secondary" onClick={() => leave.reset?.()}>
+              Stay
+            </Button>
+            <Button type="button" variant="danger" onClick={() => leave.proceed?.()}>
+              Leave
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
 
       {isEditing && onArchiveProduct && (
         <Dialog
@@ -1183,7 +1374,7 @@ function ProductFormLayout({
           </DialogContent>
         </Dialog>
       )}
-    </div>
+    </form>
   );
 }
 
@@ -1213,6 +1404,51 @@ function ProductLoadCallout({ title, description }: { title: string; description
           </Link>
         </CalloutActions>
       </Callout>
+    </div>
+  );
+}
+
+/** What the options and variants say, to tell whether the admin changed them. */
+function draftKey(options: OptionDraft[], variants: VariantRowDraft[]): string {
+  return JSON.stringify([
+    options.map((opt) => [opt.name, opt.values, opt.existingStockValue ?? null]),
+    variants.map((row) => [row.key, row.price, Boolean(row.isArchived)]),
+  ]);
+}
+
+/** Whether the element after the returned ref has scrolled up to the top and sticks there. */
+function useIsStuck() {
+  const sentinel = useRef<HTMLDivElement>(null);
+  const [isStuck, setIsStuck] = useState(false);
+  useEffect(() => {
+    const element = sentinel.current;
+    if (!element || typeof IntersectionObserver === "undefined") return;
+    const observer = new IntersectionObserver(([entry]) => setIsStuck(!entry.isIntersecting));
+    observer.observe(element);
+    return () => observer.disconnect();
+  }, []);
+  return [sentinel, isStuck] as const;
+}
+
+/** The edit page's first load (DESIGN.md "Skeleton"): the header, then two cards. */
+function ProductFormSkeleton() {
+  return (
+    <div className="flex flex-col gap-4">
+      <BackToProducts />
+      <div className="appear-late flex flex-col gap-4">
+        <p role="status" className="sr-only">
+          Loading product…
+        </p>
+        <div aria-hidden="true" className="flex flex-col gap-4">
+          <div className="flex items-center lg:min-h-topbar lg:py-2">
+            <Skeleton className="h-8 w-2/5" />
+          </div>
+          <div className="grid items-start gap-4 xl:grid-cols-[minmax(0,1fr)_var(--spacing-side-panel)]">
+            <Skeleton className="h-96 rounded-lg" />
+            <Skeleton className="h-80 rounded-lg" />
+          </div>
+        </div>
+      </div>
     </div>
   );
 }

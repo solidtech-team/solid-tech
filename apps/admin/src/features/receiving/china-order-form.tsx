@@ -43,9 +43,9 @@ import { useState } from "react";
 import { Controller, useFieldArray, useForm, useWatch } from "react-hook-form";
 import * as z from "zod";
 import { FigureItem, FigureStrip } from "@/components/figure-strip";
+import { SegmentedControl } from "@/components/segmented-control";
 import { CnyTopupDialog } from "@/features/receiving/cny-topup-dialog";
-import { formatDisplayUrl } from "@/features/receiving/platform-labels";
-import { PlatformSegmentedControl } from "@/features/receiving/platform-segmented-control";
+import { CHINA_PLATFORM_OPTIONS, formatDisplayUrl } from "@/features/receiving/platform-labels";
 import { formatCny, formatUsd } from "@/lib/format";
 
 const MONEY_PATTERN = /^\d{1,8}(\.\d{1,2})?$/;
@@ -367,9 +367,10 @@ export function ChinaOrderForm({
                   control={form.control}
                   name="platform"
                   render={({ field }) => (
-                    <PlatformSegmentedControl
+                    <SegmentedControl
                       id="china-order-platform"
                       labelledBy="china-order-platform-label"
+                      options={CHINA_PLATFORM_OPTIONS}
                       value={field.value}
                       onChange={handlePlatformChange}
                       disabled={isSubmitting || isEditing}

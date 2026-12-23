@@ -1,6 +1,5 @@
-import { Link } from "@tanstack/react-router";
 import type { ReactNode, Ref } from "react";
-import { cn } from "@/lib/utils";
+import { PageTab } from "@/components/page-tab";
 
 // Shared Settings / Staff header + underline page tabs (DESIGN.md "Screen patterns > Tabs").
 export function SettingsHeader({
@@ -31,43 +30,9 @@ export function SettingsHeader({
         aria-label="Settings pages"
         className="flex gap-1 overflow-x-auto overflow-y-hidden border-b border-line"
       >
-        <SettingsTab to="/settings" label="Store rules" exact />
-        <SettingsTab to="/staff" label="Staff" count={staffCount} />
+        <PageTab to="/settings" label="Store rules" exact />
+        <PageTab to="/staff" label="Staff" count={staffCount} />
       </nav>
     </header>
-  );
-}
-
-function SettingsTab({
-  to,
-  label,
-  count,
-  exact,
-}: {
-  to: "/settings" | "/staff";
-  label: string;
-  count?: number;
-  exact?: boolean;
-}) {
-  return (
-    <Link
-      to={to}
-      activeOptions={exact ? { exact: true } : undefined}
-      className={cn(
-        "relative inline-flex h-tap-target shrink-0 items-center gap-1 px-3 type-label whitespace-nowrap no-underline transition-control",
-        "after:absolute after:inset-x-0 after:bottom-0 after:h-0.5 after:rounded-full after:bg-primary after:transition-opacity",
-      )}
-      activeProps={{
-        className: "text-ink after:opacity-100",
-      }}
-      inactiveProps={{
-        className: "text-ink-muted hover:text-ink after:opacity-0",
-      }}
-    >
-      <span>{label}</span>
-      {count !== undefined && (
-        <span className="font-medium text-ink-muted tabular-nums">{count}</span>
-      )}
-    </Link>
   );
 }

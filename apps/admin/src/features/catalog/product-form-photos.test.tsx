@@ -70,6 +70,8 @@ let product: ProductDetail;
 /** Every change sent to the API, in order. */
 let changes: string[];
 let createAnswer: () => Response;
+/** Answers PATCH /products/7 when set, for a save that is slow or fails. */
+let updateAnswer: (() => Promise<Response>) | undefined;
 let offline: boolean;
 let queryClient: QueryClient;
 let unmount = () => {};
@@ -79,6 +81,7 @@ beforeEach(() => {
   product = savedProduct;
   changes = [];
   createAnswer = () => Response.json(savedProduct, { status: 201 });
+  updateAnswer = undefined;
   offline = false;
   vi.stubGlobal(
     "URL",
@@ -89,6 +92,7 @@ beforeEach(() => {
     const method = init?.method ?? "GET";
     if (method !== "GET") changes.push(`${method} ${path}`);
     if (offline && method !== "GET") return Promise.reject(new TypeError("Failed to fetch"));
+    if (method === "PATCH" && updateAnswer) return updateAnswer();
     return Promise.resolve(answer(method, path));
   });
 });
@@ -144,6 +148,8 @@ const button = (label: string) =>
     (element) => element.textContent?.trim() === label,
   );
 const saveButton = () => document.querySelector<HTMLButtonElement>("button[type=submit]")!;
+// Save stays focusable while it can't be used, so it says so with aria-disabled.
+const canSave = () => saveButton().getAttribute("aria-disabled") !== "true";
 const save = () => act(async () => saveButton().click());
 
 async function fill(id: string, value: string) {
@@ -207,7 +213,7 @@ describe("photos in the product form", () => {
     );
     expect(changes).toEqual(["POST /products"]);
     expect(router.state.location.pathname).toBe("/products/new");
-    expect(document.querySelector('[aria-label="Options for photo 1"]')).not.toBeNull();
+    expect(document.querySelector('[role="radio"][aria-label^="Photo 1"]')).not.toBeNull();
   });
 
   test("editing a product saves it, then its photo changes", async () => {
@@ -229,12 +235,22 @@ describe("photos in the product form", () => {
     };
     await open("8", "Keyboard");
     await pickPhoto();
-    expect(document.querySelectorAll("[data-photo-button]")).toHaveLength(1);
+    expect(document.querySelectorAll('[role="radio"]')).toHaveLength(1);
 
-    // As "Open product" in a toast does; product 7 is cached, so its form shows at once.
-    await open("7", "Smallwolf Mouse");
+    // As "Open product" in a toast does. The picked photo isn't saved, so leaving asks first;
+    // product 7 is cached, so its form shows as soon as the admin leaves.
+    // The navigation waits for the answer, so it isn't awaited; the question shows a tick later.
+    act(() => void router.navigate({ to: "/products/$id/edit", params: { id: "7" } }));
+    await act(() => new Promise((resolve) => setTimeout(resolve)));
+    await settled(() => expect(button("Leave")).toBeTruthy());
+    await act(async () => button("Leave")!.click());
+    await settled(() =>
+      expect(document.querySelector<HTMLInputElement>("#product-name")?.value).toBe(
+        "Smallwolf Mouse",
+      ),
+    );
 
-    expect(document.querySelectorAll("[data-photo-button]")).toHaveLength(1);
+    expect(document.querySelectorAll('[role="radio"]')).toHaveLength(1);
     expect(document.querySelector('img[alt="Photo 2, not saved yet"]')).toBeNull();
   });
 
@@ -270,11 +286,11 @@ describe("photos in the product form", () => {
     finishCropping = new Promise((resolve) => (finish = resolve));
     await openPage("/products/7/edit");
     await pickPhoto();
-    expect(saveButton().disabled).toBe(true);
+    expect(canSave()).toBe(false);
 
     await act(async () => finish());
 
-    await settled(() => expect(saveButton().disabled).toBe(false));
+    await settled(() => expect(canSave()).toBe(true));
   });
 
   test("an earlier upload that finishes shows its photo and keeps what was typed", async () => {
@@ -290,10 +306,221 @@ describe("photos in the product form", () => {
     );
 
     await settled(() =>
-      expect(document.querySelector('[aria-label="Options for photo 2"]')).not.toBeNull(),
+      expect(document.querySelector('[role="radio"][aria-label^="Photo 2"]')).not.toBeNull(),
     );
     expect(document.querySelector<HTMLInputElement>("#product-name")!.value).toBe(
       "Smallwolf Mouse Pro",
     );
+  });
+});
+
+describe("the product form page", () => {
+  test("Save waits for a change, and leaving with one asks first", async () => {
+    const router = await openPage("/products/7/edit");
+    expect(canSave()).toBe(false);
+
+    await fill("product-name", "Smallwolf Mouse Pro");
+    expect(canSave()).toBe(true);
+
+    act(() => void router.navigate({ to: "/products" }));
+    await act(() => new Promise((resolve) => setTimeout(resolve)));
+    await settled(() => expect(button("Stay")).toBeTruthy());
+    await act(async () => button("Stay")!.click());
+
+    expect(router.state.location.pathname).toBe("/products/7/edit");
+    expect(document.querySelector<HTMLInputElement>("#product-name")?.value).toBe(
+      "Smallwolf Mouse Pro",
+    );
+  });
+
+  test("a saved change goes back to Products without asking", async () => {
+    const router = await openPage("/products/7/edit");
+    await fill("product-name", "Smallwolf Mouse Pro");
+
+    await save();
+
+    await settled(() => expect(router.state.location.pathname).toBe("/products"));
+    expect(changes).toEqual(["PATCH /products/7"]);
+    expect(button("Leave")).toBeUndefined();
+  });
+
+  test("leaving while a save runs still asks, and a failed save keeps the changes", async () => {
+    let fail = () => {};
+    updateAnswer = () =>
+      new Promise((resolve) => {
+        fail = () => resolve(Response.json({ code: "INTERNAL_ERROR" }, { status: 500 }));
+      });
+    const router = await openPage("/products/7/edit");
+    await fill("product-name", "Smallwolf Mouse Pro");
+    await save();
+
+    act(() => void router.navigate({ to: "/products" }));
+    await act(() => new Promise((resolve) => setTimeout(resolve)));
+    await settled(() => expect(button("Stay")).toBeTruthy());
+    await act(async () => button("Stay")!.click());
+    await act(async () => fail());
+
+    await settled(() =>
+      expect(document.querySelector('[data-slot="error-summary"]')?.textContent).toBeTruthy(),
+    );
+    expect(router.state.location.pathname).toBe("/products/7/edit");
+    expect(document.querySelector<HTMLInputElement>("#product-name")?.value).toBe(
+      "Smallwolf Mouse Pro",
+    );
+  });
+
+  test("signing out with changes asks first, and Stay keeps the person signed in", async () => {
+    const router = await openPage("/products/7/edit");
+    await fill("product-name", "Smallwolf Mouse Pro");
+
+    await act(async () =>
+      document.querySelector<HTMLElement>('[aria-label="Chanthy Admin, Admin"]')!.click(),
+    );
+    const signOut = [...document.querySelectorAll<HTMLElement>('[role="menuitem"]')].find(
+      (item) => item.textContent === "Sign out",
+    );
+    await act(async () => signOut!.click());
+    await act(() => new Promise((resolve) => setTimeout(resolve)));
+    await settled(() => expect(button("Stay")).toBeTruthy());
+    await act(async () => button("Stay")!.click());
+    await act(() => new Promise((resolve) => setTimeout(resolve)));
+
+    expect(changes).toEqual([]);
+    expect(router.state.location.pathname).toBe("/products/7/edit");
+
+    // Stay called the sign-out off: going to Overview later doesn't sign out.
+    act(() => void router.navigate({ to: "/" }));
+    await act(() => new Promise((resolve) => setTimeout(resolve)));
+    await settled(() => expect(button("Leave")).toBeTruthy());
+    await act(async () => button("Leave")!.click());
+    await settled(() => expect(router.state.location.pathname).toBe("/"));
+    // Time for a sign-out still armed to send its DELETE.
+    await act(() => new Promise((resolve) => setTimeout(resolve, 300)));
+    expect(changes).toEqual([]);
+  });
+
+  test("signing out with nothing changed signs out at once", async () => {
+    const router = await openPage("/products/7/edit");
+
+    await act(async () =>
+      document.querySelector<HTMLElement>('[aria-label="Chanthy Admin, Admin"]')!.click(),
+    );
+    const signOut = [...document.querySelectorAll<HTMLElement>('[role="menuitem"]')].find(
+      (item) => item.textContent === "Sign out",
+    );
+    await act(async () => signOut!.click());
+
+    await settled(() => expect(changes).toEqual(["DELETE /session"]));
+    expect(button("Stay")).toBeUndefined();
+    expect(router.state.location.pathname).not.toBe("/products/7/edit");
+  });
+
+  test("a save that ends after the admin left doesn't take them off the next form", async () => {
+    let finish = () => {};
+    updateAnswer = () =>
+      new Promise((resolve) => {
+        finish = () => resolve(Response.json(product));
+      });
+    const router = await openPage("/products/7/edit");
+    await fill("product-name", "Smallwolf Mouse Pro");
+    await save();
+
+    act(() => void router.navigate({ to: "/products/new" }));
+    await act(() => new Promise((resolve) => setTimeout(resolve)));
+    await settled(() => expect(button("Leave")).toBeTruthy());
+    await act(async () => button("Leave")!.click());
+    await settled(() => expect(router.state.location.pathname).toBe("/products/new"));
+    await settled(() => expect(document.querySelector("#product-name")).toBeTruthy());
+    await fill("product-name", "Keyboard Pro");
+    await act(async () => finish());
+    await act(() => new Promise((resolve) => setTimeout(resolve, 50)));
+
+    expect(router.state.location.pathname).toBe("/products/new");
+    expect(document.querySelector<HTMLInputElement>("#product-name")?.value).toBe("Keyboard Pro");
+  });
+
+  test("a value typed but not added yet counts as a change", async () => {
+    await openPage("/products/7/edit");
+
+    await fill("product-option-value-0", "Red");
+
+    expect(canSave()).toBe(true);
+  });
+
+  test("the skip link moves within the page without asking", async () => {
+    const router = await openPage("/products/7/edit");
+    await fill("product-name", "Smallwolf Mouse Pro");
+
+    await act(() =>
+      router.navigate({ to: "/products/$id/edit", params: { id: "7" }, hash: "main-content" }),
+    );
+
+    expect(button("Stay")).toBeUndefined();
+    expect(router.state.location.hash).toBe("main-content");
+  });
+
+  test("archiving waits until the changes are saved, and says so", async () => {
+    await openPage("/products/7/edit");
+    await fill("product-name", "Smallwolf Mouse Pro");
+
+    expect(button("Archive product")?.getAttribute("aria-disabled")).toBe("true");
+    expect(document.body.textContent).toContain("Save your changes first.");
+  });
+
+  test("Save can't be pressed again while Products opens after a save", async () => {
+    const router = await openPage("/products/new");
+    // Stands for the Products page's code still downloading on a slow connection.
+    let openProducts = () => {};
+    router.routesById["/_app/products/"].options.loader = () =>
+      new Promise<void>((resolve) => (openProducts = resolve));
+    await fillNewProduct();
+
+    await save();
+    await settled(() => expect(changes).toEqual(["POST /products"]));
+    await save();
+
+    expect(changes).toEqual(["POST /products"]);
+    expect(saveButton().textContent).toBe("Saving…");
+    await act(async () => openProducts());
+    await settled(() => expect(router.state.location.pathname).toBe("/products"));
+  });
+
+  test("a save of one product doesn't take the admin off the next one", async () => {
+    let finish = () => {};
+    updateAnswer = () =>
+      new Promise((resolve) => {
+        finish = () => resolve(Response.json(product));
+      });
+    const router = await openPage("/products/7/edit");
+    await fill("product-name", "Smallwolf Mouse Pro");
+    await save();
+
+    // As "Open product" in a toast does, while product 7 is still saving.
+    act(() => void router.navigate({ to: "/products/$id/edit", params: { id: "8" } }));
+    await act(() => new Promise((resolve) => setTimeout(resolve)));
+    await settled(() => expect(button("Leave")).toBeTruthy());
+    await act(async () => button("Leave")!.click());
+    await settled(() =>
+      expect(document.querySelector<HTMLInputElement>("#product-name")?.value).toBe("Keyboard"),
+    );
+    expect(saveButton().textContent).not.toBe("Saving…");
+    await fill("product-name", "Keyboard Pro");
+    await act(async () => finish());
+    await act(() => new Promise((resolve) => setTimeout(resolve, 50)));
+
+    expect(router.state.location.pathname).toBe("/products/8/edit");
+    expect(document.querySelector<HTMLInputElement>("#product-name")?.value).toBe("Keyboard Pro");
+  });
+
+  test("Enter in a field doesn't save a product nothing changed in", async () => {
+    await openPage("/products/7/edit");
+
+    await act(async () => {
+      document
+        .querySelector("form")!
+        .dispatchEvent(new Event("submit", { bubbles: true, cancelable: true }));
+    });
+
+    expect(changes).toEqual([]);
   });
 });

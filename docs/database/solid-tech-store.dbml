@@ -455,7 +455,7 @@ Table china_orders {
   created_by         bigint             [not null, ref: > staff.id]
   created_at         timestamptz        [not null, default: `now()`]
   indexes {
-    (platform, platform_order_no) [unique, name: 'china_orders_platform_order_no_key']
+    (`case when status <> 'cancelled' then platform end`, `case when status <> 'cancelled' then platform_order_no end`) [unique, name: 'china_orders_platform_order_no_key', note: 'One order per number and platform; a cancelled order frees its number']
     (status, ordered_on)
   }
   checks {
