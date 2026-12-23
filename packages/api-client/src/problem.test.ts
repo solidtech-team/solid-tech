@@ -93,7 +93,7 @@ describe("problemNotice", () => {
     expect(problemNotice(problem("INSUFFICIENT_STOCK"))).toEqual({
       kind: "problem",
       title: "Not enough stock.",
-      description: "Lower the quantity or take it off the sale.",
+      description: "Lower the quantity, then try again.",
     });
     expect(problemNotice(problem("CATEGORY_PARENT_NOT_FOUND", 404))).toEqual({
       kind: "problem",

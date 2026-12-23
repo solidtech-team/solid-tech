@@ -30,8 +30,12 @@ export function movementPage(
   return { items, page: 0, size: 20, totalItems: items.length, totalPages: 1, ...more };
 }
 
-/** Opens the whole app at `url`, signed in as an employee; `answer` stands in for the API. */
-export async function openApp(url: string, answer: (request: ApiRequest) => unknown) {
+/** Opens the whole app at `url`, signed in as an employee or `role`; `answer` stands in for the API. */
+export async function openApp(
+  url: string,
+  answer: (request: ApiRequest) => unknown,
+  { role = "employee" }: { role?: "employee" | "admin" } = {},
+) {
   vi.stubGlobal("fetch", async (input: RequestInfo | URL, init?: RequestInit) => {
     const { pathname, searchParams } = new URL(
       input instanceof Request ? input.url : String(input),
@@ -39,7 +43,7 @@ export async function openApp(url: string, answer: (request: ApiRequest) => unkn
     );
     const reply =
       pathname === "/api/v1/staff/session"
-        ? { id: 1, fullName: "Sok", username: "sok", role: "employee", mustChangePassword: false }
+        ? { id: 1, fullName: "Sok", username: "sok", role, mustChangePassword: false }
         : await answer({
             method: init?.method ?? "GET",
             path: pathname,
@@ -77,3 +81,34 @@ export function button(container: HTMLElement, name: string): HTMLButtonElement 
 
 export const waitForText = (container: HTMLElement, text: string) =>
   act(() => vi.waitFor(() => expect(container.textContent).toContain(text)));
+
+// The open dialog and its parts, for the stock change dialogs.
+
+export const dialog = () => document.querySelector<HTMLElement>("[role=dialog]")!;
+
+/** The result row as a screen reader gives it: its parts in order. */
+export const dialogResult = () => {
+  const parts = document.createTreeWalker(
+    dialog().querySelector("[role=status]")!,
+    NodeFilter.SHOW_TEXT,
+  );
+  const texts: string[] = [];
+  while (parts.nextNode()) texts.push(parts.currentNode.textContent!.trim());
+  return texts.filter(Boolean).join(" ");
+};
+
+export const dialogNote = () => dialog().querySelector("textarea")!;
+
+export async function typeNote(value: string) {
+  await act(async () => {
+    Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, "value")?.set?.call(
+      dialogNote(),
+      value,
+    );
+    dialogNote().dispatchEvent(new Event("input", { bubbles: true }));
+  });
+}
+
+/** Presses the dialog's button with this accessible name, such as "One more". */
+export const pressInDialog = (name: string) =>
+  act(async () => dialog().querySelector<HTMLButtonElement>(`[aria-label="${name}"]`)!.click());

@@ -3,9 +3,14 @@ import { act } from "react";
 import { afterEach, describe, expect, test, vi } from "vite-plus/test";
 import {
   button,
+  dialog,
+  dialogNote,
+  dialogResult,
   movementPage,
   openApp,
+  pressInDialog,
   problem,
+  typeNote,
   waitForText,
   type ApiRequest,
 } from "@/features/inventory/test-app";
@@ -44,31 +49,9 @@ async function openCountDialog(save: (request: ApiRequest) => unknown, item = ()
   return container;
 }
 
-const dialog = () => document.querySelector<HTMLElement>("[role=dialog]")!;
-/** The result row as a screen reader gives it: its parts in order. */
-const result = () => {
-  const parts = document.createTreeWalker(
-    dialog().querySelector("[role=status]")!,
-    NodeFilter.SHOW_TEXT,
-  );
-  const texts: string[] = [];
-  while (parts.nextNode()) texts.push(parts.currentNode.textContent!.trim());
-  return texts.filter(Boolean).join(" ");
-};
-const note = () => dialog().querySelector("textarea")!;
-
-async function typeNote(value: string) {
-  await act(async () => {
-    Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, "value")?.set?.call(
-      note(),
-      value,
-    );
-    note().dispatchEvent(new Event("input", { bubbles: true }));
-  });
-}
-
-const press = (name: string) =>
-  act(async () => dialog().querySelector<HTMLButtonElement>(`[aria-label="${name}"]`)!.click());
+const result = dialogResult;
+const note = dialogNote;
+const press = pressInDialog;
 
 /** Save stays focusable while it's off, so it says so with `aria-disabled`. */
 const isSaveOff = () =>
@@ -125,7 +108,7 @@ describe("CountDialog", () => {
     expect(note().readOnly).toBe(true);
 
     await act(async () => refuse(problem(409, "STOCK_CHANGED")));
-    await waitForText(document.body, "The stock changed while you were counting.");
+    await waitForText(document.body, "The stock changed in the meantime.");
     expect(document.activeElement).toBe(saveButton);
     expect(answer).toHaveBeenCalledTimes(1);
   });
@@ -149,7 +132,7 @@ describe("CountDialog", () => {
       ],
     ]);
     expect(container.querySelector("[role=status]")?.textContent).toBe(
-      "Count saved. Stock on hand is now 13.",
+      "Count correction saved. Stock on hand is now 13.",
     );
   });
 
@@ -202,7 +185,7 @@ describe("CountDialog", () => {
     await typeNote("1 missing");
 
     await save();
-    await waitForText(document.body, "The stock changed while you were counting.");
+    await waitForText(document.body, "The stock changed in the meantime.");
 
     expect(result()).toBe("Stock goes from 15 to 13 2 fewer");
     expect(note().value).toBe("1 missing");

@@ -3,6 +3,9 @@ package com.solidtech.api.inventory;
 import com.solidtech.api.catalog.ProductService;
 import com.solidtech.api.generated.api.StockApi;
 import com.solidtech.api.generated.model.CorrectStockCountRequest;
+import com.solidtech.api.generated.model.ManualStockChange;
+import com.solidtech.api.generated.model.ManualStockChangePage;
+import com.solidtech.api.generated.model.RecordStockRemovalRequest;
 import com.solidtech.api.generated.model.StockFilter;
 import com.solidtech.api.generated.model.StockItem;
 import com.solidtech.api.generated.model.StockMovement;
@@ -15,9 +18,13 @@ import java.time.ZoneOffset;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
+import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.web.bind.annotation.RestController;
 
-/** Every staff member reads stock; only an admin sees archived variants (business-flow, Stock). */
+/**
+ * Every staff member reads stock and corrects counts; only an admin sees archived variants, records
+ * damage or gifts, and lists the manual changes (business-flow, Stock ledger).
+ */
 @RestController
 class StockController implements StockApi {
 
@@ -69,6 +76,48 @@ class StockController implements StockApi {
                         currentStaff.id(),
                         currentStaff.isAdmin());
         return ResponseEntity.status(HttpStatus.CREATED).body(toMovementModel(movement));
+    }
+
+    @Override
+    @PreAuthorize("hasRole('ADMIN')")
+    public ResponseEntity<StockMovement> recordStockRemoval(
+            Long variantId, RecordStockRemovalRequest request) {
+        StockService.StockMovementView movement =
+                service.recordRemoval(
+                        variantId,
+                        MovementReason.valueOf(request.getReason().getValue()),
+                        request.getQuantity(),
+                        request.getOnHandSeen(),
+                        request.getNote(),
+                        currentStaff.id());
+        return ResponseEntity.status(HttpStatus.CREATED).body(toMovementModel(movement));
+    }
+
+    @Override
+    @PreAuthorize("hasRole('ADMIN')")
+    public ResponseEntity<ManualStockChangePage> listManualStockChanges(
+            Integer page, Integer size) {
+        StockService.ManualChangePageView result =
+                service.listManualChanges(PageRequest.of(page, size));
+        return ResponseEntity.ok(
+                new ManualStockChangePage(
+                        result.items().stream().map(StockController::toManualChangeModel).toList(),
+                        result.page(),
+                        result.size(),
+                        result.totalItems(),
+                        result.totalPages(),
+                        result.recentCount()));
+    }
+
+    private static ManualStockChange toManualChangeModel(StockService.ManualChangeView view) {
+        ProductService.VariantStockView variant = view.variant();
+        return new ManualStockChange(
+                        variant.variantId(),
+                        variant.productName(),
+                        variant.isActive(),
+                        toMovementModel(view.movement()))
+                .variantLabel(variant.variantLabel())
+                .thumbnailUrl(variant.thumbnailUrl());
     }
 
     private static ProductService.StockFilter toFilter(StockFilter show) {

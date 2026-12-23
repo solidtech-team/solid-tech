@@ -376,9 +376,9 @@ The balance is store money only. If an admin spends Alipay money on something el
 
 When an admin places an order on a platform, they enter it (`china_orders`, `china_order_items`): the platform, the platform's order number, the date, and each line's variant, quantity and CNY unit price (optionally the link it was bought from). China shipping is optional: most stores include it in the price. When the store ships, the admin adds the China tracking number.
 
-An order can't cost more than the CNY balance, because she always tops up before ordering. If the balance is too low, the order isn't saved: the screen shows the balance and offers **Add top-up**, and once the top-up is recorded the order saves at the new average rate. The order form shows the current balance.
+An order can't cost more than the CNY balance, because she always tops up before ordering. If the balance is too low, the order isn't saved: the screen shows the balance and offers **Add top-up**, and once the top-up is recorded the order saves at the new average rate. The order form shows the current balance and, next to Save, the order's total, so the admin can check it against the platform before saving.
 
-The platform's **order number** is required and copied from the order page (for example `261206-520733376911082`); the same number can't be entered twice for one platform. When the store ships, the admin copies the **China tracking number** and the courier shown with it (for example ZTO Express: `79166443178815`; stores use different couriers). Rarely there are two (separate packages), and both are kept.
+The platform's **order number** is required and copied from the order page (for example `261206-520733376911082`); the same number can't be entered twice for one platform, unless the earlier order was cancelled. When the store ships, the admin copies the **China tracking number** and the courier shown with it (for example ZTO Express: `79166443178815`; stores use different couriers). Rarely there are two (separate packages), and both are kept.
 
 From the moment it's entered until the admin closes it, the order's variants show **On the way** (see below). An order cancelled and refunded on the platform becomes `cancelled`, and its CNY is back in the balance.
 
@@ -459,7 +459,10 @@ Each result is rounded once, half up, at the end of its calculation, never in be
 - Each batch records who costed it and when; each box records who received it and when.
 - **A split order** (rare) is a parcel in each batch, and each batch has its own cost: what arrived in it. Its order stays `ordered` until the admin closes it at the last costing.
 - **Unusual arrivals:** a box that comes after its batch is costed goes into a new batch with a $0.00 fee. A product the store sent by mistake (not on the China order) is still received, and the admin types its unit cost.
-- **Corrections:** a top-up can be edited until a China order is saved after it. A China order's lines can be edited until it is in a costed batch. After that, nothing changes.
+- **Corrections:** a top-up can be edited until a China order is saved after it. Cancelled orders don't count: if every order after a top-up is cancelled, the top-up can be edited again. A China order's lines can be edited until it is in a costed batch. After that, nothing changes.
+- **An order's total can't go up after a newer top-up.** The extra CNY would come from the new top-up but be priced at the order's old rate. Once a top-up is saved after the order, an edit that raises its total (lines + China shipping) is refused; everything else can still be corrected, and the total can go down. If the total really must go up, the admin cancels the order and enters it again with the same order number, at the current average rate. An order in a batch is taken out of the batch first.
+
+  **Example:** an order of 20 mice at ¥30 (¥600) should have been 30 mice (¥900). Before the next top-up, the admin just edits it. After it, they cancel the order (¥600 goes back to the balance) and enter it again for ¥900.
 - **Known limit:** if the same variant is in two *different* batches that are both received before either is costed, the second one's average can be slightly off. This rarely happens (one order usually restocks everything a product needs), so the system doesn't fix it; it only warns the admin to cost the older batch first.
 
 **Decided:** provisional sales are recalculated with the **new average cost**. With average costing, old and new stock are mixed, so nobody knows which unit was sold.

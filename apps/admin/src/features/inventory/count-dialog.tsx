@@ -26,10 +26,11 @@ import { ErrorSummary, type ErrorSummaryItem } from "@solid-tech/ui/components/e
 import { Field, FieldDescription, FieldError, FieldLabel } from "@solid-tech/ui/components/field";
 import { Textarea } from "@solid-tech/ui/components/textarea";
 import { useQueryClient } from "@tanstack/react-query";
-import { ArrowRightIcon, TriangleAlertIcon } from "lucide-react";
-import { useState, type KeyboardEvent } from "react";
+import { TriangleAlertIcon } from "lucide-react";
+import { useState } from "react";
 import { useController, useForm } from "react-hook-form";
 import * as z from "zod";
+import { saveOnEnter, StockChangeResult } from "@/features/inventory/stock-change-parts";
 import { formatCount } from "@/lib/format";
 
 const countFormSchema = CorrectStockCountRequest.pick({ countedQuantity: true }).extend({
@@ -219,7 +220,17 @@ function CountForm({
       </Field>
 
       <div className="flex flex-col gap-3">
-        <CountResult onHand={seen.onHand} counted={countedQuantity} />
+        <StockChangeResult
+          from={seen.onHand}
+          to={countedQuantity}
+          notice={
+            countedQuantity === null
+              ? "Enter how many you counted."
+              : countedQuantity === seen.onHand
+                ? "Same as the system, so there’s nothing to save."
+                : undefined
+          }
+        />
         {countedQuantity !== null && !isUnchanged && countedQuantity < seen.reserved && (
           <Callout tone="warning">
             <TriangleAlertIcon strokeWidth={2} aria-hidden="true" />
@@ -251,42 +262,5 @@ function CountForm({
         </Button>
       </DialogFooter>
     </form>
-  );
-}
-
-/** Enter saves from the note too, which is one or two sentences. Shift+Enter is a new line. */
-function saveOnEnter(event: KeyboardEvent<HTMLTextAreaElement>) {
-  if (event.key !== "Enter" || event.shiftKey || event.nativeEvent.isComposing) return;
-  event.preventDefault();
-  event.currentTarget.form?.requestSubmit();
-}
-
-/** What saving will do, or why Save is off. */
-function CountResult({ onHand, counted }: { onHand: number; counted: number | null }) {
-  const change = (counted ?? 0) - onHand;
-  return (
-    <div
-      role="status"
-      className="flex min-h-12 items-center justify-between gap-3 rounded-md bg-surface-sunken px-4 py-3 type-body-sm text-ink tabular-nums"
-    >
-      {counted === null ? (
-        "Enter how many you counted."
-      ) : change === 0 ? (
-        "Same as the system, so there’s nothing to save."
-      ) : (
-        <>
-          <span className="flex items-center gap-2 type-label">
-            <span className="sr-only">Stock goes from</span>
-            {formatCount(onHand)}
-            <ArrowRightIcon className="size-4 text-ink-muted" strokeWidth={2} aria-hidden="true" />
-            <span className="sr-only">to</span>
-            {formatCount(counted)}
-          </span>
-          <span>
-            {formatCount(Math.abs(change))} {change < 0 ? "fewer" : "more"}
-          </span>
-        </>
-      )}
-    </div>
   );
 }

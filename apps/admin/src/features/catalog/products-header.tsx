@@ -1,8 +1,6 @@
-import { Link } from "@tanstack/react-router";
 import type { ReactNode, Ref } from "react";
+import { PageTab } from "@/components/page-tab";
 import { useStaffSession } from "@/lib/staff-session";
-import { formatCount } from "@/lib/format";
-import { cn } from "@/lib/utils";
 
 // Shared Products / Categories header + underline page tabs (Key Screens #22 & #59).
 export function ProductsHeader({
@@ -44,40 +42,5 @@ export function ProductsHeader({
         </nav>
       )}
     </header>
-  );
-}
-
-function PageTab({
-  to,
-  label,
-  count,
-  exact,
-}: {
-  to: "/products" | "/products/categories";
-  label: string;
-  count?: number;
-  exact?: boolean;
-}) {
-  return (
-    <Link
-      to={to}
-      // Still this tab on page 2 or during a search.
-      activeOptions={exact ? { exact: true, includeSearch: false } : undefined}
-      className={cn(
-        "relative inline-flex h-tap-target shrink-0 items-center gap-1 px-3 type-label whitespace-nowrap no-underline transition-control",
-        "after:absolute after:inset-x-0 after:bottom-0 after:h-0.5 after:rounded-full after:bg-primary after:transition-opacity",
-      )}
-      activeProps={{
-        className: "text-ink after:opacity-100",
-      }}
-      inactiveProps={{
-        className: "text-ink-muted hover:text-ink after:opacity-0",
-      }}
-    >
-      <span>{label}</span>
-      {count !== undefined && (
-        <span className="font-medium text-ink-muted tabular-nums">{formatCount(count)}</span>
-      )}
-    </Link>
   );
 }

@@ -65,6 +65,16 @@ const stock = products.map((product, index) => ({
   lastChange: movements[index],
 }))
 
+// Each stock row with a count correction, damaged unit or gift, the long notes included.
+const manualChanges = stock.map((item, index) => ({
+  variantId: item.variantId,
+  productName: item.productName,
+  variantLabel: item.variantLabel,
+  thumbnailUrl: null,
+  isActive: item.isActive,
+  movement: { ...movements[index], reason: ["damaged", "gift", "count_correction"][index % 3] },
+}))
+
 const variants = (withCost) =>
   stock.map((item, index) => ({
     variantId: item.variantId,
@@ -221,6 +231,10 @@ export function answer(path, as) {
     [/^\/api\/v1\/staff\/stock$/, () => page(stock)],
     [/^\/api\/v1\/staff\/stock\/\d+$/, () => stock[0]],
     [/^\/api\/v1\/staff\/stock\/\d+\/movements$/, () => page(movements)],
+    [
+      /^\/api\/v1\/staff\/admin\/stock\/manual-changes$/,
+      () => ({ ...page(manualChanges), recentCount: 1234 }),
+    ],
     [/^\/api\/v1\/staff\/accounts$/, () => staff],
     [/^\/api\/v1\/staff\/cny-topups$/, () => cnyTopups],
   ]
