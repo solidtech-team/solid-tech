@@ -200,7 +200,7 @@ describe("ProductLinksPanel", () => {
     expect(view.container.textContent).toContain("Where we buy it");
     expect(view.container.textContent).not.toContain("1 current, 1 not current");
     expect(view.container.textContent).toContain(
-      "Pinduoduo, Taobao or 1688. When you switch stores, add the new link and mark the old one not current. Only admins see links.",
+      "Links save as soon as you add them. Pinduoduo, Taobao or 1688. When you switch stores, add the new link and mark the old one not current. Only admins see links.",
     );
 
     expect(view.container.textContent).toContain(

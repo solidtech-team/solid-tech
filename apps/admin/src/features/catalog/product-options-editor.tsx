@@ -9,6 +9,7 @@ import { Input } from "@solid-tech/ui/components/input";
 import { Select } from "@solid-tech/ui/components/select";
 import { AlertTriangleIcon, PlusIcon, Trash2Icon, XIcon } from "lucide-react";
 import type { KeyboardEvent } from "react";
+import { StockBadge } from "@/features/catalog/stock-badge";
 import { formatCount, formatUsd } from "@/lib/format";
 import { cn } from "@/lib/utils";
 
@@ -385,15 +386,6 @@ export function validateOptionsAndVariants(
   return { optionErrors, stockValueErrors, variantErrors, summaryErrors };
 }
 
-function stockBadgeTone(stockOnHand: number): {
-  tone: "success" | "warning" | "danger";
-  label: string;
-} {
-  if (stockOnHand >= 6) return { tone: "success", label: `${stockOnHand} on hand` };
-  if (stockOnHand > 0) return { tone: "warning", label: `${stockOnHand} on hand` };
-  return { tone: "danger", label: "0 on hand" };
-}
-
 const OPTION_PLACEHOLDERS = ["Color", "Length", "Size", "Switch", "Edition"];
 
 export function ProductOptionsEditor({
@@ -716,54 +708,54 @@ export function ProductOptionsEditor({
               </p>
             ) : (
               <div>
+                {/* Variant · Stock · Price (DESIGN.md "Keeping things apart"): text first, then the
+                    numbers, the price input last at 128px; the row's button after it. */}
                 <div
                   aria-hidden="true"
-                  className="hidden items-center gap-6 border-b border-line pb-2 type-caption text-ink-muted md:flex"
+                  className="hidden items-center gap-8 border-b border-line pb-2 type-caption text-ink-muted md:flex"
                 >
                   <span className="flex-1">Variant</span>
+                  <span className="min-w-24 text-right">Stock</span>
                   <span className="w-32 text-right">Price (USD)</span>
-                  <span className="w-28">Stock</span>
-                  {isEditing && onToggleVariantArchived && (
-                    <span className="w-24 text-right">Action</span>
-                  )}
+                  {isEditing && onToggleVariantArchived && <span className="w-24" />}
                 </div>
                 <ul className="divide-y divide-line">
                   {variants.map((variant, index) => {
                     const error = variantErrors[index];
                     const archived = Boolean(variant.isArchived);
-                    const badge = stockBadgeTone(variant.stockOnHand);
                     return (
                       <li
                         key={variant.key}
-                        className="flex flex-col gap-3 py-3 first:pt-0 last:pb-0 md:flex-row md:items-center md:gap-6 md:first:pt-3"
+                        className="flex flex-col gap-3 py-3 first:pt-0 last:pb-0 md:flex-row md:items-center md:gap-8 md:first:pt-3"
                       >
                         <div className="flex items-center justify-between gap-3 md:contents">
-                          <div className="flex min-w-0 flex-wrap items-center gap-2 md:order-1 md:flex-1">
+                          <div className="flex min-w-0 flex-wrap items-center gap-2 md:flex-1">
                             <span
-                              className={cn("type-label", archived ? "text-ink-muted" : "text-ink")}
+                              className={cn(
+                                "type-label wrap-anywhere",
+                                archived ? "text-ink-muted" : "text-ink",
+                              )}
                             >
                               {variant.label}
                             </span>
                             {archived && <Badge tone="neutral">Archived</Badge>}
                           </div>
-                          <div className="md:order-3 md:w-28">
-                            {archived ? (
-                              <span className="type-caption text-ink-muted tabular-nums">
-                                {formatCount(variant.stockOnHand)} on hand
-                              </span>
-                            ) : (
-                              <Badge tone={badge.tone}>{badge.label}</Badge>
-                            )}
+                          <div className="flex shrink-0 items-center justify-end gap-2 type-body-sm tabular-nums md:min-w-24">
+                            {!archived && <StockBadge isActive quantity={variant.stockOnHand} />}
+                            <span className={archived ? "text-ink-muted" : "text-ink"}>
+                              {formatCount(variant.stockOnHand)}
+                              <span className="md:sr-only"> on hand</span>
+                            </span>
                           </div>
                         </div>
-                        <div className="flex w-full flex-col gap-1 md:order-2 md:w-auto md:items-end">
+                        <div className="flex w-full flex-col gap-1 md:w-32 md:items-end">
                           <label
                             htmlFor={`product-variant-price-${index}`}
                             className="type-caption text-ink-muted md:sr-only"
                           >
                             Price (USD)
                           </label>
-                          <div className="relative flex w-full items-center md:w-32">
+                          <div className="relative flex w-full items-center">
                             <span
                               aria-hidden="true"
                               className="pointer-events-none absolute left-3 type-body-sm text-ink-muted"
@@ -786,7 +778,7 @@ export function ProductOptionsEditor({
                           {error && <FieldError errors={[{ message: error }]} />}
                         </div>
                         {isEditing && onToggleVariantArchived && (
-                          <div className="flex justify-end md:order-4 md:w-24">
+                          <div className="flex justify-end md:w-24">
                             <Button
                               type="button"
                               variant="ghost"

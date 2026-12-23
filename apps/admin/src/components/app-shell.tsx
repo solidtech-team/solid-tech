@@ -208,9 +208,11 @@ export function AppShell({ session, pendingOrdersCount = 0, onSignOut, children 
           </div>
         </main>
 
-        {/* Bottom tab bar on phones and tablets (max 5 items: 4 primary + More sheet) */}
+        {/* Bottom tab bar on phones and tablets (max 5 items: 4 primary + More sheet). A form page
+            pins its Save there instead, and styles.css hides the bar (DESIGN.md "Form page"). */}
         <nav
           aria-label={shellSubtitle}
+          data-slot="tab-bar"
           className="fixed inset-x-0 bottom-0 z-30 border-t border-line bg-surface pb-safe lg:hidden"
         >
           <ul className="grid grid-cols-5">
