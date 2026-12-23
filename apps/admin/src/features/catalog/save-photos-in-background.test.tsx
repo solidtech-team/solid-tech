@@ -3,7 +3,7 @@ import { QueryClient } from "@tanstack/react-query";
 import { act } from "react";
 import { createRoot } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, test, vi } from "vite-plus/test";
-import type { PhotoChanges } from "@/features/catalog/save-photos";
+import type { PhotoChanges, SavedVariantForPhotos } from "@/features/catalog/save-photos";
 import { savePhotosInBackground } from "@/features/catalog/save-photos-in-background";
 import type { FormPhoto } from "@/features/catalog/use-product-photos";
 
@@ -47,8 +47,8 @@ beforeEach(async () => {
 });
 
 afterEach(async () => {
-  await act(async () => void toast.dismiss());
   unmount();
+  await act(async () => void toast.dismiss());
   vi.unstubAllGlobals();
   openProduct.mockReset();
   document.body.innerHTML = "";
@@ -71,11 +71,12 @@ function newPhoto(key: string): FormPhoto {
   };
 }
 
-function save(changes: Partial<PhotoChanges>) {
+function save(changes: Partial<PhotoChanges>, variants?: SavedVariantForPhotos[]) {
   return act(() =>
     savePhotosInBackground({
       productId: 7,
       changes: { removedIds: [], added: [], ...changes },
+      variants,
       queryClient: new QueryClient(),
       openProduct,
     }),
@@ -208,5 +209,38 @@ describe("savePhotosInBackground", () => {
     await saving;
 
     expect(leavingIsStopped()).toBe(false);
+  });
+
+  test("variant photo links wait for failed uploads and save once Try again succeeds", async () => {
+    const white = newPhoto("white");
+    const variants: SavedVariantForPhotos[] = [
+      { id: 10, optionValues: [{ optionName: "Color", value: "Black" }] },
+      { id: 11, optionValues: [{ optionName: "Color", value: "White" }] },
+    ];
+    answers = ["offline"];
+
+    await save(
+      {
+        added: [white],
+        variantLinks: {
+          orderedPhotos: [{ key: "saved-1", savedId: 1 }, { key: white.key }],
+          targetsByKey: { "saved-1": ["Black"], [white.key]: ["White"] },
+          followOption: "Color",
+        },
+      },
+      variants,
+    );
+
+    await vi.waitFor(() => expect(toastText()).toContain("The photo didn't upload."));
+    expect(calls).toEqual(["POST /photos"]);
+
+    calls = [];
+    await act(async () => toastButton("Try again")?.click());
+
+    await vi.waitFor(() => expect(toastText()).toBe("Photos saved."));
+    expect(calls).toEqual([
+      "POST /photos",
+      'PUT /variant-photos {"variants":[{"variantId":10,"photoIds":[1]},{"variantId":11,"photoIds":[50]}]}',
+    ]);
   });
 });

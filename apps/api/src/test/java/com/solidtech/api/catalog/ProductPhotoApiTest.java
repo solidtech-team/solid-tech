@@ -71,6 +71,7 @@ class ProductPhotoApiTest {
     @AfterEach
     void cleanUp() throws IOException {
         jdbc.sql("update products set thumbnail_image_id = null").update();
+        jdbc.sql("delete from variant_images").update();
         jdbc.sql("delete from product_images").update();
         jdbc.sql("delete from variant_option_values").update();
         jdbc.sql("delete from option_values").update();
@@ -359,6 +360,397 @@ class ProductPhotoApiTest {
                         .exchange(),
                 HttpStatus.FORBIDDEN,
                 "FORBIDDEN");
+    }
+
+    @Test
+    @WithMockUser(roles = "ADMIN")
+    void linkingPhotosToVariantsReturnsThemInOrderPerVariant() throws Exception {
+        ProductService.ProductDetailView cable = createColorLengthProduct();
+        long black1m = variantIdFor(cable, "Black", "1m");
+        long black2m = variantIdFor(cable, "Black", "2m");
+        long white1m = variantIdFor(cable, "White", "1m");
+        long white2m = variantIdFor(cable, "White", "2m");
+
+        long whitePhotoA = idIn(upload(cable.id(), WEBP, SMALL_WEBP));
+        long whitePhotoB = idIn(upload(cable.id(), WEBP, SMALL_WEBP));
+        long blackPhoto = idIn(upload(cable.id(), WEBP, SMALL_WEBP));
+
+        assertThat(
+                        setVariantPhotos(
+                                cable.id(),
+                                """
+                                {
+                                  "variants": [
+                                    { "variantId": %d, "photoIds": [%d] },
+                                    { "variantId": %d, "photoIds": [%d] },
+                                    { "variantId": %d, "photoIds": [%d, %d] },
+                                    { "variantId": %d, "photoIds": [%d, %d] }
+                                  ]
+                                }
+                                """
+                                        .formatted(
+                                                black1m,
+                                                blackPhoto,
+                                                black2m,
+                                                blackPhoto,
+                                                white1m,
+                                                whitePhotoB,
+                                                whitePhotoA,
+                                                white2m,
+                                                whitePhotoB,
+                                                whitePhotoA)))
+                .hasStatus(HttpStatus.NO_CONTENT);
+
+        MvcTestResult response =
+                mvc.get().uri("/api/v1/staff/products/{id}", cable.id()).exchange();
+        assertThat(response).hasStatusOk();
+        String body = response.getResponse().getContentAsString();
+        assertThat(photoIdsInDetail(body, black1m)).containsExactly(blackPhoto);
+        assertThat(photoIdsInDetail(body, black2m)).containsExactly(blackPhoto);
+        assertThat(photoIdsInDetail(body, white1m)).containsExactly(whitePhotoB, whitePhotoA);
+        assertThat(photoIdsInDetail(body, white2m)).containsExactly(whitePhotoB, whitePhotoA);
+    }
+
+    @Test
+    @WithMockUser(roles = "ADMIN")
+    void savingVariantPhotosReplacesPreviousLinksAndClearsOmittedVariants() throws Exception {
+        ProductService.ProductDetailView cable = createColorLengthProduct();
+        long black1m = variantIdFor(cable, "Black", "1m");
+        long white1m = variantIdFor(cable, "White", "1m");
+        long photoA = idIn(upload(cable.id(), WEBP, SMALL_WEBP));
+        long photoB = idIn(upload(cable.id(), WEBP, SMALL_WEBP));
+
+        assertThat(
+                        setVariantPhotos(
+                                cable.id(),
+                                """
+                                {
+                                  "variants": [
+                                    { "variantId": %d, "photoIds": [%d] },
+                                    { "variantId": %d, "photoIds": [%d] }
+                                  ]
+                                }
+                                """
+                                        .formatted(black1m, photoA, white1m, photoB)))
+                .hasStatus(HttpStatus.NO_CONTENT);
+
+        assertThat(
+                        setVariantPhotos(
+                                cable.id(),
+                                """
+                                {
+                                  "variants": [
+                                    { "variantId": %d, "photoIds": [%d, %d] }
+                                  ]
+                                }
+                                """
+                                        .formatted(black1m, photoB, photoA)))
+                .hasStatus(HttpStatus.NO_CONTENT);
+
+        ProductService.ProductDetailView reloaded = productService.getById(cable.id());
+        assertThat(variantById(reloaded, black1m).photoIds()).containsExactly(photoB, photoA);
+        assertThat(variantById(reloaded, white1m).photoIds()).isEmpty();
+    }
+
+    @Test
+    @WithMockUser(roles = "ADMIN")
+    void linkingVariantPhotosRejectsForeignVariantsForeignPhotosAndDuplicates() throws Exception {
+        long ownVariant = productService.getById(productId).variants().getFirst().id();
+        long ownPhoto = idIn(upload(productId, WEBP, SMALL_WEBP));
+
+        long otherProduct = createProduct("Other Mouse");
+        long otherVariant = productService.getById(otherProduct).variants().getFirst().id();
+        long otherPhoto = idIn(upload(otherProduct, WEBP, SMALL_WEBP));
+
+        assertProblem(
+                setVariantPhotos(
+                        productId,
+                        """
+                        { "variants": [{ "variantId": %d, "photoIds": [%d] }] }
+                        """
+                                .formatted(otherVariant, ownPhoto)),
+                HttpStatus.BAD_REQUEST,
+                "VARIANT_NOT_IN_PRODUCT");
+
+        assertProblem(
+                setVariantPhotos(
+                        productId,
+                        """
+                        { "variants": [{ "variantId": %d, "photoIds": [%d] }] }
+                        """
+                                .formatted(ownVariant, otherPhoto)),
+                HttpStatus.NOT_FOUND,
+                "NOT_FOUND");
+
+        assertProblem(
+                setVariantPhotos(
+                        productId,
+                        """
+                        { "variants": [{ "variantId": %d, "photoIds": [%d, %d] }] }
+                        """
+                                .formatted(ownVariant, ownPhoto, ownPhoto)),
+                HttpStatus.BAD_REQUEST,
+                "VALIDATION_FAILED");
+
+        assertProblem(
+                setVariantPhotos(
+                        productId,
+                        """
+                        {
+                          "variants": [
+                            { "variantId": %d, "photoIds": [%d] },
+                            { "variantId": %d, "photoIds": [] }
+                          ]
+                        }
+                        """
+                                .formatted(ownVariant, ownPhoto, ownVariant)),
+                HttpStatus.BAD_REQUEST,
+                "VALIDATION_FAILED");
+    }
+
+    @Test
+    void anEmployeeCannotSetVariantPhotos() {
+        long variantId = productService.getById(productId).variants().getFirst().id();
+        assertProblem(
+                mvc.put()
+                        .uri("/api/v1/staff/products/{id}/variant-photos", productId)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(
+                                """
+                                { "variants": [{ "variantId": %d, "photoIds": [] }] }
+                                """
+                                        .formatted(variantId))
+                        .with(user("employee").roles("EMPLOYEE"))
+                        .with(csrf())
+                        .exchange(),
+                HttpStatus.FORBIDDEN,
+                "FORBIDDEN");
+    }
+
+    @Test
+    @WithMockUser(roles = "ADMIN")
+    void removingALinkedPhotoDeletesItsVariantLinksAndPreservesRemainingOrder() throws Exception {
+        ProductService.ProductDetailView cable = createColorLengthProduct();
+        long black1m = variantIdFor(cable, "Black", "1m");
+        long black2m = variantIdFor(cable, "Black", "2m");
+
+        long p1 = idIn(upload(cable.id(), WEBP, SMALL_WEBP));
+        long p2 = idIn(upload(cable.id(), WEBP, SMALL_WEBP));
+        long p3 = idIn(upload(cable.id(), WEBP, SMALL_WEBP));
+        setThumbnail(cable.id(), p2);
+
+        assertThat(
+                        setVariantPhotos(
+                                cable.id(),
+                                """
+                                {
+                                  "variants": [
+                                    { "variantId": %d, "photoIds": [%d, %d, %d] },
+                                    { "variantId": %d, "photoIds": [%d, %d, %d] }
+                                  ]
+                                }
+                                """
+                                        .formatted(black1m, p3, p2, p1, black2m, p3, p2, p1)))
+                .hasStatus(HttpStatus.NO_CONTENT);
+
+        assertThat(remove(cable.id(), p2)).hasStatus(HttpStatus.NO_CONTENT);
+
+        ProductService.ProductDetailView reloaded = productService.getById(cable.id());
+        assertThat(reloaded.thumbnailPhotoId()).isEqualTo(p1);
+        assertThat(variantById(reloaded, black1m).photoIds()).containsExactly(p3, p1);
+        assertThat(variantById(reloaded, black2m).photoIds()).containsExactly(p3, p1);
+        assertThat(
+                        jdbc.sql("select count(*) from variant_images where image_id = :id")
+                                .param("id", p2)
+                                .query(Long.class)
+                                .single())
+                .isZero();
+    }
+
+    @Test
+    @WithMockUser(roles = "ADMIN")
+    void removingAPhotoLinkedToAnArchivedVariantAlsoSucceeds() throws Exception {
+        ProductService.ProductDetailView cable = createColorLengthProduct();
+        long white2m = variantIdFor(cable, "White", "2m");
+        long photo = idIn(upload(cable.id(), WEBP, SMALL_WEBP));
+
+        assertThat(
+                        setVariantPhotos(
+                                cable.id(),
+                                """
+                                { "variants": [{ "variantId": %d, "photoIds": [%d] }] }
+                                """
+                                        .formatted(white2m, photo)))
+                .hasStatus(HttpStatus.NO_CONTENT);
+
+        jdbc.sql("update product_variants set is_active = false where id = :id")
+                .param("id", white2m)
+                .update();
+
+        assertThat(remove(cable.id(), photo)).hasStatus(HttpStatus.NO_CONTENT);
+        assertThat(
+                        jdbc.sql("select count(*) from variant_images where image_id = :id")
+                                .param("id", photo)
+                                .query(Long.class)
+                                .single())
+                .isZero();
+    }
+
+    @Test
+    @WithMockUser(roles = "ADMIN")
+    void reorderingTheSameVariantPhotosUpdatesPositionsCleanly() throws Exception {
+        long variantId = productService.getById(productId).variants().getFirst().id();
+        long p1 = idIn(upload(productId, WEBP, SMALL_WEBP));
+        long p2 = idIn(upload(productId, WEBP, SMALL_WEBP));
+        long p3 = idIn(upload(productId, WEBP, SMALL_WEBP));
+
+        assertThat(
+                        setVariantPhotos(
+                                productId,
+                                """
+                                { "variants": [{ "variantId": %d, "photoIds": [%d, %d, %d] }] }
+                                """
+                                        .formatted(variantId, p1, p2, p3)))
+                .hasStatus(HttpStatus.NO_CONTENT);
+
+        assertThat(
+                        setVariantPhotos(
+                                productId,
+                                """
+                                { "variants": [{ "variantId": %d, "photoIds": [%d, %d, %d] }] }
+                                """
+                                        .formatted(variantId, p3, p1, p2)))
+                .hasStatus(HttpStatus.NO_CONTENT);
+
+        assertThat(productService.getById(productId).variants().getFirst().photoIds())
+                .containsExactly(p3, p1, p2);
+    }
+
+    @Test
+    @WithMockUser(roles = "ADMIN")
+    void addingANewOptionCopiesLinkedPhotosToNewSiblingVariants() throws Exception {
+        long blackVariant = productService.getById(productId).variants().getFirst().id();
+        long photoA = idIn(upload(productId, WEBP, SMALL_WEBP));
+        long photoB = idIn(upload(productId, WEBP, SMALL_WEBP));
+
+        assertThat(
+                        setVariantPhotos(
+                                productId,
+                                """
+                                { "variants": [{ "variantId": %d, "photoIds": [%d, %d] }] }
+                                """
+                                        .formatted(blackVariant, photoB, photoA)))
+                .hasStatus(HttpStatus.NO_CONTENT);
+
+        ProductService.ProductDetailView updated =
+                productService.update(
+                        productId,
+                        "Smallwolf Mouse",
+                        categoryId,
+                        null,
+                        0,
+                        null,
+                        List.of(
+                                new ProductService.OptionInput("Color", List.of("Black")),
+                                new ProductService.OptionInput(
+                                        "Length", List.of("1m", "2m"), "1m")),
+                        List.of(
+                                new ProductService.VariantInput(
+                                        List.of(
+                                                new ProductService.VariantOptionSelectionInput(
+                                                        "Color", "Black"),
+                                                new ProductService.VariantOptionSelectionInput(
+                                                        "Length", "1m")),
+                                        new BigDecimal("25.00")),
+                                new ProductService.VariantInput(
+                                        List.of(
+                                                new ProductService.VariantOptionSelectionInput(
+                                                        "Color", "Black"),
+                                                new ProductService.VariantOptionSelectionInput(
+                                                        "Length", "2m")),
+                                        new BigDecimal("29.00"))));
+
+        assertThat(updated.variants())
+                .hasSize(2)
+                .allSatisfy(
+                        variant -> assertThat(variant.photoIds()).containsExactly(photoB, photoA));
+    }
+
+    private ProductService.ProductDetailView createColorLengthProduct() {
+        return productService.create(
+                "USB-C Cable",
+                categoryId,
+                null,
+                90,
+                null,
+                List.of(
+                        new ProductService.OptionInput("Color", List.of("Black", "White")),
+                        new ProductService.OptionInput("Length", List.of("1m", "2m"))),
+                List.of(
+                        new ProductService.VariantInput(
+                                List.of(
+                                        new ProductService.VariantOptionSelectionInput(
+                                                "Color", "Black"),
+                                        new ProductService.VariantOptionSelectionInput(
+                                                "Length", "1m")),
+                                new BigDecimal("5.00")),
+                        new ProductService.VariantInput(
+                                List.of(
+                                        new ProductService.VariantOptionSelectionInput(
+                                                "Color", "Black"),
+                                        new ProductService.VariantOptionSelectionInput(
+                                                "Length", "2m")),
+                                new BigDecimal("7.00")),
+                        new ProductService.VariantInput(
+                                List.of(
+                                        new ProductService.VariantOptionSelectionInput(
+                                                "Color", "White"),
+                                        new ProductService.VariantOptionSelectionInput(
+                                                "Length", "1m")),
+                                new BigDecimal("5.00")),
+                        new ProductService.VariantInput(
+                                List.of(
+                                        new ProductService.VariantOptionSelectionInput(
+                                                "Color", "White"),
+                                        new ProductService.VariantOptionSelectionInput(
+                                                "Length", "2m")),
+                                new BigDecimal("7.00"))));
+    }
+
+    private static long variantIdFor(
+            ProductService.ProductDetailView detail, String color, String length) {
+        return detail.variants().stream()
+                .filter(variant ->
+                        variant.optionValues().stream()
+                                .map(ProductService.VariantOptionSelectionView::value)
+                                .toList()
+                                .equals(List.of(color, length)))
+                .findFirst()
+                .orElseThrow()
+                .id();
+    }
+
+    private static ProductService.ProductVariantView variantById(
+            ProductService.ProductDetailView detail, long variantId) {
+        return detail.variants().stream()
+                .filter(variant -> variant.id().equals(variantId))
+                .findFirst()
+                .orElseThrow();
+    }
+
+    private static List<Long> photoIdsInDetail(String json, long variantId) {
+        List<Number> numbers =
+                JsonPath.read(json, "$.variants[?(@.id == " + variantId + ")].photoIds[*]");
+        return numbers.stream().map(Number::longValue).toList();
+    }
+
+    private MvcTestResult setVariantPhotos(long product, String jsonBody) {
+        return mvc.put()
+                .uri("/api/v1/staff/products/{id}/variant-photos", product)
+                .contentType(MediaType.APPLICATION_JSON)
+                .content(jsonBody)
+                .with(csrf())
+                .exchange();
     }
 
     private long createProduct(String name) {

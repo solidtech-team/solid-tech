@@ -10,12 +10,14 @@ import {
   hasPhotoChanges,
   savePhotos,
   type PhotoChanges,
+  type SavedVariantForPhotos,
   type UnsavedPhotos,
 } from "@/features/catalog/save-photos";
 
 interface PhotoSave {
   productId: number;
   changes: PhotoChanges;
+  variants?: SavedVariantForPhotos[];
   queryClient: QueryClient;
   /** Goes to the product's edit page, from whatever page the admin is on by then. */
   openProduct: () => void;
@@ -29,14 +31,14 @@ export async function savePhotosInBackground(
   save: PhotoSave,
   toastId?: string | number,
 ): Promise<void> {
-  const { productId, changes, queryClient } = save;
+  const { productId, changes, variants = [], queryClient } = save;
   if (!hasPhotoChanges(changes)) return;
 
   // An updated toast keeps what it isn't given, so a retry clears the failure's text and buttons.
   const id = toast.loading(startMessage(changes), { ...plainToast, id: toastId });
   startedSaving();
   try {
-    const unsaved = await savePhotos(productId, changes);
+    const unsaved = await savePhotos(productId, changes, variants);
     if (unsaved) showFailure(save, unsaved, id);
     else toast.success("Photos saved.", { ...plainToast, id });
   } finally {

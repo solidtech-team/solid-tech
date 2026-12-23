@@ -4,17 +4,35 @@ import {
   problemOf,
   removeProductPhoto,
   setProductThumbnail,
+  setProductVariantPhotos,
 } from "@solid-tech/api-client";
 import type { FormPhoto } from "@/features/catalog/use-product-photos";
+import { buildVariantPhotoPayload, type PhotoTarget } from "@/features/catalog/variant-photo-links";
+
+/**
+ * The photo-to-variant link intent from the Photos card, ready to resolve against the saved
+ * product's variants once any newly added photos finish uploading.
+ */
+export interface PendingVariantPhotoLinks {
+  orderedPhotos: Array<{ key: string; savedId?: number }>;
+  targetsByKey: Record<string, PhotoTarget | undefined>;
+  followOption?: string;
+}
+
+export interface SavedVariantForPhotos {
+  id: number;
+  optionValues: Array<{ optionName: string; value: string }>;
+}
 
 /**
  * What the admin changed in the Photos card. `thumbnail` is set when they picked another, or when
- * it is a new photo.
+ * it is a new photo. `variantLinks` is set when photo-to-variant assignments or order must be saved.
  */
 export interface PhotoChanges {
   removedIds: number[];
   added: FormPhoto[];
   thumbnail?: FormPhoto;
+  variantLinks?: PendingVariantPhotoLinks;
 }
 
 /** The changes that didn't go through, ready to be sent again, and why the last one failed. */
@@ -23,8 +41,18 @@ export interface UnsavedPhotos {
   error: unknown;
 }
 
-export function hasPhotoChanges({ removedIds, added, thumbnail }: PhotoChanges): boolean {
-  return removedIds.length > 0 || added.length > 0 || thumbnail !== undefined;
+export function hasPhotoChanges({
+  removedIds,
+  added,
+  thumbnail,
+  variantLinks,
+}: PhotoChanges): boolean {
+  return (
+    removedIds.length > 0 ||
+    added.length > 0 ||
+    thumbnail !== undefined ||
+    variantLinks !== undefined
+  );
 }
 
 /**
@@ -34,8 +62,19 @@ export function hasPhotoChanges({ removedIds, added, thumbnail }: PhotoChanges):
 export async function savePhotos(
   productId: number,
   changes: PhotoChanges,
+  savedVariants: SavedVariantForPhotos[] = [],
 ): Promise<UnsavedPhotos | undefined> {
-  const left: PhotoChanges = { removedIds: [], added: [], thumbnail: changes.thumbnail };
+  const left: PhotoChanges = {
+    removedIds: [],
+    added: [],
+    thumbnail: changes.thumbnail,
+    variantLinks: changes.variantLinks
+      ? {
+          ...changes.variantLinks,
+          orderedPhotos: changes.variantLinks.orderedPhotos.map((item) => ({ ...item })),
+        }
+      : undefined,
+  };
   let lastError: unknown;
 
   // First, so they make room for the new ones.
@@ -52,6 +91,7 @@ export async function savePhotos(
 
   // One by one: the API lists photos in the order they arrive.
   const savedIds = new Set<number>();
+  const uploadedIdByKey = new Map<string, number>();
   for (const photo of changes.added) {
     if (!photo.picked) continue;
     const { files } = photo.picked;
@@ -61,12 +101,20 @@ export async function savePhotos(
         : undefined;
       const id = arrivedId ?? (await addProductPhoto(productId, files)).id;
       savedIds.add(id);
+      uploadedIdByKey.set(photo.key, id);
       if (photo.key === left.thumbnail?.key) left.thumbnail = { ...photo, savedId: id };
     } catch (error) {
       // Without a problem from the API, the photo may be saved and only the answer got lost.
       left.added.push(problemOf(error) ? photo : { ...photo, mayBeSaved: true });
       lastError = error;
     }
+  }
+
+  if (left.variantLinks && uploadedIdByKey.size > 0) {
+    left.variantLinks.orderedPhotos = left.variantLinks.orderedPhotos.map((entry) => {
+      const uploadedId = uploadedIdByKey.get(entry.key);
+      return uploadedId !== undefined ? { ...entry, savedId: uploadedId } : entry;
+    });
   }
 
   // Without an id the picked thumbnail didn't upload, so both wait for the next try.
@@ -77,6 +125,31 @@ export async function savePhotos(
     } catch (error) {
       lastError = error;
     }
+  }
+
+  // Wait until every linked photo has a saved id (a failed upload stays in `left.added` and retries).
+  if (left.variantLinks && savedVariants.length > 0) {
+    const missingUpload = left.variantLinks.orderedPhotos.some((entry) => {
+      if (entry.savedId !== undefined) return false;
+      const target = left.variantLinks?.targetsByKey[entry.key];
+      return target === "all" || (Array.isArray(target) && target.length > 0);
+    });
+    if (!missingUpload) {
+      try {
+        const variants = buildVariantPhotoPayload(
+          left.variantLinks.orderedPhotos,
+          left.variantLinks.targetsByKey,
+          left.variantLinks.followOption,
+          savedVariants,
+        );
+        await setProductVariantPhotos(productId, { variants });
+        left.variantLinks = undefined;
+      } catch (error) {
+        lastError = error;
+      }
+    }
+  } else if (left.variantLinks && savedVariants.length === 0) {
+    left.variantLinks = undefined;
   }
 
   return hasPhotoChanges(left) ? { changes: left, error: lastError } : undefined;

@@ -3,8 +3,10 @@ package com.solidtech.api.catalog;
 import com.solidtech.api.generated.api.ProductPhotosApi;
 import com.solidtech.api.generated.model.ProductPhoto;
 import com.solidtech.api.generated.model.SetProductThumbnailRequest;
+import com.solidtech.api.generated.model.SetProductVariantPhotosRequest;
 import java.io.IOException;
 import java.io.UncheckedIOException;
+import java.util.List;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.access.prepost.PreAuthorize;
@@ -40,6 +42,20 @@ class ProductPhotoController implements ProductPhotosApi {
     @PreAuthorize("hasRole('ADMIN')")
     public ResponseEntity<Void> setProductThumbnail(Long id, SetProductThumbnailRequest request) {
         service.setThumbnail(id, request.getPhotoId());
+        return ResponseEntity.noContent().build();
+    }
+
+    @Override
+    @PreAuthorize("hasRole('ADMIN')")
+    public ResponseEntity<Void> setProductVariantPhotos(
+            Long id, SetProductVariantPhotosRequest request) {
+        List<ProductPhotoService.VariantPhotoLinks> links =
+                request.getVariants().stream()
+                        .map(item ->
+                                new ProductPhotoService.VariantPhotoLinks(
+                                        item.getVariantId(), item.getPhotoIds()))
+                        .toList();
+        service.setVariantPhotos(id, links);
         return ResponseEntity.noContent().build();
     }
 

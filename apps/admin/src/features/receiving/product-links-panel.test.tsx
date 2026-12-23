@@ -20,7 +20,9 @@ const sampleProduct: ProductDetail = {
   isActive: true,
   options: [],
   photos: [],
-  variants: [{ id: 10, price: "25.00", stockOnHand: 4, isActive: true, optionValues: [] }],
+  variants: [
+    { id: 10, price: "25.00", stockOnHand: 4, isActive: true, optionValues: [], photoIds: [] },
+  ],
   archivedVariants: [],
 };
 
@@ -819,6 +821,7 @@ describe("ProductLinksPanel", () => {
             { optionId: 1, optionName: "Color", optionValueId: 101, value: "Black" },
             { optionId: 2, optionName: "Length", optionValueId: 201, value: "1m" },
           ],
+          photoIds: [],
         },
         {
           id: 21,
@@ -829,6 +832,7 @@ describe("ProductLinksPanel", () => {
             { optionId: 1, optionName: "Color", optionValueId: 101, value: "Black" },
             { optionId: 2, optionName: "Length", optionValueId: 202, value: "2m" },
           ],
+          photoIds: [],
         },
       ],
     };

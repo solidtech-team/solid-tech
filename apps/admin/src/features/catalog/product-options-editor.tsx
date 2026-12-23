@@ -428,7 +428,10 @@ export function ProductOptionsEditor({
   isProductArchived?: boolean;
   hasExistingStock: boolean;
   isLegacyOptionless: boolean;
-  extraArchivedVariants?: ProductVariantSummary[];
+  extraArchivedVariants?: Pick<
+    ProductVariantSummary,
+    "id" | "price" | "stockOnHand" | "isActive" | "optionValues"
+  >[];
   onAddOption: () => void;
   onRenameOption: (index: number, name: string) => void;
   onRemoveOption: (index: number) => void;

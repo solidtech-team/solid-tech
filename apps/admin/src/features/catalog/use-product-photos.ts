@@ -1,5 +1,5 @@
 import type { ProductPhoto } from "@solid-tech/api-client";
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import type { Area } from "react-easy-crop";
 import {
   centredSquare,
@@ -9,6 +9,20 @@ import {
   type PhotoFiles,
 } from "@/features/catalog/photo-image";
 import type { PhotoChanges } from "@/features/catalog/save-photos";
+import {
+  buildVariantPhotoPayload,
+  formatMissingPhotoNote,
+  inferFollowOption,
+  inferPhotoTargets,
+  orderSavedPhotos,
+  readyLinkOptions,
+  sanitizePhotoTarget,
+  togglePhotoValue as computeToggledValue,
+  valuesWithoutOwnPhoto,
+  type PhotoLinkOption,
+  type PhotoTarget,
+  type VariantPhotoSnapshot,
+} from "@/features/catalog/variant-photo-links";
 
 export const MAX_PRODUCT_PHOTOS = 10;
 
@@ -37,13 +51,21 @@ export interface FormPhoto {
  * The photos of one product while its form is open: the saved ones plus the changes the admin
  * made. Leaving the page without saving drops the changes.
  */
-export function useProductPhotos(savedPhotos: ProductPhoto[], savedThumbnailId?: number | null) {
+export function useProductPhotos(
+  savedPhotos: ProductPhoto[],
+  savedThumbnailId?: number | null,
+  options: PhotoLinkOption[] = [],
+  savedVariants: VariantPhotoSnapshot[] = [],
+) {
   const [newPhotos, setNewPhotos] = useState<FormPhoto[]>([]);
   const [pickedThumbnailKey, setPickedThumbnailKey] = useState<string>();
   const [openKey, setOpenKey] = useState<string>();
   const [removedIds, setRemovedIds] = useState<number[]>([]);
   const [preparingCount, setPreparingCount] = useState(0);
   const [problems, setProblems] = useState<string[]>([]);
+  const [pickedFollowOption, setPickedFollowOption] = useState<string>();
+  const [pickedTargets, setPickedTargets] = useState<Record<string, PhotoTarget>>({});
+  const [customOrder, setCustomOrder] = useState<string[]>();
   const nextId = useRef(1);
   const previewUrls = useRef(new Set<string>());
 
@@ -65,8 +87,42 @@ export function useProductPhotos(savedPhotos: ProductPhoto[], savedThumbnailId?:
     previewUrls.current.delete(url);
   };
 
-  const photos: FormPhoto[] = [
-    ...savedPhotos.map(({ id, smallUrl }) => ({
+  const linkOptions = useMemo(() => readyLinkOptions(options), [options]);
+  const inferredFollowOption = useMemo(
+    () => inferFollowOption(linkOptions, savedVariants),
+    [linkOptions, savedVariants],
+  );
+  const activeOption = useMemo(() => {
+    if (pickedFollowOption) {
+      const targetKey = pickedFollowOption.trim().toLowerCase();
+      const matched = linkOptions.find((opt) => opt.name.trim().toLowerCase() === targetKey);
+      if (matched) return matched;
+    }
+    return inferredFollowOption
+      ? linkOptions.find((opt) => opt.name === inferredFollowOption)
+      : undefined;
+  }, [inferredFollowOption, linkOptions, pickedFollowOption]);
+  const followOption = activeOption?.name;
+  const followValues = activeOption?.values ?? [];
+
+  const inferredTargets = useMemo(
+    () =>
+      inferPhotoTargets(
+        savedPhotos.map((photo) => photo.id),
+        linkOptions,
+        savedVariants,
+        followOption,
+      ),
+    [savedPhotos, linkOptions, savedVariants, followOption],
+  );
+
+  const orderedSavedPhotos = useMemo(
+    () => orderSavedPhotos(savedPhotos, savedVariants),
+    [savedPhotos, savedVariants],
+  );
+
+  const basePhotos: FormPhoto[] = [
+    ...orderedSavedPhotos.map(({ id, smallUrl }) => ({
       key: savedKey(id),
       src: smallUrl,
       savedId: id,
@@ -74,9 +130,30 @@ export function useProductPhotos(savedPhotos: ProductPhoto[], savedThumbnailId?:
     })),
     ...newPhotos,
   ];
+  const photos: FormPhoto[] = customOrder
+    ? [
+        ...customOrder
+          .map((key) => basePhotos.find((photo) => photo.key === key))
+          .filter((photo): photo is FormPhoto => photo !== undefined),
+        ...basePhotos.filter((photo) => !customOrder.includes(photo.key)),
+      ]
+    : basePhotos;
   const keptPhotos = photos.filter((photo) => !photo.isRemoved);
   const photoCount = keptPhotos.length + preparingCount;
   const freeSpaces = MAX_PRODUCT_PHOTOS - photoCount;
+
+  const targetsByKey: Record<string, PhotoTarget> = {};
+  for (const photo of photos) {
+    const picked = pickedTargets[photo.key];
+    if (picked !== undefined) {
+      targetsByKey[photo.key] = sanitizePhotoTarget(picked, followValues);
+    } else if (photo.savedId !== undefined) {
+      targetsByKey[photo.key] = inferredTargets[photo.savedId] ?? [];
+    } else {
+      // Newly added photos default to All so saving without touching chips still links every variant.
+      targetsByKey[photo.key] = "all";
+    }
+  }
 
   // Without a pick it is what the API would choose: the saved one, or else the oldest one left.
   const findKept = (key?: string) => keptPhotos.find((photo) => photo.key === key);
@@ -139,6 +216,12 @@ export function useProductPhotos(savedPhotos: ProductPhoto[], savedThumbnailId?:
       return;
     }
     setNewPhotos((current) => current.filter((photo) => photo.key !== key));
+    setPickedTargets((current) => {
+      if (!(key in current)) return current;
+      const next = { ...current };
+      delete next[key];
+      return next;
+    });
     dropPreview(src);
   };
 
@@ -151,6 +234,80 @@ export function useProductPhotos(savedPhotos: ProductPhoto[], savedThumbnailId?:
     setRemovedIds((ids) => ids.filter((id) => id !== savedId));
   };
 
+  const setFollowOption = (nextName: string) => {
+    if (nextName === followOption) return;
+    setPickedFollowOption(nextName);
+    setPickedTargets((current) => {
+      const next: Record<string, PhotoTarget> = {};
+      for (const photo of photos) {
+        const existing = current[photo.key] ?? targetsByKey[photo.key];
+        next[photo.key] = existing === "all" ? "all" : [];
+      }
+      return next;
+    });
+  };
+
+  const selectAllForPhoto = (photo: FormPhoto) => {
+    setPickedTargets((existing) => ({ ...existing, [photo.key]: "all" }));
+  };
+
+  const toggleValueForPhoto = (photo: FormPhoto, value: string) => {
+    const current = targetsByKey[photo.key] ?? [];
+    const next = computeToggledValue(current, value, followValues);
+    setPickedTargets((existing) => ({ ...existing, [photo.key]: next }));
+  };
+
+  const movePhoto = (fromIndex: number, toIndex: number) => {
+    if (
+      fromIndex === toIndex ||
+      fromIndex < 0 ||
+      toIndex < 0 ||
+      fromIndex >= photos.length ||
+      toIndex >= photos.length
+    ) {
+      return;
+    }
+    const keys = photos.map((photo) => photo.key);
+    const [moved] = keys.splice(fromIndex, 1);
+    if (!moved) return;
+    keys.splice(toIndex, 0, moved);
+    setCustomOrder(keys);
+  };
+
+  const moveOpenPhoto = (delta: -1 | 1) => {
+    if (!openPhoto) return;
+    const index = photos.findIndex((photo) => photo.key === openPhoto.key);
+    if (index === -1) return;
+    movePhoto(index, index + delta);
+  };
+
+  const hasVariantLinkChanges = computeHasVariantLinkChanges(
+    keptPhotos,
+    removedIds,
+    targetsByKey,
+    followOption,
+    savedVariants,
+    linkOptions.length > 0,
+  );
+  const currentVariantLinks =
+    linkOptions.length > 0 && keptPhotos.length > 0
+      ? {
+          orderedPhotos: keptPhotos.map(({ key, savedId }) => ({ key, savedId })),
+          targetsByKey: Object.fromEntries(
+            keptPhotos.map((photo) => [photo.key, targetsByKey[photo.key]]),
+          ),
+          followOption,
+        }
+      : undefined;
+
+  const missingPhotoNote = formatMissingPhotoNote(
+    valuesWithoutOwnPhoto(
+      followValues,
+      keptPhotos.map((photo) => photo.key),
+      targetsByKey,
+    ),
+  );
+
   // A new photo is sent as the thumbnail even when the API would choose it: if its first upload
   // fails, the API gives its place to the next photo.
   const isThumbnailSaved = thumbnail === defaultThumbnail && thumbnail?.savedId !== undefined;
@@ -158,6 +315,15 @@ export function useProductPhotos(savedPhotos: ProductPhoto[], savedThumbnailId?:
     removedIds,
     added: newPhotos,
     thumbnail: isThumbnailSaved ? undefined : thumbnail,
+    variantLinks: hasVariantLinkChanges
+      ? {
+          orderedPhotos: keptPhotos.map(({ key, savedId }) => ({ key, savedId })),
+          targetsByKey: Object.fromEntries(
+            keptPhotos.map((photo) => [photo.key, targetsByKey[photo.key]]),
+          ),
+          followOption,
+        }
+      : undefined,
   };
 
   return {
@@ -168,16 +334,63 @@ export function useProductPhotos(savedPhotos: ProductPhoto[], savedThumbnailId?:
     preparingCount,
     problems,
     photoCount,
+    linkOptions,
+    followOption,
+    followValues,
+    targetsByKey,
+    missingPhotoNote,
+    currentVariantLinks,
     changes,
     addFiles,
     adjustPhoto,
     makeThumbnail: (photo: FormPhoto) => setPickedThumbnailKey(photo.key),
     removePhoto,
     undoRemove,
+    setFollowOption,
+    selectAllForPhoto,
+    toggleValueForPhoto,
+    movePhoto,
+    moveOpenPhoto,
   };
 }
 
 export type ProductPhotosState = ReturnType<typeof useProductPhotos>;
+
+function computeHasVariantLinkChanges(
+  keptPhotos: FormPhoto[],
+  removedIds: number[],
+  targetsByKey: Record<string, PhotoTarget>,
+  followOption: string | undefined,
+  savedVariants: VariantPhotoSnapshot[],
+  hasOptions: boolean,
+): boolean {
+  if (!hasOptions) return false;
+  // On a new product, save links whenever any kept photo is assigned to variants.
+  if (savedVariants.length === 0) {
+    return keptPhotos.some((photo) => {
+      const target = targetsByKey[photo.key];
+      return target === "all" || (Array.isArray(target) && target.length > 0);
+    });
+  }
+  // Any newly added photo with an active target needs linking once uploaded.
+  if (
+    keptPhotos.some((photo) => {
+      if (photo.savedId !== undefined) return false;
+      const target = targetsByKey[photo.key];
+      return target === "all" || (Array.isArray(target) && target.length > 0);
+    })
+  ) {
+    return true;
+  }
+  const removed = new Set(removedIds);
+  const desired = buildVariantPhotoPayload(keptPhotos, targetsByKey, followOption, savedVariants);
+  return savedVariants.some((variant, index) => {
+    const expectedAfterDeletes = variant.photoIds.filter((id) => !removed.has(id));
+    const nextIds = desired[index]?.photoIds ?? [];
+    if (expectedAfterDeletes.length !== nextIds.length) return true;
+    return expectedAfterDeletes.some((id, pos) => id !== nextIds[pos]);
+  });
+}
 
 function savedKey(photoId: number): string {
   return `saved-${photoId}`;

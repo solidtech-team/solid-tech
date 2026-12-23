@@ -352,7 +352,8 @@ class ProductController implements ProductsApi {
                 formatMoney(variant.price()),
                 variant.stockOnHand(),
                 variant.isActive(),
-                variant.optionValues().stream().map(ProductController::toSelectionModel).toList());
+                variant.optionValues().stream().map(ProductController::toSelectionModel).toList(),
+                variant.photoIds());
     }
 
     private static ProductDetail toDetailModel(ProductService.ProductDetailView view) {

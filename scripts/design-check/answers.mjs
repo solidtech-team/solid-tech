@@ -132,6 +132,7 @@ const productDetail = {
     stockOnHand,
     isActive: true,
     optionValues: [{ optionId: 1, optionName: "Colour", optionValueId: i + 1, value }],
+    photoIds: [],
   })),
   archivedVariants: [],
   photos: [],

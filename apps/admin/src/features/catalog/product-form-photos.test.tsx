@@ -50,6 +50,7 @@ const savedProduct: ProductDetail = {
       stockOnHand: 0,
       isActive: true,
       optionValues: [{ optionId: 1, optionName: "Color", optionValueId: 101, value: "Black" }],
+      photoIds: [],
     },
   ],
   archivedVariants: [],
@@ -69,6 +70,8 @@ const otherProduct: ProductDetail = {
 let product: ProductDetail;
 /** Every change sent to the API, in order. */
 let changes: string[];
+/** The last JSON body sent to PUT /variant-photos, when called. */
+let variantPhotosBody: unknown;
 let createAnswer: () => Response;
 /** Answers PATCH /products/7 when set, for a save that is slow or fails. */
 let updateAnswer: (() => Promise<Response>) | undefined;
@@ -80,6 +83,7 @@ beforeEach(() => {
   finishCropping = undefined;
   product = savedProduct;
   changes = [];
+  variantPhotosBody = undefined;
   createAnswer = () => Response.json(savedProduct, { status: 201 });
   updateAnswer = undefined;
   offline = false;
@@ -91,6 +95,9 @@ beforeEach(() => {
     const path = url.replace(/^.*\/api\/v1\/staff/, "");
     const method = init?.method ?? "GET";
     if (method !== "GET") changes.push(`${method} ${path}`);
+    if (method === "PUT" && path.endsWith("/variant-photos") && typeof init?.body === "string") {
+      variantPhotosBody = JSON.parse(init.body);
+    }
     if (offline && method !== "GET") return Promise.reject(new TypeError("Failed to fetch"));
     if (method === "PATCH" && updateAnswer) return updateAnswer();
     return Promise.resolve(answer(method, path));
@@ -108,7 +115,7 @@ function answer(method: string, path: string): Response {
   }
   if (path === "/products/7") return Response.json(product);
   if (path === "/products/8") return Response.json(otherProduct);
-  if (method === "DELETE") return new Response(null, { status: 204 });
+  if (method === "DELETE" || method === "PUT") return new Response(null, { status: 204 });
   return Response.json({ items: [], page: 0, size: 20, totalItems: 0, totalPages: 0 });
 }
 
@@ -195,8 +202,10 @@ describe("photos in the product form", () => {
         "POST /products",
         "POST /products/7/photos",
         "PUT /products/7/thumbnail",
+        "PUT /products/7/variant-photos",
       ]),
     );
+    expect(variantPhotosBody).toEqual({ variants: [{ variantId: 10, photoIds: [51] }] });
     expect(router.state.location.pathname).toBe("/products");
   });
 
@@ -222,7 +231,171 @@ describe("photos in the product form", () => {
 
     await save();
 
-    await settled(() => expect(changes).toEqual(["PATCH /products/7", "POST /products/7/photos"]));
+    await settled(() =>
+      expect(changes).toEqual([
+        "PATCH /products/7",
+        "POST /products/7/photos",
+        "PUT /products/7/variant-photos",
+      ]),
+    );
+    expect(variantPhotosBody).toEqual({ variants: [{ variantId: 10, photoIds: [51] }] });
+  });
+
+  test("linking a saved photo to a color enables Save and persists the link to every variant with that color", async () => {
+    product = {
+      ...savedProduct,
+      options: [
+        {
+          id: 1,
+          name: "Color",
+          position: 0,
+          values: [
+            { id: 101, value: "Black", position: 0 },
+            { id: 102, value: "White", position: 1 },
+          ],
+        },
+        {
+          id: 2,
+          name: "Length",
+          position: 1,
+          values: [
+            { id: 201, value: "1m", position: 0 },
+            { id: 202, value: "2m", position: 1 },
+          ],
+        },
+      ],
+      variants: [
+        {
+          id: 10,
+          price: "5.00",
+          stockOnHand: 2,
+          isActive: true,
+          optionValues: [
+            { optionId: 1, optionName: "Color", optionValueId: 101, value: "Black" },
+            { optionId: 2, optionName: "Length", optionValueId: 201, value: "1m" },
+          ],
+          photoIds: [],
+        },
+        {
+          id: 11,
+          price: "7.00",
+          stockOnHand: 0,
+          isActive: true,
+          optionValues: [
+            { optionId: 1, optionName: "Color", optionValueId: 101, value: "Black" },
+            { optionId: 2, optionName: "Length", optionValueId: 202, value: "2m" },
+          ],
+          photoIds: [],
+        },
+        {
+          id: 12,
+          price: "5.00",
+          stockOnHand: 3,
+          isActive: true,
+          optionValues: [
+            { optionId: 1, optionName: "Color", optionValueId: 102, value: "White" },
+            { optionId: 2, optionName: "Length", optionValueId: 201, value: "1m" },
+          ],
+          photoIds: [],
+        },
+        {
+          id: 13,
+          price: "7.00",
+          stockOnHand: 1,
+          isActive: true,
+          optionValues: [
+            { optionId: 1, optionName: "Color", optionValueId: 102, value: "White" },
+            { optionId: 2, optionName: "Length", optionValueId: 202, value: "2m" },
+          ],
+          photoIds: [],
+        },
+      ],
+    };
+
+    await openPage("/products/7/edit");
+    expect(canSave()).toBe(false);
+
+    await act(async () => button("White")!.click());
+    expect(canSave()).toBe(true);
+
+    await save();
+
+    await settled(() =>
+      expect(changes).toEqual(["PATCH /products/7", "PUT /products/7/variant-photos"]),
+    );
+    expect(variantPhotosBody).toEqual({
+      variants: [
+        { variantId: 10, photoIds: [] },
+        { variantId: 11, photoIds: [] },
+        { variantId: 12, photoIds: [50] },
+        { variantId: 13, photoIds: [50] },
+      ],
+    });
+  });
+
+  test("removing a linked photo deletes it without needing an extra variant-photos call", async () => {
+    product = {
+      ...savedProduct,
+      variants: [{ ...savedProduct.variants[0]!, photoIds: [50] }],
+    };
+
+    await openPage("/products/7/edit");
+    await act(async () =>
+      document.querySelector<HTMLButtonElement>('[aria-label="Remove photo 1"]')!.click(),
+    );
+    await save();
+
+    await settled(() =>
+      expect(changes).toEqual(["PATCH /products/7", "DELETE /products/7/photos/50"]),
+    );
+  });
+
+  test("reordering linked photos enables Save, persists the new order, and reopens in that order", async () => {
+    product = {
+      ...savedProduct,
+      photos: [
+        { id: 50, url: "/media/50.webp", smallUrl: "/media/50-640.webp" },
+        { id: 51, url: "/media/51.webp", smallUrl: "/media/51-640.webp" },
+      ],
+      thumbnailPhotoId: 50,
+      variants: [{ ...savedProduct.variants[0]!, photoIds: [51, 50] }],
+    };
+
+    await openPage("/products/7/edit");
+    expect(canSave()).toBe(false);
+    // Saved order [51, 50] means photo 51 is first and thumbnail 50 is second (opened first).
+    const initialSrcs = [...document.querySelectorAll<HTMLImageElement>("[role=radio] img")].map(
+      (img) => img.getAttribute("src"),
+    );
+    expect(initialSrcs).toEqual(["/media/51-640.webp", "/media/50-640.webp"]);
+
+    await act(async () =>
+      document.querySelector<HTMLButtonElement>('[aria-label="Move photo left"]')!.click(),
+    );
+    expect(canSave()).toBe(true);
+
+    await save();
+
+    await settled(() =>
+      expect(changes).toEqual(["PATCH /products/7", "PUT /products/7/variant-photos"]),
+    );
+    expect(variantPhotosBody).toEqual({
+      variants: [{ variantId: 10, photoIds: [50, 51] }],
+    });
+  });
+
+  test("adding a new color in the Options editor immediately shows its photo chip and missing-photo note", async () => {
+    product = {
+      ...savedProduct,
+      variants: [{ ...savedProduct.variants[0]!, photoIds: [50] }],
+    };
+
+    await openPage("/products/7/edit");
+    await fill("product-option-value-0", "Gray Orange");
+    await act(async () => button("Add value")!.click());
+
+    expect(button("Gray Orange")).toBeDefined();
+    expect(document.body.textContent).toContain("Gray Orange has no photo yet.");
   });
 
   test("a photo picked for one product doesn't follow the admin to another", async () => {
