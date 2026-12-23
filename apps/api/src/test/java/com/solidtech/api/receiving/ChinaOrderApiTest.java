@@ -706,6 +706,165 @@ class ChinaOrderApiTest {
                 .hasStatus(HttpStatus.FORBIDDEN);
     }
 
+    // AC5: add single and multiple China tracking numbers (optional carrier), refuse duplicate on
+    // same order, allow same tracking on another order, remove tracking, block employees.
+    @Test
+    void adminAddsMultipleTrackingNumbersAndRemovesOne() throws Exception {
+        createTopup("2026-12-20", "500.00", "3280.00");
+
+        Long firstOrderId = createSimpleOrder("pinduoduo", "PDD-TRK-1", "100.00");
+        Long secondOrderId = createSimpleOrder("pinduoduo", "PDD-TRK-2", "100.00");
+
+        MvcTestResult firstTracking =
+                mvc.post()
+                        .uri(ORDERS + "/{id}/tracking-numbers", firstOrderId)
+                        .cookie(adminSession)
+                        .with(csrf())
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(
+                                """
+                                {
+                                  "carrier": "ZTO Express",
+                                  "trackingNo": "79166443178815"
+                                }
+                                """)
+                        .exchange();
+        assertThat(firstTracking)
+                .hasStatus(HttpStatus.CREATED)
+                .bodyJson()
+                .isLenientlyEqualTo(
+                        """
+                        {
+                          "carrier": "ZTO Express",
+                          "trackingNo": "79166443178815"
+                        }
+                        """);
+        Long firstTrackingId =
+                jsonMapper
+                        .readTree(firstTracking.getResponse().getContentAsString())
+                        .get("id")
+                        .asLong();
+
+        // Second package on the same order with carrier omitted.
+        var secondTracking =
+                mvc.post()
+                        .uri(ORDERS + "/{id}/tracking-numbers", firstOrderId)
+                        .cookie(adminSession)
+                        .with(csrf())
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(
+                                """
+                                {
+                                  "trackingNo": "79166443178816"
+                                }
+                                """);
+        assertThat(secondTracking)
+                .hasStatus(HttpStatus.CREATED)
+                .bodyJson()
+                .isLenientlyEqualTo(
+                        """
+                        {
+                          "carrier": null,
+                          "trackingNo": "79166443178816"
+                        }
+                        """);
+
+        // Duplicate tracking number on the same order -> 409.
+        var duplicate =
+                mvc.post()
+                        .uri(ORDERS + "/{id}/tracking-numbers", firstOrderId)
+                        .cookie(adminSession)
+                        .with(csrf())
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(
+                                """
+                                {
+                                  "carrier": "ZTO Express",
+                                  "trackingNo": "79166443178815"
+                                }
+                                """);
+        assertThat(duplicate)
+                .hasStatus(HttpStatus.CONFLICT)
+                .bodyJson()
+                .extractingPath("$.code")
+                .isEqualTo("CHINA_TRACKING_NUMBER_EXISTS");
+
+        // Same tracking number on a different order (store combined two orders in one box) -> 201.
+        var sharedBox =
+                mvc.post()
+                        .uri(ORDERS + "/{id}/tracking-numbers", secondOrderId)
+                        .cookie(adminSession)
+                        .with(csrf())
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(
+                                """
+                                {
+                                  "carrier": "ZTO Express",
+                                  "trackingNo": "79166443178815"
+                                }
+                                """);
+        assertThat(sharedBox).hasStatus(HttpStatus.CREATED);
+
+        // Employee gets 403.
+        assertThat(
+                        mvc.post()
+                                .uri(ORDERS + "/{id}/tracking-numbers", firstOrderId)
+                                .cookie(employeeSession)
+                                .with(csrf())
+                                .contentType(MediaType.APPLICATION_JSON)
+                                .content(
+                                        """
+                                        {"trackingNo": "EMP-123"}
+                                        """))
+                .hasStatus(HttpStatus.FORBIDDEN);
+
+        // Remove the first tracking number -> 204, leaving 1 on detail.
+        assertThat(
+                        mvc.delete()
+                                .uri(
+                                        ORDERS + "/{id}/tracking-numbers/{trackingId}",
+                                        firstOrderId,
+                                        firstTrackingId)
+                                .cookie(adminSession)
+                                .with(csrf()))
+                .hasStatus(HttpStatus.NO_CONTENT);
+
+        assertThat(mvc.get().uri(ORDERS + "/{id}", firstOrderId).cookie(adminSession))
+                .hasStatusOk()
+                .bodyJson()
+                .extractingPath("$.trackingNumbers.length()")
+                .isEqualTo(1);
+    }
+
+    private Long createSimpleOrder(String platform, String orderNo, String unitPriceCny)
+            throws Exception {
+        MvcTestResult result =
+                mvc.post()
+                        .uri(ORDERS)
+                        .cookie(adminSession)
+                        .with(csrf())
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(
+                                """
+                                {
+                                  "platform": "%s",
+                                  "platformOrderNo": "%s",
+                                  "orderedOn": "2026-12-21",
+                                  "items": [
+                                    { "variantId": %d, "quantity": 1, "unitPriceCny": "%s" }
+                                  ]
+                                }
+                                """
+                                        .formatted(
+                                                platform,
+                                                orderNo,
+                                                mouseBlackVariantId,
+                                                unitPriceCny))
+                        .exchange();
+        assertThat(result).hasStatus(HttpStatus.CREATED);
+        return jsonMapper.readTree(result.getResponse().getContentAsString()).get("id").asLong();
+    }
+
     // AC11: concurrent orders serialized under cny_balance_lock cannot overdraw the balance.
     @Test
     void concurrentOrdersUnderBalanceLockCannotOverdrawBalance() throws Exception {

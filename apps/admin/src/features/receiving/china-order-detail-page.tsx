@@ -26,6 +26,7 @@ import {
   formatChinaOrderDate,
   formatChinaOrderStatus,
 } from "@/features/receiving/china-order-labels";
+import { ChinaTrackingSection } from "@/features/receiving/china-tracking-section";
 import { formatChinaPlatform, formatDisplayUrl } from "@/features/receiving/platform-labels";
 import { formatCny, formatCount, formatUsd } from "@/lib/format";
 import { cn } from "@/lib/utils";
@@ -242,6 +243,8 @@ function ChinaOrderDetailContent({ order }: { order: ChinaOrderDetail }) {
           </p>
         </CardFooter>
       </Card>
+
+      <ChinaTrackingSection order={order} />
     </>
   );
 }

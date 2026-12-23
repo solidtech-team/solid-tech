@@ -321,6 +321,79 @@ public class ChinaOrderService {
     }
 
     /**
+     * Adds a China courier tracking number (and optional carrier, e.g. ZTO Express) to an {@code
+     * ordered} China order that is not yet in a costed batch. Multiple tracking numbers are allowed
+     * for split packages; duplicate numbers on the same order fail with 409.
+     */
+    @Transactional
+    public ChinaOrderTrackingView addTrackingNumber(
+            Long orderId,
+            @Size(max = 50) String carrier,
+            @NotBlank @Size(max = 64) String trackingNo) {
+        ChinaOrder order = findOrder(orderId);
+        ensureEditable(order);
+
+        String cleanTracking = trackingNo.strip();
+        if (trackingRepository.existsByChinaOrderIdAndTrackingNo(orderId, cleanTracking)) {
+            throw new ApiException(
+                    HttpStatus.CONFLICT,
+                    "CHINA_TRACKING_NUMBER_EXISTS",
+                    "Tracking number " + cleanTracking + " is already on China order " + orderId);
+        }
+        ChinaTrackingNumber saved =
+                trackingRepository.saveAndFlush(
+                        new ChinaTrackingNumber(orderId, cleanNote(carrier), cleanTracking));
+        if (entityManager != null) {
+            entityManager.refresh(saved);
+        }
+        return new ChinaOrderTrackingView(
+                saved.getId(), saved.getCarrier(), saved.getTrackingNo(), saved.getCreatedAt());
+    }
+
+    /**
+     * Removes a China courier tracking number from an {@code ordered} China order that is not yet
+     * in a costed batch.
+     */
+    @Transactional
+    public void removeTrackingNumber(Long orderId, Long trackingId) {
+        ChinaOrder order = findOrder(orderId);
+        ensureEditable(order);
+
+        ChinaTrackingNumber tracking =
+                trackingRepository
+                        .findByIdAndChinaOrderId(trackingId, orderId)
+                        .orElseThrow(() ->
+                                new ApiException(
+                                        HttpStatus.NOT_FOUND,
+                                        "NOT_FOUND",
+                                        "Tracking number "
+                                                + trackingId
+                                                + " not found for China order "
+                                                + orderId));
+        trackingRepository.delete(tracking);
+        trackingRepository.flush();
+    }
+
+    private void ensureEditable(ChinaOrder order) {
+        if (order.getStatus() != ChinaOrderStatus.ordered) {
+            throw new ApiException(
+                    HttpStatus.CONFLICT,
+                    "CHINA_ORDER_NOT_EDITABLE",
+                    "China order "
+                            + order.getId()
+                            + " is "
+                            + order.getStatus()
+                            + " and cannot be edited");
+        }
+        if (batchLookup.isInCostedBatch(order.getId())) {
+            throw new ApiException(
+                    HttpStatus.CONFLICT,
+                    "CHINA_ORDER_IN_COSTED_BATCH",
+                    "China order " + order.getId() + " is already in a costed batch");
+        }
+    }
+
+    /**
      * Saves a new China order as {@code ordered} under the CNY balance lock, capturing the current
      * weighted average CNY/USD rate (6 decimals). For a ¥0 replacement order when the balance is
      * ¥0, falls back to the latest non-cancelled order or top-up rate; refuses if no top-up exists.

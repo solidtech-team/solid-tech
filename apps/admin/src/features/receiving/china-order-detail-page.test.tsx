@@ -206,4 +206,75 @@ describe("ChinaOrderDetailPage and edit flow", () => {
     act(() => root.unmount());
     container.remove();
   });
+
+  test("adds and removes China tracking numbers on the detail screen", async () => {
+    let currentOrder: ChinaOrderDetail = { ...editableOrder, trackingNumbers: [] };
+    globalThis.fetch = vi.fn(async (input, init) => {
+      const url = typeof input === "string" ? input : input instanceof URL ? input.href : input.url;
+      const method = init?.method ?? "GET";
+      if (url.endsWith("/api/v1/staff/china-orders/7") && method === "GET") {
+        return jsonResponse(currentOrder);
+      }
+      if (url.endsWith("/api/v1/staff/china-orders/7/tracking-numbers") && method === "POST") {
+        const body = JSON.parse(String(init?.body)) as {
+          carrier: string | null;
+          trackingNo: string;
+        };
+        const created = {
+          id: 501,
+          carrier: body.carrier,
+          trackingNo: body.trackingNo,
+          createdAt: "2026-12-23T09:00:00Z",
+        };
+        currentOrder = { ...currentOrder, trackingNumbers: [created] };
+        return jsonResponse(created, 201);
+      }
+      if (
+        url.endsWith("/api/v1/staff/china-orders/7/tracking-numbers/501") &&
+        method === "DELETE"
+      ) {
+        currentOrder = { ...currentOrder, trackingNumbers: [] };
+        return new Response(null, { status: 204 });
+      }
+      return jsonResponse({ status: 404, code: "NOT_FOUND" }, 404);
+    }) as typeof fetch;
+
+    const view = renderDetail(7);
+    await flushUi();
+
+    expect(view.container.textContent).toContain("No tracking numbers yet");
+
+    const openBtn = Array.from(view.container.querySelectorAll("button")).find((b) =>
+      b.textContent?.includes("Add tracking"),
+    );
+    act(() => openBtn!.click());
+    await flushUi();
+
+    const setVal = (el: HTMLInputElement, val: string) => {
+      Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")?.set?.call(el, val);
+      el.dispatchEvent(new Event("input", { bubbles: true }));
+      el.dispatchEvent(new Event("change", { bubbles: true }));
+    };
+    setVal(document.querySelector<HTMLInputElement>("#china-tracking-no")!, "79166443178815");
+    setVal(document.querySelector<HTMLInputElement>("#china-tracking-carrier")!, "ZTO Express");
+
+    const submitBtn = Array.from(document.querySelectorAll('form button[type="submit"]'))[0] as
+      | HTMLButtonElement
+      | undefined;
+    act(() => submitBtn!.click());
+    await flushUi();
+
+    expect(view.container.textContent).toContain("79166443178815");
+    expect(view.container.textContent).toContain("ZTO Express");
+
+    const removeBtn = view.container.querySelector<HTMLButtonElement>(
+      'button[aria-label="Remove tracking number 79166443178815"]',
+    );
+    act(() => removeBtn!.click());
+    await flushUi();
+
+    expect(view.container.textContent).not.toContain("79166443178815");
+
+    view.unmount();
+  });
 });

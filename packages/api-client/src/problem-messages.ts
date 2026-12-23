@@ -208,6 +208,10 @@ export const problemMessages: Record<string, Message> = {
     title: "This order can't be edited anymore.",
     description: "Only orders that are still ordered can be changed.",
   },
+  CHINA_TRACKING_NUMBER_EXISTS: {
+    title: "That tracking number is already on this order.",
+    description: "Check the tracking number, or enter the other package's number.",
+  },
   INTERNAL_ERROR: unexpected,
 };
 

@@ -1386,6 +1386,117 @@ paths:
             application/problem+json:
               schema:
                 $ref: "#/components/schemas/ProblemDetail"
+  /api/v1/staff/china-orders/{id}/tracking-numbers:
+    post:
+      tags: [chinaOrders]
+      operationId: addChinaTrackingNumber
+      summary: Add a China courier tracking number to a China order (admin only)
+      description: |
+        Records a China tracking number (and optional courier, e.g. ZTO Express) when the store
+        ships. Multiple tracking numbers are supported for split packages. Refused with 409 if the
+        same tracking number is already on this order (CHINA_TRACKING_NUMBER_EXISTS), or once the
+        order is no longer ordered or is in a costed batch.
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: integer
+            format: int64
+            minimum: 1
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/AddChinaTrackingNumberRequest"
+      responses:
+        "201":
+          description: Tracking number added.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ChinaOrderTrackingNumber"
+        "400":
+          description: Invalid tracking number fields.
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+        "401":
+          description: Not signed in.
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+        "403":
+          description: Signed in, but not an admin.
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+        "404":
+          description: China order not found.
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+        "409":
+          description: Duplicate tracking number on this order, or order is locked / not editable.
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+  /api/v1/staff/china-orders/{id}/tracking-numbers/{trackingId}:
+    delete:
+      tags: [chinaOrders]
+      operationId: removeChinaTrackingNumber
+      summary: Remove a China tracking number from a China order (admin only)
+      description: |
+        Removes a tracking number while the China order is still ordered and not in a costed batch.
+        Employees receive 403 FORBIDDEN.
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: integer
+            format: int64
+            minimum: 1
+        - name: trackingId
+          in: path
+          required: true
+          schema:
+            type: integer
+            format: int64
+            minimum: 1
+      responses:
+        "204":
+          description: Tracking number removed.
+        "401":
+          description: Not signed in.
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+        "403":
+          description: Signed in, but not an admin.
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+        "404":
+          description: China order or tracking number not found.
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+        "409":
+          description: Order is locked in a costed batch or no longer ordered.
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
   /api/v1/staff/stock:
     get:
       tags: [stock]
@@ -2448,6 +2559,19 @@ components:
           minItems: 1
           items:
             $ref: "#/components/schemas/CreateChinaOrderItemRequest"
+    AddChinaTrackingNumberRequest:
+      type: object
+      required: [trackingNo]
+      properties:
+        carrier:
+          type: [string, "null"]
+          maxLength: 50
+          examples: [ZTO Express]
+        trackingNo:
+          type: string
+          minLength: 1
+          maxLength: 64
+          examples: ["79166443178815"]
     ProductOptionValue:
       type: object
       required: [id, value, position]

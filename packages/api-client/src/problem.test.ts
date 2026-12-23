@@ -286,6 +286,11 @@ describe("problemNotice", () => {
       title: "This order can't be edited anymore.",
       description: "Only orders that are still ordered can be changed.",
     });
+    expect(problemNotice(problem("CHINA_TRACKING_NUMBER_EXISTS", 409))).toEqual({
+      kind: "problem",
+      title: "That tracking number is already on this order.",
+      description: "Check the tracking number, or enter the other package's number.",
+    });
   });
 
   it("never shows the server's detail", () => {

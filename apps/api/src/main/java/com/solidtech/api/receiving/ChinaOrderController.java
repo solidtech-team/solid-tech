@@ -1,6 +1,7 @@
 package com.solidtech.api.receiving;
 
 import com.solidtech.api.generated.api.ChinaOrdersApi;
+import com.solidtech.api.generated.model.AddChinaTrackingNumberRequest;
 import com.solidtech.api.generated.model.ChinaOrderDetail;
 import com.solidtech.api.generated.model.ChinaOrderLine;
 import com.solidtech.api.generated.model.ChinaOrderPageResponse;
@@ -112,6 +113,28 @@ class ChinaOrderController implements ChinaOrdersApi {
                         request.getNote(),
                         items);
         return ResponseEntity.ok(toDetailModel(updated));
+    }
+
+    @Override
+    @PreAuthorize("hasRole('ADMIN')")
+    public ResponseEntity<ChinaOrderTrackingNumber> addChinaTrackingNumber(
+            Long id, AddChinaTrackingNumberRequest request) {
+        ChinaOrderService.ChinaOrderTrackingView created =
+                service.addTrackingNumber(id, request.getCarrier(), request.getTrackingNo());
+        return ResponseEntity.status(HttpStatus.CREATED)
+                .body(
+                        new ChinaOrderTrackingNumber(
+                                created.id(),
+                                created.carrier(),
+                                created.trackingNo(),
+                                OffsetDateTime.ofInstant(created.createdAt(), ZoneOffset.UTC)));
+    }
+
+    @Override
+    @PreAuthorize("hasRole('ADMIN')")
+    public ResponseEntity<Void> removeChinaTrackingNumber(Long id, Long trackingId) {
+        service.removeTrackingNumber(id, trackingId);
+        return ResponseEntity.noContent().build();
     }
 
     private static ChinaPlatform toPlatform(
