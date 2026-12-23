@@ -23,6 +23,7 @@ import {
   useRouter,
   type ErrorComponentProps,
 } from "@tanstack/react-router";
+import { useRef } from "react";
 import { AppShell } from "@/components/app-shell";
 import { isSignedOut } from "@/lib/session-redirect";
 
@@ -75,11 +76,15 @@ function AppLayout() {
   });
 
   // A form with unsaved changes asks before it is left, so leave the page first and sign out only
-  // if it let go; signing out first would leave "Stay" on a form that can no longer save.
+  // if it let go; signing out first would leave "Stay" on a form that can no longer save. After
+  // Stay the navigation stays pending and ends with whichever one comes next, so only a page this
+  // attempt opened, marked in its history state, signs out.
+  const signOutAttempt = useRef(0);
   const leaveThenSignOut = async () => {
     if (router.state.location.pathname !== "/") {
-      await navigate({ to: "/" });
-      if (router.state.location.pathname !== "/") return;
+      const attempt = ++signOutAttempt.current;
+      await navigate({ to: "/", state: (current) => ({ ...current, signOutAttempt: attempt }) });
+      if (router.state.location.state.signOutAttempt !== attempt) return;
     }
     signOut.mutate();
   };
@@ -89,6 +94,13 @@ function AppLayout() {
       <Outlet />
     </AppShell>
   );
+}
+
+declare module "@tanstack/react-router" {
+  interface HistoryState {
+    /** Set on the page that signing out opens first (see `leaveThenSignOut`). */
+    signOutAttempt?: number;
+  }
 }
 
 // The API couldn't say who is signed in (it is down, or something broke): say so, and offer to

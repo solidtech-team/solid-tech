@@ -387,6 +387,56 @@ describe("the product form page", () => {
 
     expect(changes).toEqual([]);
     expect(router.state.location.pathname).toBe("/products/7/edit");
+
+    // Stay called the sign-out off: going to Overview later doesn't sign out.
+    act(() => void router.navigate({ to: "/" }));
+    await act(() => new Promise((resolve) => setTimeout(resolve)));
+    await settled(() => expect(button("Leave")).toBeTruthy());
+    await act(async () => button("Leave")!.click());
+    await settled(() => expect(router.state.location.pathname).toBe("/"));
+    // Time for a sign-out still armed to send its DELETE.
+    await act(() => new Promise((resolve) => setTimeout(resolve, 300)));
+    expect(changes).toEqual([]);
+  });
+
+  test("signing out with nothing changed signs out at once", async () => {
+    const router = await openPage("/products/7/edit");
+
+    await act(async () =>
+      document.querySelector<HTMLElement>('[aria-label="Chanthy Admin, Admin"]')!.click(),
+    );
+    const signOut = [...document.querySelectorAll<HTMLElement>('[role="menuitem"]')].find(
+      (item) => item.textContent === "Sign out",
+    );
+    await act(async () => signOut!.click());
+
+    await settled(() => expect(changes).toEqual(["DELETE /session"]));
+    expect(button("Stay")).toBeUndefined();
+    expect(router.state.location.pathname).not.toBe("/products/7/edit");
+  });
+
+  test("a save that ends after the admin left doesn't take them off the next form", async () => {
+    let finish = () => {};
+    updateAnswer = () =>
+      new Promise((resolve) => {
+        finish = () => resolve(Response.json(product));
+      });
+    const router = await openPage("/products/7/edit");
+    await fill("product-name", "Smallwolf Mouse Pro");
+    await save();
+
+    act(() => void router.navigate({ to: "/products/new" }));
+    await act(() => new Promise((resolve) => setTimeout(resolve)));
+    await settled(() => expect(button("Leave")).toBeTruthy());
+    await act(async () => button("Leave")!.click());
+    await settled(() => expect(router.state.location.pathname).toBe("/products/new"));
+    await settled(() => expect(document.querySelector("#product-name")).toBeTruthy());
+    await fill("product-name", "Keyboard Pro");
+    await act(async () => finish());
+    await act(() => new Promise((resolve) => setTimeout(resolve, 50)));
+
+    expect(router.state.location.pathname).toBe("/products/new");
+    expect(document.querySelector<HTMLInputElement>("#product-name")?.value).toBe("Keyboard Pro");
   });
 
   test("a value typed but not added yet counts as a change", async () => {

@@ -199,9 +199,28 @@ function useSavePhotos() {
     });
 }
 
+/**
+ * Goes back to Products once a save succeeded, without asking "Leave without saving?" (nothing is
+ * lost). Only while the page that saved is still open: if the admin left during the save, they may
+ * be typing on another form by now.
+ */
+function useBackToProductsAfterSave() {
+  const navigate = useNavigate();
+  const isOpen = useRef(false);
+  useEffect(() => {
+    isOpen.current = true;
+    return () => {
+      isOpen.current = false;
+    };
+  }, []);
+  return async () => {
+    if (isOpen.current) await navigate({ to: "/products", ignoreBlocker: true });
+  };
+}
+
 export function CreateProductPage() {
   const queryClient = useQueryClient();
-  const navigate = useNavigate();
+  const backToProducts = useBackToProductsAfterSave();
   const savePhotos = useSavePhotos();
 
   const createMutation = useCreateProduct({
@@ -214,8 +233,6 @@ export function CreateProductPage() {
           queryClient.invalidateQueries({ queryKey: getSearchAdminVariantsQueryKey() }),
           queryClient.invalidateQueries({ queryKey: getListStockQueryKey() }),
         ]);
-        // Saved, so nothing is lost: don't ask "Leave without saving?".
-        await navigate({ to: "/products", ignoreBlocker: true });
       },
     },
   });
@@ -239,7 +256,10 @@ export function CreateProductPage() {
               variants: payload.variants,
             },
           })
-          .then((created) => savePhotos(created.id, photoChanges), onError);
+          .then(async (created) => {
+            await backToProducts();
+            savePhotos(created.id, photoChanges);
+          }, onError);
       }}
     />
   );
@@ -254,7 +274,7 @@ export function EditProductPage({
   whereWeBuy?: ReactNode;
 }) {
   const queryClient = useQueryClient();
-  const navigate = useNavigate();
+  const backToProducts = useBackToProductsAfterSave();
   const savePhotos = useSavePhotos();
 
   // Two views of one request. Photos still uploading reload the product when they finish, and the
@@ -286,8 +306,6 @@ export function EditProductPage({
     mutation: {
       onSuccess: async () => {
         await invalidateProductCaches();
-        // Saved, so nothing is lost: don't ask "Leave without saving?".
-        await navigate({ to: "/products", ignoreBlocker: true });
       },
     },
   });
@@ -383,7 +401,10 @@ export function EditProductPage({
               variants: payload.variants,
             },
           })
-          .then(() => savePhotos(productId, photoChanges), onError);
+          .then(async () => {
+            await backToProducts();
+            savePhotos(productId, photoChanges);
+          }, onError);
       }}
     />
   );
