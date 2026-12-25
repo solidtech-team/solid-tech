@@ -77,8 +77,10 @@ methods belong to `settings`, order delivery belongs to `orders`.
   including its CHECK constraints by the names written there. A change the DBML doesn't have
   needs Sothcheat's OK and a DBML update in the same PR. Never edit a migration that has been
   merged; add a new one.
-- Before writing SQL, read `../../.agents/skills/supabase-postgres-best-practices/` and the project
-  notes in `../../.agents/skills/README.md`.
+- **Before changing the DBML or writing a migration, load the `database-design` skill**
+  (`../../.agents/skills/database-design/SKILL.md`). For a query or an index, read
+  `../../.agents/skills/supabase-postgres-best-practices/` and the project notes in
+  `../../.agents/skills/README.md`.
 - Types (V1 set these; keep them):
 
   | Kind | PostgreSQL | Oracle | Java |
@@ -97,7 +99,8 @@ methods belong to `settings`, order delivery belongs to `orders`.
 - Names: lowercase snake_case; constraints `<table>_pkey`, `<table>_<col>_key` (unique),
   `<table>_<col>_fkey`, `<table>_<col>_check` (a CHECK over several columns: `<table>_<topic>_check`,
   e.g. `orders_money_check`); indexes `<table>_<cols>_idx`, at most 63
-  characters (Postgres limit). Every foreign key column gets an index.
+  characters (Postgres limit). Every foreign key column gets an index, unless a key or
+  index already starts with it.
 - JPQL only; any native SQL sits behind one interface with an Oracle and a Postgres
   implementation.
 - Money is `BigDecimal` in Java (never `double`), a decimal string in JSON. Only the server
