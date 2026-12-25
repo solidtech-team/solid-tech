@@ -19,7 +19,8 @@ skill. Where a skill suggests a different colour, font, radius, spacing or motio
 | [`verification-before-completion`](verification-before-completion/SKILL.md) | Before you say a slice is done, commit or open a PR: run the checks and show their output | [obra/superpowers](https://github.com/obra/superpowers/tree/3be5aad/skills/verification-before-completion) `3be5aad`, MIT |
 | [`review-pr`](review-pr/SKILL.md) | Reviewing a PR or your own branch before opening one: plan and criteria, our rules, bugs, checks | Ours |
 | [`spring-api`](spring-api/SKILL.md) | Every change to Java in `apps/api`: modules, services, entities, controllers, security, errors, tests. Load it each time, before the first line | Ours |
-| [`supabase-postgres-best-practices`](supabase-postgres-best-practices/SKILL.md) | Writing or changing SQL, migrations, indexes or queries | [supabase/agent-skills](https://github.com/supabase/agent-skills) v0.1.9, MIT |
+| [`database-design`](database-design/SKILL.md) | Every change to the DBML or a migration: designing a table, both migrations, rows that already exist. Load it each time, before the first line | Ours |
+| [`supabase-postgres-best-practices`](supabase-postgres-best-practices/SKILL.md) | Writing or tuning a query or an index; the Postgres reference behind `database-design` | [supabase/agent-skills](https://github.com/supabase/agent-skills) v0.1.9, MIT |
 | [`shadcn`](shadcn/SKILL.md) | Adding, composing or theming a shadcn component in `packages/ui` or an app | [shadcn-ui/ui](https://github.com/shadcn-ui/ui/tree/4233ed1/skills/shadcn) `4233ed1`, MIT |
 | [`emil-design-eng`](emil-design-eng/SKILL.md) | Building a component's interactions: press and hover states, popover origin, tooltip timing | [emilkowalski/skills](https://github.com/emilkowalski/skills/tree/0f2e23b) `0f2e23b`, MIT |
 | [`animate`](animate/SKILL.md) | Adding one of the motions `DESIGN.md` allows (sheets, menus, press) | same, MIT |
@@ -30,8 +31,8 @@ skill. Where a skill suggests a different colour, font, radius, spacing or motio
 Every task: `grilling` at Restate when a decision is open, `debugging-and-error-recovery`
 whenever a check fails, and `verification-before-completion` before `review-pr`.
 
-Order for an API task: `spring-api` first, plus `supabase-postgres-best-practices` when the
-story has a migration or a query to write. Then `review-pr` on the branch.
+Order for an API task: `spring-api` first, then `database-design` when the schema changes, and
+`supabase-postgres-best-practices` when there is a query to write. Then `review-pr` on the branch.
 
 Order for a UI task: build from the artboard and `DESIGN.md` with `shadcn` (and
 `emil-design-eng` / `animate` for interactions). Then do the details pass with
@@ -122,4 +123,6 @@ The skill is written for PostgreSQL. Every schema change in this repo ships for 
 
 Copy the new release over its folder, keep its `LICENSE`, and update the commit in the table.
 Pick a release at least two weeks old. For `shadcn`, delete the `allowed-tools` line from
-`SKILL.md` again: it would let an agent run `shadcn@latest` without asking.
+`SKILL.md` again: it would let an agent run `shadcn@latest` without asking. For
+`supabase-postgres-best-practices`, put our shorter `description` back (queries, indexes and slow
+databases only): the original claims every migration, and those start with `database-design`.
