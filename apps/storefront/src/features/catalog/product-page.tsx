@@ -16,7 +16,13 @@ import {
 import { Price } from "@solid-tech/ui/components/price";
 import { Skeleton } from "@solid-tech/ui/components/skeleton";
 import { Link } from "@tanstack/react-router";
-import { CheckIcon, ShieldCheckIcon, ShoppingBagIcon, TruckIcon } from "lucide-react";
+import {
+  CheckIcon,
+  ChevronLeftIcon,
+  ShieldCheckIcon,
+  ShoppingBagIcon,
+  TruckIcon,
+} from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import { ProductGallery } from "@/features/catalog/product-gallery";
 import { VariantPicker } from "@/features/catalog/variant-picker";
@@ -193,6 +199,17 @@ function ProductDetailContent({
 
         <div className="product-details-col flex flex-col gap-6 px-4 md:px-0">
           <div className="flex flex-col gap-2">
+            <nav aria-label="Breadcrumb">
+              <Link
+                to="/c/$categorySlug"
+                params={{ categorySlug: product.category.slug }}
+                className="inline-flex min-h-tap-target items-center gap-1 type-label text-primary hover:underline"
+              >
+                <ChevronLeftIcon aria-hidden="true" className="size-4" />
+                {product.category.name}
+              </Link>
+            </nav>
+
             <h1 className="type-headline text-ink">{product.name}</h1>
 
             {activeVariant ? (

@@ -65,8 +65,8 @@ export function VariantPicker({
                     data-soldout={outOfStock ? "" : undefined}
                     className={
                       outOfStock
-                        ? "h-control-md border-dashed px-4 line-through not-data-pressed:text-ink-muted"
-                        : "h-control-md px-4"
+                        ? "min-h-tap-target border-dashed px-4 line-through not-data-pressed:text-ink-muted"
+                        : "min-h-tap-target px-4"
                     }
                   >
                     {optionValue.value}

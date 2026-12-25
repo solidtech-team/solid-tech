@@ -400,7 +400,7 @@ describe("ProductPage (/p/$productSlug)", () => {
     expect(oneContainer.querySelector('button[aria-label="Previous photo"]')).toBeNull();
     expect(oneContainer.querySelector('button[aria-label="Next photo"]')).toBeNull();
     expect(oneContainer.querySelector('[data-slot="carousel-dots"]')).toBeNull();
-    expect(oneContainer.querySelector('[role="list"][aria-label="Product photos"]')).toBeNull();
+    expect(oneContainer.querySelector('[aria-label="Product photos"]')).toBeNull();
 
     activeUnmount?.();
     activeUnmount = null;
@@ -416,7 +416,7 @@ describe("ProductPage (/p/$productSlug)", () => {
     expect(zeroContainer.querySelector('[data-slot="carousel-dots"]')).toBeNull();
   });
 
-  it("navigates carousel photos with arrows, keyboard, dots and thumbnails and stops at both ends", async () => {
+  it("navigates carousel photos with arrows, keyboard and thumbnails and stops at both ends", async () => {
     const tenPhotos = Array.from({ length: 10 }, (_, i) => ({
       id: 500 + i,
       url: `/media/products/10/photo-${i + 1}.webp`,
@@ -433,10 +433,17 @@ describe("ProductPage (/p/$productSlug)", () => {
       jsonResponse(manyPhotosProduct),
     );
 
-    const thumbs = container.querySelectorAll('[role="list"][aria-label="Product photos"] button');
-    const dots = container.querySelectorAll('[data-slot="carousel-dots"] button');
+    const strip = container.querySelector('ul[aria-label="Product photos"]');
+    expect(strip).not.toBeNull();
+    const thumbs = container.querySelectorAll('[aria-label="Product photos"] button');
+    const dots = container.querySelectorAll('[data-slot="carousel-dots"] > *');
     expect(thumbs).toHaveLength(10);
     expect(dots).toHaveLength(10);
+    expect(container.querySelectorAll('[data-slot="carousel-dots"] button')).toHaveLength(0);
+    for (const thumb of Array.from(thumbs)) {
+      expect(thumb.getAttribute("role")).toBeNull();
+      expect(thumb.parentElement?.tagName).toBe("LI");
+    }
 
     // Starts on photo 1 of 10: previous buttons disabled, next buttons enabled
     const prevButtons = Array.from(
@@ -462,6 +469,7 @@ describe("ProductPage (/p/$productSlug)", () => {
 
     // Keyboard ArrowRight / ArrowLeft on the carousel track
     const track = container.querySelector('[data-slot="photo-carousel-track"]') as HTMLDivElement;
+    expect(track.getAttribute("role")).toBe("group");
     expect(track.tabIndex).toBe(0);
     await act(async () => {
       track.dispatchEvent(new KeyboardEvent("keydown", { key: "ArrowRight", bubbles: true }));
@@ -478,14 +486,145 @@ describe("ProductPage (/p/$productSlug)", () => {
       container.querySelector('[data-slot="photo-tile"][data-active] img')?.getAttribute("src"),
     ).toBe("/media/products/10/photo-2.webp");
 
-    // Jump to last photo via dot -> next buttons disabled
+    // Jump to last photo via thumbnail -> next buttons disabled
     await act(async () => {
-      (dots[9] as HTMLButtonElement).click();
+      (thumbs[9] as HTMLButtonElement).click();
     });
     expect(
       container.querySelector('[data-slot="photo-tile"][data-active] img')?.getAttribute("src"),
     ).toBe("/media/products/10/photo-10.webp");
     expect(container.textContent).toContain("Photo 10 of 10");
     for (const btn of nextButtons) expect(btn.disabled).toBe(true);
+  });
+
+  it("resets the carousel track to left 0 on open when the main photo is first", async () => {
+    const tenPhotos = Array.from({ length: 10 }, (_, i) => ({
+      id: 600 + i,
+      url: `/media/products/10/photo-${i + 1}.webp`,
+      smallUrl: `/media/products/10/photo-${i + 1}-640.webp`,
+    }));
+    const firstMainProduct: PublicProductDetail = {
+      ...cableProduct,
+      photos: tenPhotos,
+      thumbnailPhotoId: 600,
+    };
+
+    vi.spyOn(HTMLElement.prototype, "clientWidth", "get").mockReturnValue(600);
+    const trackScrollCalls: Array<ScrollToOptions | undefined> = [];
+    vi.spyOn(HTMLElement.prototype, "scrollTo").mockImplementation(function (
+      this: HTMLElement,
+      options?: ScrollToOptions | number,
+    ) {
+      if (
+        this.getAttribute("data-slot") === "photo-carousel-track" &&
+        typeof options === "object"
+      ) {
+        trackScrollCalls.push(options);
+      }
+    });
+
+    await openProductPage(firstMainProduct.slug, jsonResponse(firstMainProduct));
+
+    expect(trackScrollCalls).toContainEqual({ left: 0, behavior: "instant" });
+  });
+
+  it("scrolls only the thumbnail strip and never calls scrollIntoView when changing photos", async () => {
+    const tenPhotos = Array.from({ length: 10 }, (_, i) => ({
+      id: 700 + i,
+      url: `/media/products/10/photo-${i + 1}.webp`,
+      smallUrl: `/media/products/10/photo-${i + 1}-640.webp`,
+    }));
+    const manyPhotosProduct: PublicProductDetail = {
+      ...cableProduct,
+      photos: tenPhotos,
+      thumbnailPhotoId: 700,
+    };
+
+    const scrollIntoViewSpy = vi.spyOn(Element.prototype, "scrollIntoView");
+    const stripScrollBySpy = vi.fn();
+    vi.spyOn(HTMLElement.prototype, "scrollBy").mockImplementation(function (
+      this: HTMLElement,
+      options?: ScrollToOptions | number,
+    ) {
+      if (this.getAttribute("aria-label") === "Product photos") {
+        stripScrollBySpy(options);
+      }
+    });
+
+    const { container } = await openProductPage(
+      manyPhotosProduct.slug,
+      jsonResponse(manyPhotosProduct),
+    );
+
+    const nextButton = container.querySelector<HTMLButtonElement>(
+      'button[aria-label="Next photo"]',
+    )!;
+    await act(async () => {
+      nextButton.click();
+    });
+
+    expect(scrollIntoViewSpy).not.toHaveBeenCalled();
+    expect(stripScrollBySpy).toHaveBeenCalled();
+  });
+
+  it("keeps the chosen photo active during a long smooth slide until scrolling settles", async () => {
+    const tenPhotos = Array.from({ length: 10 }, (_, i) => ({
+      id: 800 + i,
+      url: `/media/products/10/photo-${i + 1}.webp`,
+      smallUrl: `/media/products/10/photo-${i + 1}-640.webp`,
+    }));
+    const manyPhotosProduct: PublicProductDetail = {
+      ...cableProduct,
+      photos: tenPhotos,
+      thumbnailPhotoId: 800,
+    };
+
+    vi.spyOn(HTMLElement.prototype, "clientWidth", "get").mockReturnValue(600);
+    vi.spyOn(HTMLElement.prototype, "scrollTo").mockImplementation(() => {});
+
+    const { container } = await openProductPage(
+      manyPhotosProduct.slug,
+      jsonResponse(manyPhotosProduct),
+    );
+
+    const track = container.querySelector('[data-slot="photo-carousel-track"]') as HTMLDivElement;
+    const thumbs = container.querySelectorAll<HTMLButtonElement>(
+      '[aria-label="Product photos"] button',
+    );
+
+    vi.useFakeTimers();
+
+    await act(async () => {
+      thumbs[8].click();
+    });
+    expect(container.textContent).toContain("Photo 9 of 10");
+
+    // Simulate a 600ms smooth slide firing scroll events every 100ms at intermediate positions
+    for (let step = 1; step <= 6; step++) {
+      await act(async () => {
+        vi.advanceTimersByTime(100);
+        track.scrollLeft = step * 600;
+        track.dispatchEvent(new Event("scroll"));
+      });
+      expect(container.textContent).toContain("Photo 9 of 10");
+    }
+
+    // Slide reaches photo 9 (index 8 = 4800px) and stays quiet for 150ms
+    await act(async () => {
+      track.scrollLeft = 8 * 600;
+      vi.advanceTimersByTime(150);
+    });
+    expect(container.textContent).toContain("Photo 9 of 10");
+  });
+
+  it("links back to the product's category directly above the product name", async () => {
+    const { container } = await openProductPage(cableProduct.slug, jsonResponse(cableProduct));
+
+    const breadcrumbLink = container.querySelector<HTMLAnchorElement>(
+      'nav[aria-label="Breadcrumb"] a',
+    );
+    expect(breadcrumbLink).not.toBeNull();
+    expect(breadcrumbLink?.textContent?.trim()).toBe("Cables");
+    expect(breadcrumbLink?.getAttribute("href")).toBe("/c/cables");
   });
 });
