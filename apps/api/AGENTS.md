@@ -38,6 +38,8 @@ methods belong to `settings`, order delivery belongs to `orders`.
   delivery method's fee; it never touches `settings`' repository, entity or table.
 - Controllers live in their module, are package-private, and stay thin: validate, call the
   service, map to the generated model.
+- **No cycles.** Modules never depend on each other in a cycle; `platform`'s four packages
+  (`security`, `web`, `storage`, `time`) each count as a module. `ArchitectureTest` checks it.
 
 ## Contract first
 
@@ -122,6 +124,7 @@ parent manages everything without its own `<version>`; the rest are properties a
 | Flyway | 12 | Database support is a separate module (`flyway-database-oracle`, `-postgresql`). |
 | JUnit | 6 | Jupiter API as before; tests use `MockMvcTester` (AssertJ) like the existing ones, not `MockMvc` + `perform()`. |
 | Testcontainers | 2 | Modules are `testcontainers-<name>` (`testcontainers-postgresql`); see `TestDatabase`. |
+| ArchUnit | 1 | Use `archunit-junit6`, not `archunit-junit5`: we run JUnit 6. Rules are `@ArchTest` fields in `ArchitectureTest`. |
 | springdoc-openapi, openapi-generator | `pom.xml` properties | Swagger UI shows the contract file; an API change goes in `contracts/openapi.yaml`, not in controller annotations. |
 
 Official docs: [Spring Boot](https://docs.spring.io/spring-boot/),
