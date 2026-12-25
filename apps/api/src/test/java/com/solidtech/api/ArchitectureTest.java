@@ -46,11 +46,14 @@ class ArchitectureTest {
                     .bePackagePrivate()
                     .because(PACKAGE_PRIVATE_REASON);
 
+    // Spring Data interfaces, and hand-written classes such as VariantSearchQuery.
     @ArchTest
     static final ArchRule repositoriesArePackagePrivate =
             classes()
                     .that()
                     .areAssignableTo(Repository.class)
+                    .or()
+                    .areAnnotatedWith(org.springframework.stereotype.Repository.class)
                     .should()
                     .bePackagePrivate()
                     .because(PACKAGE_PRIVATE_REASON);
