@@ -88,6 +88,9 @@ old name.
 4. Search the repo for the old name, in snake_case and camelCase: entity, JPQL, SQL in tests. Renaming the
    API's field too is a contract change; do it only if your story says so.
 
+A column in a `case` or `desc` index needs one more step on Oracle, for a rename and for a new precision:
+see "Where Oracle differs".
+
 **Change the allowed values of an enum.** Drop the CHECK, `update` the rows that hold a removed value,
 then add the CHECK with the new list. Change the Java enum in the same PR: an old value with no constant
 fails when it is read. In `stock_movements` and `order_events`, never update the rows; the old value stays
@@ -129,12 +132,15 @@ the rows again and rerun.
 
   PostgreSQL needs the brackets. Oracle needs every column wrapped, because of the next rule. Such an
   index doesn't count as the foreign key's index.
-- **A boolean inside such an index: write `is true`,** as in
+- **Unique over several columns, one of them null:** Oracle still compares the others, so a second
+  `('x', null)` is refused. PostgreSQL accepts it. When all of them are null, both accept it.
+- **A column inside a `case` or `desc` index** (`cny_topups_topped_up_on_idx`): Oracle refuses to change
+  its type (ORA-30556), and to rename it when the index is `desc` (ORA-00900, which doesn't name the
+  index). Drop the index, make the change and create it again, in both files.
+- **A boolean inside a `case` index: write `is true`,** as in
   `((case when is_current is true then product_id end))`. With `= true` or the bare column, Oracle
   23.26 later fails every `rename column` and `drop column` on that table with ORA-00600. If an index
   already has it, drop the index, make the change, and create it again. A CHECK may use `= true`.
-- **Unique over several columns, one of them null:** Oracle still compares the others, so a second
-  `('x', null)` is refused. PostgreSQL accepts it. When all of them are null, both accept it.
 
 Some changes give no error on one database and do harm there:
 

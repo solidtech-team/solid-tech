@@ -108,7 +108,8 @@ The skill is written for PostgreSQL. Every schema change in this repo ships for 
 
 - **Follow it for:** `bigint generated always as identity` keys, `timestamptz`, `numeric` money,
   enums as strings with a CHECK, lowercase snake_case names, an index on every foreign key
-  column, short transactions, no N+1 queries, keyset pagination, EXPLAIN before guessing.
+  column (unless a key or index already starts with it), short transactions, no N+1 queries, keyset
+  pagination, EXPLAIN before guessing.
 - **Keep `varchar(n)` instead of `text`** for bounded strings: Oracle needs a length, and the
   same value must be valid on both databases. Long free text is `text` (Postgres) / `clob`
   (Oracle).

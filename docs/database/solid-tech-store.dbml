@@ -4,7 +4,8 @@
 // Cost columns use 4 decimals so the weighted average doesn't drift; round only for display.
 // Who-can-see-what (e.g. employees never see cost) is enforced in the API, not here.
 // IDs and foreign keys are bigint identity (Supabase Postgres best practice).
-// Every foreign key column gets an index in the migration (not repeated below).
+// Every foreign key column gets an index in the migration (not repeated below), unless a key or
+// index already starts with it.
 // Enums become varchar columns with a CHECK, so Oracle and Postgres store the same values.
 //
 // This is the TARGET schema. The V1 migration is behind it: the story that first uses a
