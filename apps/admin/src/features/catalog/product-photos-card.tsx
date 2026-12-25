@@ -60,6 +60,8 @@ export function ProductPhotosCard({ photos }: { photos: ProductPhotosState }) {
     targetsByKey,
     missingPhotoNote,
     isOpenLinked,
+    openLinkedPos,
+    linkedCount,
     canMoveOpenLeft,
     canMoveOpenRight,
   } = photos;
@@ -68,10 +70,6 @@ export function ProductPhotosCard({ photos }: { photos: ProductPhotosState }) {
   const open = formPhotos[openIndex];
   const isOpenThumbnail = open !== undefined && open.key === thumbnailKey;
   const openTarget = open ? (targetsByKey[open.key] ?? []) : [];
-  const linkedIndices = formPhotos
-    .map((photo, index) => (photos.isPhotoLinked(photo) ? index : -1))
-    .filter((index) => index !== -1);
-  const openLinkedPos = linkedIndices.indexOf(openIndex);
 
   // Remove, Undo, "Use as thumbnail" and the arrow keys replace or move the control that was used,
   // so once the card has drawn again, focus goes to the control named here, or to Add photos.
@@ -296,7 +294,7 @@ export function ProductPhotosCard({ photos }: { photos: ProductPhotosState }) {
                           data-photo="move-right"
                           disabled={!canMoveOpenRight}
                           onClick={() => {
-                            if (openLinkedPos === linkedIndices.length - 2) {
+                            if (openLinkedPos === linkedCount - 2) {
                               focusNext.current = '[data-photo="move-left"]';
                             }
                             photos.moveOpenPhoto(1);
@@ -350,7 +348,7 @@ export function ProductPhotosCard({ photos }: { photos: ProductPhotosState }) {
                           key={value}
                           pressed={selected}
                           onPressedChange={() => photos.toggleValueForPhoto(open, value)}
-                          className="h-auto! min-h-control-sm max-w-full shrink py-1 text-left whitespace-normal"
+                          className="h-auto! min-h-control-sm max-w-full shrink py-1 text-left whitespace-normal wrap-anywhere"
                         >
                           {value}
                         </Chip>

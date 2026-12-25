@@ -64,7 +64,7 @@ export function useProductPhotos(
   const [removedIds, setRemovedIds] = useState<number[]>([]);
   const [preparingCount, setPreparingCount] = useState(0);
   const [problems, setProblems] = useState<string[]>([]);
-  const [pickedFollowOption, setPickedFollowOption] = useState<string>();
+  const [pickedFollowOptionKey, setPickedFollowOptionKey] = useState<string>();
   const [pickedTargetsByOption, setPickedTargetsByOption] = useState<
     Record<string, Record<string, PhotoTarget>>
   >({});
@@ -95,16 +95,20 @@ export function useProductPhotos(
     () => inferFollowOption(linkOptions, savedVariants),
     [linkOptions, savedVariants],
   );
+  const inferredOption = useMemo(
+    () =>
+      inferredFollowOption
+        ? linkOptions.find((opt) => opt.name === inferredFollowOption)
+        : undefined,
+    [inferredFollowOption, linkOptions],
+  );
   const activeOption = useMemo(() => {
-    if (pickedFollowOption) {
-      const targetKey = pickedFollowOption.trim().toLowerCase();
-      const matched = linkOptions.find((opt) => opt.name.trim().toLowerCase() === targetKey);
+    if (pickedFollowOptionKey) {
+      const matched = linkOptions.find((opt) => optionTrackKey(opt) === pickedFollowOptionKey);
       if (matched) return matched;
     }
-    return inferredFollowOption
-      ? linkOptions.find((opt) => opt.name === inferredFollowOption)
-      : undefined;
-  }, [inferredFollowOption, linkOptions, pickedFollowOption]);
+    return inferredOption;
+  }, [inferredOption, linkOptions, pickedFollowOptionKey]);
   const followOption = activeOption?.name;
   const followValues = activeOption?.values ?? [];
 
@@ -120,8 +124,8 @@ export function useProductPhotos(
   );
 
   const orderedSavedPhotos = useMemo(
-    () => orderSavedPhotos(savedPhotos, savedVariants),
-    [savedPhotos, savedVariants],
+    () => orderSavedPhotos(savedPhotos, savedVariants, linkOptions, followOption),
+    [savedPhotos, savedVariants, linkOptions, followOption],
   );
 
   const basePhotos: FormPhoto[] = [
@@ -145,8 +149,8 @@ export function useProductPhotos(
   const photoCount = keptPhotos.length + preparingCount;
   const freeSpaces = MAX_PRODUCT_PHOTOS - photoCount;
 
-  const activeBucketKey = optionBucketKey(followOption);
-  const inferredBucketKey = optionBucketKey(inferredFollowOption);
+  const activeBucketKey = optionTrackKey(activeOption);
+  const inferredBucketKey = optionTrackKey(inferredOption);
   const activeBucket = pickedTargetsByOption[activeBucketKey] ?? {};
   const inferredBucket = pickedTargetsByOption[inferredBucketKey] ?? {};
   const isInferredOption = activeBucketKey === inferredBucketKey;
@@ -270,7 +274,9 @@ export function useProductPhotos(
 
   const setFollowOption = (nextName: string) => {
     if (nextName === followOption) return;
-    setPickedFollowOption(nextName);
+    const nextKey = nextName.trim().toLowerCase();
+    const matched = linkOptions.find((opt) => opt.name.trim().toLowerCase() === nextKey);
+    setPickedFollowOptionKey(matched ? optionTrackKey(matched) : nextKey);
   };
 
   const selectAllForPhoto = (photo: FormPhoto) => {
@@ -364,16 +370,7 @@ export function useProductPhotos(
     removedIds,
     added: newPhotos,
     thumbnail: isThumbnailSaved ? undefined : thumbnail,
-    variantLinks: hasVariantLinkChanges
-      ? {
-          orderedPhotos: keptPhotos.map(({ key, savedId }) => ({ key, savedId })),
-          targetsByKey: Object.fromEntries(
-            keptPhotos.map((photo) => [photo.key, targetsByKey[photo.key]]),
-          ),
-          followOption,
-          formOptions: linkOptions,
-        }
-      : undefined,
+    variantLinks: hasVariantLinkChanges ? currentVariantLinks : undefined,
   };
 
   return {
@@ -391,6 +388,8 @@ export function useProductPhotos(
     missingPhotoNote,
     isPhotoLinked,
     isOpenLinked,
+    openLinkedPos,
+    linkedCount: linkedIndices.length,
     canMoveOpenLeft,
     canMoveOpenRight,
     currentVariantLinks,
@@ -443,7 +442,6 @@ function computeHasVariantLinkChanges(
     targetsByKey,
     followOption,
     variantsInForm,
-    undefined,
     linkOptions,
   );
   return variantsInForm.some((variant, index) => {
@@ -454,8 +452,9 @@ function computeHasVariantLinkChanges(
   });
 }
 
-function optionBucketKey(name: string | undefined): string {
-  return name ? name.trim().toLowerCase() : "";
+function optionTrackKey(option: PhotoLinkOption | undefined): string {
+  if (!option) return "";
+  return option.id ?? option.name.trim().toLowerCase();
 }
 
 function savedKey(photoId: number): string {

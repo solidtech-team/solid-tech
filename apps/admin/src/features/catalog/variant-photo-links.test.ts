@@ -161,9 +161,12 @@ describe("variant-photo-links", () => {
   });
 
   test("buildVariantPhotoPayload expands All and chosen values in photo display order", () => {
-    const uploaded = new Map([["new-1", 99]]);
     const payload = buildVariantPhotoPayload(
-      [{ key: "saved-20", savedId: 20 }, { key: "new-1" }, { key: "saved-10", savedId: 10 }],
+      [
+        { key: "saved-20", savedId: 20 },
+        { key: "new-1", savedId: 99 },
+        { key: "saved-10", savedId: 10 },
+      ],
       {
         "saved-20": ["White"],
         "new-1": "all",
@@ -171,7 +174,7 @@ describe("variant-photo-links", () => {
       },
       "Color",
       colorLengthVariants,
-      uploaded,
+      colorLengthOptions,
     );
 
     expect(payload).toEqual([
@@ -271,9 +274,260 @@ describe("variant-photo-links", () => {
         { "saved-50": "all" },
         "Color",
         savedVariants,
-        undefined,
         formOptions,
       ),
     ).toEqual([{ variantId: 10, photoIds: [50] }]);
+  });
+
+  test("inferPhotoTargets keeps saved color links when another option is added or removed", () => {
+    const colorOnlyVariants: VariantPhotoSnapshot[] = [
+      {
+        id: 10,
+        isActive: true,
+        optionValues: [{ optionName: "Color", value: "Black" }],
+        photoIds: [50],
+      },
+      {
+        id: 11,
+        isActive: true,
+        optionValues: [{ optionName: "Color", value: "White" }],
+        photoIds: [51],
+      },
+    ];
+    // Adding Length to a Color-only product still reads Black->50 and White->51.
+    expect(
+      inferPhotoTargets(
+        [50, 51],
+        [
+          { name: "Color", values: ["Black", "White"] },
+          { name: "Length", values: ["1m", "2m"] },
+        ],
+        colorOnlyVariants,
+        "Color",
+      ),
+    ).toEqual({ 50: ["Black"], 51: ["White"] });
+
+    // Removing Length from a Color + Length product still reads Black->50 and White->51.
+    expect(
+      inferPhotoTargets(
+        [50, 51],
+        [{ name: "Color", values: ["Black", "White"] }],
+        [
+          {
+            id: 10,
+            isActive: true,
+            optionValues: [
+              { optionName: "Color", value: "Black" },
+              { optionName: "Length", value: "1m" },
+            ],
+            photoIds: [50],
+          },
+          {
+            id: 11,
+            isActive: true,
+            optionValues: [
+              { optionName: "Color", value: "Black" },
+              { optionName: "Length", value: "2m" },
+            ],
+            photoIds: [50],
+          },
+          {
+            id: 12,
+            isActive: true,
+            optionValues: [
+              { optionName: "Color", value: "White" },
+              { optionName: "Length", value: "1m" },
+            ],
+            photoIds: [51],
+          },
+          {
+            id: 13,
+            isActive: true,
+            optionValues: [
+              { optionName: "Color", value: "White" },
+              { optionName: "Length", value: "2m" },
+            ],
+            photoIds: [51],
+          },
+        ],
+        "Color",
+      ),
+    ).toEqual({ 50: ["Black"], 51: ["White"] });
+  });
+
+  test("orderSavedPhotos restores an archived color's order when added back and lets active order win on conflict", () => {
+    const photos = [{ id: 7 }, { id: 8 }, { id: 9 }, { id: 50 }];
+    const variants: VariantPhotoSnapshot[] = [
+      {
+        id: 10,
+        isActive: true,
+        optionValues: [{ optionName: "Color", value: "Black" }],
+        photoIds: [50],
+      },
+      {
+        id: 11,
+        isActive: false,
+        optionValues: [{ optionName: "Color", value: "White" }],
+        photoIds: [8, 7, 9],
+      },
+    ];
+    const ordered = orderSavedPhotos(
+      photos,
+      variants,
+      [{ name: "Color", values: ["Black", "White"] }],
+      "Color",
+    ).map((p) => p.id);
+    // White's restored photos keep their saved relative order 8 -> 7 -> 9.
+    expect(ordered.filter((id) => id !== 50)).toEqual([8, 7, 9]);
+
+    // When active Black has [7, 8] and archived White has [8, 7, 9], active order 7 -> 8 wins.
+    const conflictOrdered = orderSavedPhotos(
+      [{ id: 7 }, { id: 8 }, { id: 9 }],
+      [
+        {
+          id: 10,
+          isActive: true,
+          optionValues: [{ optionName: "Color", value: "Black" }],
+          photoIds: [7, 8],
+        },
+        {
+          id: 11,
+          isActive: false,
+          optionValues: [{ optionName: "Color", value: "White" }],
+          photoIds: [8, 7, 9],
+        },
+      ],
+      [{ name: "Color", values: ["Black", "White"] }],
+      "Color",
+    ).map((p) => p.id);
+    expect(conflictOrdered.indexOf(7)).toBeLessThan(conflictOrdered.indexOf(8));
+  });
+
+  test("inferFollowOption only picks an option that explains the saved links", () => {
+    // Case 1: Color (Black, White) x Length (1m, 2m, 3m), photo 50 on 1m and 2m -> Length.
+    expect(
+      inferFollowOption(
+        [
+          { name: "Color", values: ["Black", "White"] },
+          { name: "Length", values: ["1m", "2m", "3m"] },
+        ],
+        [
+          {
+            id: 1,
+            isActive: true,
+            optionValues: [
+              { optionName: "Color", value: "Black" },
+              { optionName: "Length", value: "1m" },
+            ],
+            photoIds: [50],
+          },
+          {
+            id: 2,
+            isActive: true,
+            optionValues: [
+              { optionName: "Color", value: "White" },
+              { optionName: "Length", value: "1m" },
+            ],
+            photoIds: [50],
+          },
+          {
+            id: 3,
+            isActive: true,
+            optionValues: [
+              { optionName: "Color", value: "Black" },
+              { optionName: "Length", value: "2m" },
+            ],
+            photoIds: [50],
+          },
+          {
+            id: 4,
+            isActive: true,
+            optionValues: [
+              { optionName: "Color", value: "White" },
+              { optionName: "Length", value: "2m" },
+            ],
+            photoIds: [50],
+          },
+          {
+            id: 5,
+            isActive: true,
+            optionValues: [
+              { optionName: "Color", value: "Black" },
+              { optionName: "Length", value: "3m" },
+            ],
+            photoIds: [],
+          },
+          {
+            id: 6,
+            isActive: true,
+            optionValues: [
+              { optionName: "Color", value: "White" },
+              { optionName: "Length", value: "3m" },
+            ],
+            photoIds: [],
+          },
+        ],
+      ),
+    ).toBe("Length");
+
+    // Case 2: Color (Black) x Length (1m, 2m), photo 50 on 1m and photo 51 on All -> Length.
+    expect(
+      inferFollowOption(
+        [
+          { name: "Color", values: ["Black"] },
+          { name: "Length", values: ["1m", "2m"] },
+        ],
+        [
+          {
+            id: 1,
+            isActive: true,
+            optionValues: [
+              { optionName: "Color", value: "Black" },
+              { optionName: "Length", value: "1m" },
+            ],
+            photoIds: [50, 51],
+          },
+          {
+            id: 2,
+            isActive: true,
+            optionValues: [
+              { optionName: "Color", value: "Black" },
+              { optionName: "Length", value: "2m" },
+            ],
+            photoIds: [51],
+          },
+        ],
+      ),
+    ).toBe("Length");
+
+    // Case 3: Length (1m) first, Color (Black, White) second, photo 50 only on Black -> Color.
+    expect(
+      inferFollowOption(
+        [
+          { name: "Length", values: ["1m"] },
+          { name: "Color", values: ["Black", "White"] },
+        ],
+        [
+          {
+            id: 1,
+            isActive: true,
+            optionValues: [
+              { optionName: "Length", value: "1m" },
+              { optionName: "Color", value: "Black" },
+            ],
+            photoIds: [50],
+          },
+          {
+            id: 2,
+            isActive: true,
+            optionValues: [
+              { optionName: "Length", value: "1m" },
+              { optionName: "Color", value: "White" },
+            ],
+            photoIds: [],
+          },
+        ],
+      ),
+    ).toBe("Color");
   });
 });

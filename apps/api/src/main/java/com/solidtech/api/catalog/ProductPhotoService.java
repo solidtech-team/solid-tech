@@ -5,7 +5,6 @@ import com.solidtech.api.platform.storage.ImageType;
 import com.solidtech.api.platform.web.ApiException;
 import java.util.ArrayList;
 import java.util.Collection;
-import java.util.HashMap;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
@@ -79,21 +78,18 @@ public class ProductPhotoService {
     /** Ordered photo ids linked to each variant, by variant id. */
     @Transactional(readOnly = true)
     public Map<Long, List<Long>> photoIdsByVariant(Collection<Long> variantIds) {
-        if (variantIds == null || variantIds.isEmpty()) {
+        if (variantIds.isEmpty()) {
             return Map.of();
         }
-        Map<Long, List<Long>> result = new HashMap<>();
-        for (VariantImage link :
-                variantImageRepository.findByVariantIdInOrderByVariantIdAscPositionAscImageIdAsc(
-                        variantIds)) {
-            result.computeIfAbsent(link.getVariantId(), ignored -> new ArrayList<>())
-                    .add(link.getImageId());
-        }
-        Map<Long, List<Long>> immutable = new HashMap<>(result.size());
-        for (Map.Entry<Long, List<Long>> entry : result.entrySet()) {
-            immutable.put(entry.getKey(), List.copyOf(entry.getValue()));
-        }
-        return immutable;
+        return variantImageRepository
+                .findByVariantIdInOrderByVariantIdAscPositionAscImageIdAsc(variantIds)
+                .stream()
+                .collect(
+                        Collectors.groupingBy(
+                                VariantImage::getVariantId,
+                                Collectors.mapping(
+                                        VariantImage::getImageId,
+                                        Collectors.toUnmodifiableList())));
     }
 
     /**
@@ -115,16 +111,15 @@ public class ProductPhotoService {
                         .map(ProductImage::getId)
                         .collect(Collectors.toSet());
 
-        List<VariantPhotoLinks> requested = links == null ? List.of() : links;
-        Set<Long> seenVariantIds = new HashSet<>(requested.size());
+        Set<Long> seenVariantIds = new HashSet<>(links.size());
         List<VariantImage> rowsToSave = new ArrayList<>();
 
-        for (VariantPhotoLinks entry : requested) {
-            if (entry == null || entry.variantId() == null) {
+        for (VariantPhotoLinks entry : links) {
+            if (entry == null) {
                 throw new ApiException(
                         HttpStatus.BAD_REQUEST,
                         "VALIDATION_FAILED",
-                        "Each variant photo link entry needs a variantId");
+                        "Each variant photo link entry is required");
             }
             Long variantId = entry.variantId();
             if (!seenVariantIds.add(variantId)) {
@@ -139,13 +134,7 @@ public class ProductPhotoService {
                         "VARIANT_NOT_IN_PRODUCT",
                         "Variant " + variantId + " does not belong to product " + productId);
             }
-            List<Long> photoIds = entry.photoIds() == null ? List.of() : entry.photoIds();
-            if (photoIds.size() > MAX_PHOTOS_PER_PRODUCT) {
-                throw new ApiException(
-                        HttpStatus.BAD_REQUEST,
-                        "VALIDATION_FAILED",
-                        "A variant can link at most " + MAX_PHOTOS_PER_PRODUCT + " photos");
-            }
+            List<Long> photoIds = entry.photoIds();
             Set<Long> seenPhotoIds = new HashSet<>(photoIds.size());
             for (int position = 0; position < photoIds.size(); position++) {
                 Long photoId = photoIds.get(position);

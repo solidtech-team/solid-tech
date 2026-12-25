@@ -17,7 +17,7 @@ import {
 interface PhotoSave {
   productId: number;
   changes: PhotoChanges;
-  variants?: SavedVariantForPhotos[];
+  variants: SavedVariantForPhotos[];
   queryClient: QueryClient;
   /** Goes to the product's edit page, from whatever page the admin is on by then. */
   openProduct: () => void;
@@ -31,7 +31,7 @@ export async function savePhotosInBackground(
   save: PhotoSave,
   toastId?: string | number,
 ): Promise<void> {
-  const { productId, changes, variants = [], queryClient } = save;
+  const { productId, changes, variants, queryClient } = save;
   if (!hasPhotoChanges(changes)) return;
 
   // An updated toast keeps what it isn't given, so a retry clears the failure's text and buttons.

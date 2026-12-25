@@ -22,7 +22,7 @@ export interface PendingVariantPhotoLinks {
   targetsByKey: Record<string, PhotoTarget | undefined>;
   followOption?: string;
   /** The form's option combinations, so variants outside the form keep their existing links. */
-  formOptions?: PhotoLinkOption[];
+  formOptions: PhotoLinkOption[];
 }
 
 export interface SavedVariantForPhotos {
@@ -68,7 +68,7 @@ export function hasPhotoChanges({
 export async function savePhotos(
   productId: number,
   changes: PhotoChanges,
-  savedVariants: SavedVariantForPhotos[] = [],
+  savedVariants: SavedVariantForPhotos[],
 ): Promise<UnsavedPhotos | undefined> {
   const left: PhotoChanges = {
     removedIds: [],
@@ -133,25 +133,30 @@ export async function savePhotos(
     }
   }
 
-  // Wait until every linked photo has a saved id (a failed upload stays in `left.added` and retries).
-  if (left.variantLinks && savedVariants.length > 0) {
+  // Send links right away for photos that already have an id; if any linked upload failed, keep
+  // `variantLinks` so "Try again" completes the remaining links once that upload succeeds.
+  if (left.variantLinks) {
     const missingUpload = left.variantLinks.orderedPhotos.some((entry) => {
       if (entry.savedId !== undefined) return false;
       const target = left.variantLinks?.targetsByKey[entry.key];
       return target === "all" || (Array.isArray(target) && target.length > 0);
     });
-    if (!missingUpload) {
+    const hasAnySavedPhoto = left.variantLinks.orderedPhotos.some(
+      (entry) => entry.savedId !== undefined,
+    );
+    if (hasAnySavedPhoto || !missingUpload) {
       const sendVariantLinks = async () => {
         const variants = buildVariantPhotoPayload(
           left.variantLinks!.orderedPhotos,
           left.variantLinks!.targetsByKey,
           left.variantLinks!.followOption,
           savedVariants,
-          undefined,
           left.variantLinks!.formOptions,
         );
         await setProductVariantPhotos(productId, { variants });
-        left.variantLinks = undefined;
+        if (!missingUpload) {
+          left.variantLinks = undefined;
+        }
       };
       try {
         await sendVariantLinks();
@@ -179,8 +184,6 @@ export async function savePhotos(
         }
       }
     }
-  } else if (left.variantLinks && savedVariants.length === 0) {
-    left.variantLinks = undefined;
   }
 
   return hasPhotoChanges(left) ? { changes: left, error: lastError } : undefined;

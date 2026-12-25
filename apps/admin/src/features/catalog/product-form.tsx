@@ -985,11 +985,15 @@ function ProductFormLayout({
     const trimmedDescription = values.description.trim();
     const trimmedFee = values.flatDeliveryFee.trim();
     const optionsOrVariantsChanged = draftKey(options, variantRows) !== savedDraft;
+    const hasSavedVariantPhotos = (savedPhotos?.variants ?? []).some(
+      (variant) => variant.photoIds.length > 0,
+    );
     const hasLinkedPhotos =
       photos.currentVariantLinks !== undefined &&
-      Object.values(photos.currentVariantLinks.targetsByKey).some(
-        (target) => target === "all" || (Array.isArray(target) && target.length > 0),
-      );
+      (hasSavedVariantPhotos ||
+        Object.values(photos.currentVariantLinks.targetsByKey).some(
+          (target) => target === "all" || (Array.isArray(target) && target.length > 0),
+        ));
     const submittedPhotoChanges: PhotoChanges =
       !photos.changes.variantLinks && optionsOrVariantsChanged && hasLinkedPhotos
         ? { ...photos.changes, variantLinks: photos.currentVariantLinks }

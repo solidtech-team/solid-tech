@@ -446,6 +446,9 @@ paths:
       tags: [products]
       operationId: updateProduct
       summary: Edit a product's details or move it to another active category without changing its slug
+      description: |
+        Updates a product's details, options, and variants. When a new option is added, each
+        existing variant's photo links are copied to the newly created variants.
       parameters:
         - name: id
           in: path

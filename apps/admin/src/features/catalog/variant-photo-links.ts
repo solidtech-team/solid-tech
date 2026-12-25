@@ -1,6 +1,7 @@
 import type { VariantPhotoLinksInput } from "@solid-tech/api-client";
 
 export interface PhotoLinkOption {
+  id?: string;
   name: string;
   values: string[];
 }
@@ -44,7 +45,7 @@ export function readyLinkOptions(options: PhotoLinkOption[]): PhotoLinkOption[] 
     }
     if (values.length === 0) continue;
     seenOptionNames.add(optKey);
-    result.push({ name, values });
+    result.push({ ...(option.id ? { id: option.id } : {}), name, values });
   }
   return result;
 }
@@ -87,22 +88,46 @@ export function isVariantInForm(
 }
 
 /**
- * Resolves the saved variants to read links from for `followOption`: only variants whose whole
- * combination is in the form, preferring active variants for each value of `followOption` and
- * falling back to archived variants for a value with no active variant (so re-adding an archived
- * colour brings back its saved photos).
+ * Looser match used when reading saved links and order: for every option present in both the form
+ * and the variant, the variant's value must still be listed in the form. Options present on only
+ * one side (such as a newly added or removed option) are ignored.
+ */
+function isVariantCompatibleForReading(
+  variant: Pick<VariantPhotoSnapshot, "optionValues">,
+  options: PhotoLinkOption[],
+): boolean {
+  const ready = readyLinkOptions(options);
+  if (ready.length === 0 || variant.optionValues.length === 0) return false;
+  const valuesByOption = new Map(
+    ready.map((opt) => [keyOf(opt.name), new Set(opt.values.map(keyOf))]),
+  );
+  let shared = 0;
+  for (const sel of variant.optionValues) {
+    const allowedValues = valuesByOption.get(keyOf(sel.optionName));
+    if (!allowedValues) continue;
+    shared += 1;
+    if (!allowedValues.has(keyOf(sel.value))) return false;
+  }
+  return shared > 0;
+}
+
+/**
+ * Resolves the saved variants to read links and order from for `followOption`: variants compatible
+ * with the form's current options and values, preferring active variants for each value of
+ * `followOption` and falling back to archived variants for a value with no active variant (so
+ * re-adding an archived colour brings back its saved photos and order).
  */
 function effectiveInFormVariants(
   variants: VariantPhotoSnapshot[],
   options: PhotoLinkOption[],
   followOption: string | undefined,
 ): VariantPhotoSnapshot[] {
-  const inForm = variants.filter((variant) => isVariantInForm(variant, options));
-  if (inForm.length === 0) return [];
-  if (!followOption) return sourceVariantsOf(inForm);
+  const compatible = variants.filter((variant) => isVariantCompatibleForReading(variant, options));
+  if (compatible.length === 0) return [];
+  if (!followOption) return sourceVariantsOf(compatible);
 
   const byValue = new Map<string, VariantPhotoSnapshot[]>();
-  for (const variant of inForm) {
+  for (const variant of compatible) {
     const val = variantValueFor(variant, followOption);
     if (val === undefined) continue;
     const valKey = keyOf(val);
@@ -119,9 +144,30 @@ function effectiveInFormVariants(
   return effective;
 }
 
+function optionExplainsLinks(option: PhotoLinkOption, source: VariantPhotoSnapshot[]): boolean {
+  const signatureByValue = new Map<string, string>();
+  let matched = 0;
+  for (const variant of source) {
+    const value = variantValueFor(variant, option.name);
+    if (value === undefined) continue;
+    matched += 1;
+    const valKey = keyOf(value);
+    const sig = variant.photoIds.join(",");
+    const prev = signatureByValue.get(valKey);
+    if (prev === undefined) {
+      signatureByValue.set(valKey, sig);
+    } else if (prev !== sig) {
+      return false;
+    }
+  }
+  return matched > 0;
+}
+
 /**
  * Infers which option the product's variant photo links follow, so nothing extra needs to be stored
- * in the database (docs/design/admin-redesign.md "Photos for each colour").
+ * in the database (docs/design/admin-redesign.md "Photos for each colour"). Prefers options that
+ * explain the saved links (every variant with the same value has identical `photoIds`), breaking
+ * ties by dedicated-photo count, then Color/Colour, then the first option.
  */
 export function inferFollowOption(
   options: PhotoLinkOption[],
@@ -131,46 +177,51 @@ export function inferFollowOption(
   if (ready.length === 0) return undefined;
   if (ready.length === 1) return ready[0]!.name;
 
-  const source = sourceVariantsOf(variants);
-  if (source.length > 0) {
-    const allPhotoIds = new Set<number>();
-    for (const variant of source) {
-      for (const photoId of variant.photoIds) allPhotoIds.add(photoId);
-    }
-
-    if (allPhotoIds.size > 0) {
-      let bestName: string | undefined;
-      let bestScore = 0;
-
-      for (const option of ready) {
-        const valuesWithOwnPhoto = new Set<string>();
-        for (const photoId of allPhotoIds) {
-          const linkedValues = new Set<string>();
-          for (const variant of source) {
-            if (!variant.photoIds.includes(photoId)) continue;
-            const value = variantValueFor(variant, option.name);
-            if (value !== undefined) linkedValues.add(keyOf(value));
-          }
-          if (linkedValues.size === 1) {
-            const [onlyValue] = linkedValues;
-            if (onlyValue) valuesWithOwnPhoto.add(onlyValue);
-          }
-        }
-        if (valuesWithOwnPhoto.size > bestScore) {
-          bestScore = valuesWithOwnPhoto.size;
-          bestName = option.name;
-        }
-      }
-
-      if (bestName) return bestName;
-    }
+  const source = sourceVariantsOf(
+    variants.filter((variant) => isVariantCompatibleForReading(variant, ready)),
+  );
+  const allPhotoIds = new Set<number>();
+  for (const variant of source) {
+    for (const photoId of variant.photoIds) allPhotoIds.add(photoId);
   }
 
-  const colorOption = ready.find((opt) => {
+  let candidates = ready;
+  if (source.length > 0 && allPhotoIds.size > 0) {
+    const explaining = ready.filter((option) => optionExplainsLinks(option, source));
+    if (explaining.length === 1) return explaining[0]!.name;
+    if (explaining.length > 1) candidates = explaining;
+
+    let bestScore = 0;
+    let bestCandidates: PhotoLinkOption[] = [];
+    for (const option of candidates) {
+      const valuesWithOwnPhoto = new Set<string>();
+      for (const photoId of allPhotoIds) {
+        const linkedValues = new Set<string>();
+        for (const variant of source) {
+          if (!variant.photoIds.includes(photoId)) continue;
+          const value = variantValueFor(variant, option.name);
+          if (value !== undefined) linkedValues.add(keyOf(value));
+        }
+        if (linkedValues.size === 1) {
+          const [onlyValue] = linkedValues;
+          if (onlyValue) valuesWithOwnPhoto.add(onlyValue);
+        }
+      }
+      if (valuesWithOwnPhoto.size > bestScore) {
+        bestScore = valuesWithOwnPhoto.size;
+        bestCandidates = [option];
+      } else if (valuesWithOwnPhoto.size === bestScore && bestScore > 0) {
+        bestCandidates.push(option);
+      }
+    }
+    if (bestCandidates.length > 0) candidates = bestCandidates;
+  }
+
+  const colorOption = candidates.find((opt) => {
     const k = keyOf(opt.name);
     return k === "color" || k === "colour";
   });
-  return colorOption?.name ?? ready[0]!.name;
+  return colorOption?.name ?? candidates[0]!.name;
 }
 
 /** Reads each saved photo's initial chip selection from the saved variant photo links. */
@@ -275,16 +326,40 @@ export function sanitizePhotoTarget(
   return matched;
 }
 
+function hasPath(edges: Map<number, Set<number>>, from: number, target: number): boolean {
+  const stack = [from];
+  const visited = new Set<number>([from]);
+  while (stack.length > 0) {
+    const current = stack.pop()!;
+    for (const next of edges.get(current) ?? []) {
+      if (next === target) return true;
+      if (!visited.has(next)) {
+        visited.add(next);
+        stack.push(next);
+      }
+    }
+  }
+  return false;
+}
+
 /**
  * Orders a product's saved photos to match the positions saved in `variant_images`, breaking ties
- * by the oldest-first pool order. Unlinked photos keep their original order.
+ * by the oldest-first pool order. Unlinked photos keep their original order. When `options` are
+ * provided, reads from the same compatible variants as the chips (`effectiveInFormVariants`), with
+ * active variants winning over archived ones on disagreement.
  */
 export function orderSavedPhotos<T extends { id: number }>(
   photos: T[],
   variants: VariantPhotoSnapshot[],
+  options?: PhotoLinkOption[],
+  followOption?: string,
 ): T[] {
   if (photos.length <= 1) return photos;
-  const source = sourceVariantsOf(variants);
+  const readyOptions = options ? readyLinkOptions(options) : [];
+  const source =
+    readyOptions.length > 0
+      ? effectiveInFormVariants(variants, readyOptions, followOption)
+      : sourceVariantsOf(variants);
   if (source.length === 0) return photos;
 
   const indexById = new Map<number, number>();
@@ -296,6 +371,7 @@ export function orderSavedPhotos<T extends { id: number }>(
   }
 
   const minPos = new Map<number, number>();
+  const activePhotos = new Set<number>();
   const edges = new Map<number, Set<number>>();
   const inDegree = new Map<number, number>();
   for (const photo of photos) {
@@ -304,19 +380,35 @@ export function orderSavedPhotos<T extends { id: number }>(
     inDegree.set(photo.id, 0);
   }
 
+  // Active variants come first so their order and earliest position win when an archived variant
+  // disagrees.
+  const orderedSource = [
+    ...source.filter((variant) => variant.isActive),
+    ...source.filter((variant) => !variant.isActive),
+  ];
+
   let hasAnyLinks = false;
-  for (const variant of source) {
+  for (const variant of orderedSource) {
     const known = variant.photoIds.filter((id) => photoById.has(id));
     if (known.length === 0) continue;
     hasAnyLinks = true;
     for (let pos = 0; pos < known.length; pos++) {
       const id = known[pos]!;
-      if (pos < (minPos.get(id) ?? Number.POSITIVE_INFINITY)) {
+      if (variant.isActive) {
+        activePhotos.add(id);
+        if (pos < (minPos.get(id) ?? Number.POSITIVE_INFINITY)) {
+          minPos.set(id, pos);
+        }
+      } else if (!activePhotos.has(id) && pos < (minPos.get(id) ?? Number.POSITIVE_INFINITY)) {
         minPos.set(id, pos);
       }
       if (pos > 0) {
         const prev = known[pos - 1]!;
-        if (prev !== id && !edges.get(prev)!.has(id)) {
+        if (
+          prev !== id &&
+          !edges.get(prev)!.has(id) &&
+          (variant.isActive || !hasPath(edges, id, prev))
+        ) {
           edges.get(prev)!.add(id);
           inDegree.set(id, (inDegree.get(id) ?? 0) + 1);
         }
@@ -403,21 +495,19 @@ export function buildVariantPhotoPayload(
     id: number;
     optionValues: Array<{ optionName: string; value: string }>;
   }>,
-  uploadedIdByKey?: ReadonlyMap<string, number>,
-  formOptions?: PhotoLinkOption[],
+  formOptions: PhotoLinkOption[],
 ): VariantPhotoLinksInput[] {
   const resolvedPhotos = orderedPhotos
     .map((photo) => ({
-      id: photo.savedId ?? uploadedIdByKey?.get(photo.key),
+      id: photo.savedId,
       target: targetsByKey[photo.key],
     }))
     .filter((entry): entry is { id: number; target: PhotoTarget | undefined } => entry.id != null);
 
-  const readyFormOptions = formOptions ? readyLinkOptions(formOptions) : [];
-  const variantsInScope =
-    readyFormOptions.length > 0
-      ? savedVariants.filter((variant) => isVariantInForm(variant, readyFormOptions))
-      : savedVariants;
+  const readyFormOptions = readyLinkOptions(formOptions);
+  const variantsInScope = savedVariants.filter((variant) =>
+    isVariantInForm(variant, readyFormOptions),
+  );
 
   return variantsInScope.map((variant) => {
     const value = followOption ? variantValueFor(variant, followOption) : undefined;
