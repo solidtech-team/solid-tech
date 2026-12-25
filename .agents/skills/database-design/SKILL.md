@@ -114,8 +114,8 @@ the rows again and rerun.
   index) first, then renames, and what can't be undone (a dropped column) last. After a failure, reset
   your local database. On a database whose data matters, stop and ask Sothcheat.
 - **An empty string is NULL.** `''` in a `not null` column, or in one with a CHECK like
-  `note is not null`, fails on Oracle and passes on PostgreSQL. The API turns a blank into null before
-  saving, so both behave the same.
+  `note is not null`, fails on Oracle and passes on PostgreSQL. Have the service turn a
+  blank into null before saving, so both behave the same.
 - **No partial indexes.** For a rule such as "unique unless cancelled", wrap **every indexed** column in a
   `case`, each in its own brackets, in both files. Columns that are only part of the condition stay
   inside the `when`. Name it after what is unique, `<table>_<topic>_key`:
