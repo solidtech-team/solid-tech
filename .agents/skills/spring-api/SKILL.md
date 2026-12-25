@@ -1,6 +1,6 @@
 ---
 name: spring-api
-description: How Solid Tech's Spring Boot API is written, so code from every person and every agent reads as if one careful author wrote it. Load it BEFORE writing or changing any Java under apps/api (a module, service, entity, repository, controller, security rule, validation, error, test or config), and when reviewing API code. Covers the shape of each class, transactions, errors, security and data safety, readable code, and tests on both databases. Not for SQL or migrations (use supabase-postgres-best-practices with the notes in .agents/skills/README.md) or for the web apps.
+description: How Solid Tech's Spring Boot API is written, so code from every person and every agent reads as if one careful author wrote it. Load it BEFORE writing or changing any Java under apps/api (a module, service, entity, repository, controller, security rule, validation, error, test or config), and when reviewing API code. Covers the shape of each class, transactions, errors, security and data safety, readable code, and tests on both databases. Not for the DBML or migrations (use database-design), for tuning SQL (use supabase-postgres-best-practices with the notes in .agents/skills/README.md) or for the web apps.
 ---
 
 # Writing the Solid Tech API
@@ -30,7 +30,8 @@ each kind of class, so a reviewer can't tell who wrote it.
 ## Build a slice in this order
 
 contract → migration (both databases) → entity → repository → service → controller → tests.
-Each step is described in the reference files; read the one you are about to write.
+Load the `database-design` skill for the migration. The other steps are described in the reference
+files; read the one you are about to write.
 
 | Writing | Read |
 | --- | --- |

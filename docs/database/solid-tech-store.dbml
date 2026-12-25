@@ -4,15 +4,17 @@
 // Cost columns use 4 decimals so the weighted average doesn't drift; round only for display.
 // Who-can-see-what (e.g. employees never see cost) is enforced in the API, not here.
 // IDs and foreign keys are bigint identity (Supabase Postgres best practice).
-// Every foreign key column gets an index in the migration (not repeated below).
+// Every foreign key column gets an index in the migration (not repeated below), unless a key or
+// index already starts with it.
 // Enums become varchar columns with a CHECK, so Oracle and Postgres store the same values.
 //
 // This is the TARGET schema. The V1 migration is behind it: the story that first uses a
-// table migrates it to this shape (docs/business-flow.md "Schema changes" names the story).
+// table migrates it to this shape (docs/business-flow.md "Schema changes" names the story, and
+// lists only what is still to come).
 // Migrations: apps/api/src/main/resources/db/migration/{oracle,postgresql}/ — change this
 // file and add a migration for BOTH databases in the same pull request.
 //
-// Changes from V1 (docs/business-flow.md "Schema changes" names the story that ships each):
+// Changes from V1, shipped or still to come:
 // - product_variants: no sku, no barcode (staff search by name + variant)
 // - bundles: no fixed bundle_price (calculated); bundle_items.discount_amount per unit
 // - payment_method: cash, aba, exchange_credit only

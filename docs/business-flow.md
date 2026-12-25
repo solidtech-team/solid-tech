@@ -463,6 +463,9 @@ Each result is rounded once, half up, at the end of its calculation, never in be
 - **An order's total can't go up after a newer top-up.** The extra CNY would come from the new top-up but be priced at the order's old rate. Once a top-up is saved after the order, an edit that raises its total (lines + China shipping) is refused; everything else can still be corrected, and the total can go down. If the total really must go up, the admin cancels the order and enters it again with the same order number, at the current average rate. An order in a batch is taken out of the batch first.
 
   **Example:** an order of 20 mice at ¥30 (¥600) should have been 30 mice (¥900). Before the next top-up, the admin just edits it. After it, they cancel the order (¥600 goes back to the balance) and enter it again for ¥900.
+- **The same when the balance's rate has changed.** Cancelling or lowering an *older* order puts CNY back at that order's rate, which can move the balance away from a newer order's rate. That newer order's total then can't go up either, and the fix is the same: cancel it and enter it again. The total is locked when the CNY balance ÷ the order's rate differs from the balance's USD value by more than $0.10 (cent rounding alone can cause a few cents). Cancelling an older order at the same rate locks nothing. A total lowered while it is locked can't be raised back.
+
+  **Example:** top-up $500 = ¥3,600, then order A for ¥3,000. Top-up $500 = ¥3,400, then order B for ¥600, at 6.857182. The admin cancels A: the balance is ¥6,400, worth $912.50. At B's rate it would be worth $933.33, so B's total can't go up. To make it ¥900, they cancel B and enter it again, at 7.000000.
 - **Known limit:** if the same variant is in two *different* batches that are both received before either is costed, the second one's average can be slightly off. This rarely happens (one order usually restocks everything a product needs), so the system doesn't fix it; it only warns the admin to cost the older batch first.
 
 **Decided:** provisional sales are recalculated with the **new average cost**. With average costing, old and new stock are mixed, so nobody knows which unit was sold.
@@ -610,16 +613,11 @@ Staff accounts and store-wide settings are managed by admins in the admin app.
 
 ## Schema changes not yet in the database
 
-`docs/database/solid-tech-store.dbml` is the **target schema**: it follows this guide. The V1 migration (`V1__initial_schema.sql`) was written before these rules were decided, so the database is behind the DBML. The story that first uses a table migrates it to the DBML's shape, as a migration for both databases, and its issue lists the change. Until then, don't write code against a V1 column, status or method that the DBML no longer has.
+`docs/database/solid-tech-store.dbml` is the **target schema**: it follows this guide. The V1 migration (`V1__initial_schema.sql`) was written before these rules were decided, so the database is behind the DBML. The story that first uses a table migrates it to the DBML's shape, as a migration for both databases, and its issue lists the change. The same PR deletes the story's row below, so the table lists only what is still missing. Until then, don't write code against a V1 column, status or method that the DBML no longer has.
 
 | Change from V1 | Ships with |
 | --- | --- |
-| `categories`: add `is_active` (archive) | CAT-1 #41 |
-| `products`: CHECKs (`warranty_days`, `flat_delivery_fee` not negative) | CAT-2 #42 |
-| `product_variants`: remove `sku` and `barcode`; `avg_cost` to 4 decimals; CHECKs (price, average cost and `stock_on_hand` never below zero) | CAT-2 #42 |
-| `product_images`: `url` becomes `storage_key` (where the file is stored, never a full URL) | CAT-4 #44 |
 | `bundles` / `bundle_items`: remove the fixed `bundle_price`; add a per-unit `discount_amount`; `image_url` becomes `image_key`; CHECKs | CAT-9 #49 |
-| `stock_movements`: CHECKs (never a zero change, `stock_after` not negative, a note for `count_correction`, `damaged`, `gift`) | INV-1 #57 |
 | `stock_reservations`: add `order_item_id` (the line it holds); CHECK quantity > 0; index for the expiry job | INV-3 #59 |
 | `stock_reservations`: add `release_decided_by` and `release_reason`; remove `release_requested_by` and `release_requested_at` | INV-7 #63 |
 | `order_status`: remove `out_for_delivery` and `packed`. `orders`: add `idempotency_key` (unique); CHECKs; indexes `(status, business_date)` and `(status, created_at)`. `order_items`: `unit_cost` to 4 decimals; CHECKs. `order_bundles`: CHECKs. `order_events`: index `(order_id, created_at)` | ORD-1 #64 |
@@ -630,8 +628,6 @@ Staff accounts and store-wide settings are managed by admins in the admin app.
 | Setting `courier_return_days` = 7 | ORD-9 #72 |
 | `orders`: keep `discount_total`; add `discount_percent` (nullable), `discount_reason`, `discount_decided_by` (an admin, FK to `staff`), with a CHECK that a discount has both. `order_items`: keep `discount_amount` (bundle lines only); remove `discount_reason` and `discount_approved_by`. No discount-requests table | ORD-10 #73 |
 | `payment_method`: keep `cash`, `aba`, `exchange_credit`; remove `acleda`, `wing`, `khqr`, `other`, `warranty_credit`. `payments`: CHECKs | PAY-1 #76 |
-| Remove `suppliers`, `products.default_supplier_id`, `stock_receipts`, `stock_receipt_items` and `stock_movements.receipt_item_id`; add `product_links` | RCV-1 #78 |
-| Add `cny_topups` and `cny_balance_lock` | RCV-4 #126 |
 | Add `china_orders`, `china_order_items` and `china_tracking_numbers` | RCV-5 #127 |
 | Add `forwarders` (starting rows LODA by weight, CTT by volume), `batches` and `batch_parcels` | RCV-6 #128 |
 | `products`: add `low_stock_threshold`; setting `low_stock_threshold` = 3 | RCV-7 #129 |
@@ -640,8 +636,6 @@ Staff accounts and store-wide settings are managed by admins in the admin app.
 | Add `batch_boxes` and `batch_box_items`; `stock_movements` gets `box_item_id` (unique, and required exactly for `received`) | RCV-2 #79 |
 | `warranty_claims` becomes `returns`: types `defect` and `change_of_mind`, `unit_condition`, `quantity`, `reason`, `exchange_fee`, `credit_amount`; `stock_movements.warranty_claim_id` becomes `return_id` | RET-1 #81 |
 | Settings `change_of_mind_days` = 3 and `exchange_fee` = 2.00 | RET-3 #83 |
-| Add `spring_session` and `spring_session_attributes` (staff sign-in sessions) | PLT-1 #34 |
-| `staff`: add `must_change_password` (boolean, default false) | SET-1 #89 |
 | `delivery_methods`: add `transit_days`, `same_day_cutoff` (`HH:MM` text) and `allows_pay_on_delivery`; no J&T (`JNT` removed, province is VET only); CHECKs | SET-3 #91 |
 
 - Keys stay `bigint` identity, as in V1.
