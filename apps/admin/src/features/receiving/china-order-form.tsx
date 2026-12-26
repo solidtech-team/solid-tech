@@ -1023,8 +1023,8 @@ function OrderLineEditor({
         <FieldLabel htmlFor={fieldId(`items.${index}.variantId`)}>Variant</FieldLabel>
         {!pickingVariant ? (
           <div className="flex items-center justify-between gap-3 rounded-md border border-line bg-surface-raised px-3 py-2">
-            <div className="min-w-0 flex-1">
-              <p className="type-label wrap-anywhere text-ink">{productName}</p>
+            <div className="min-w-0 flex-1 wrap-anywhere">
+              <p className="type-label text-ink">{productName}</p>
               <p className="type-caption text-ink-muted">{variantLabel}</p>
             </div>
             <Button
@@ -1099,7 +1099,7 @@ function OrderLineEditor({
                         onClick={() => selectVariant(choice)}
                         className="flex w-full cursor-pointer items-center justify-between gap-2 px-3 py-2 text-left hover:bg-shelf"
                       >
-                        <span className="min-w-0">
+                        <span className="min-w-0 wrap-anywhere">
                           <span className="block type-label text-ink">{choice.productName}</span>
                           <span className="block type-caption text-ink-muted">
                             {choice.variantLabel}

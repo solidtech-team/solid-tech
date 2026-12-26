@@ -45,7 +45,7 @@ export function ChinaOrderDetailPage({ orderId }: { orderId: number }) {
   const isValidOrderId = Number.isInteger(orderId) && orderId > 0;
   const orderQuery = useGetChinaOrder(orderId, {
     // Another order or a top-up can lock this one's total, so the cached copy isn't enough.
-    query: { enabled: isValidOrderId, refetchOnMount: "always" },
+    query: { enabled: isValidOrderId, staleTime: 0 },
   });
   const order = orderQuery.data;
 

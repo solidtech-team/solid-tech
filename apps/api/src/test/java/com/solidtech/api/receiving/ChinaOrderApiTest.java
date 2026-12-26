@@ -13,6 +13,7 @@ import java.util.concurrent.Executors;
 import java.util.concurrent.Future;
 import java.util.concurrent.TimeUnit;
 import java.util.stream.IntStream;
+import java.util.stream.Stream;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -1767,6 +1768,71 @@ class ChinaOrderApiTest {
                 .bodyJson()
                 .extractingPath("$.balance.cnyBalance")
                 .isEqualTo("100.00");
+    }
+
+    // Without the lock, both edits would add their own line and the order would hold all three.
+    @Test
+    void twoEditsOfOneOrderAtTheSameMomentKeepOnlyOneEditsLines() throws Exception {
+        createTopup("2026-12-20", "100.00", "600.00");
+        Long orderId = createSimpleOrder("taobao", "TB-SAME-1", "200.00");
+
+        CountDownLatch ready = new CountDownLatch(2);
+        CountDownLatch start = new CountDownLatch(1);
+        ExecutorService pool = Executors.newFixedThreadPool(2);
+        try {
+            List<Future<Integer>> edits =
+                    Stream.of(mouseWhiteVariantId, keyboardVariantId)
+                            .map(addedVariantId ->
+                                    pool.submit(() -> {
+                                        ready.countDown();
+                                        start.await(5, TimeUnit.SECONDS);
+                                        return addLineStatus(orderId, "TB-SAME-1", addedVariantId);
+                                    }))
+                            .toList();
+            assertThat(ready.await(5, TimeUnit.SECONDS)).isTrue();
+            start.countDown();
+
+            for (Future<Integer> edit : edits) {
+                assertThat(edit.get(15, TimeUnit.SECONDS)).isEqualTo(200);
+            }
+        } finally {
+            pool.shutdownNow();
+        }
+
+        assertThat(mvc.get().uri(ORDERS + "/{id}", orderId).cookie(adminSession))
+                .hasStatusOk()
+                .bodyJson()
+                .extractingPath("$.totalCny")
+                .isEqualTo("600.00");
+        assertThat(mvc.get().uri(TOPUPS).cookie(adminSession))
+                .hasStatusOk()
+                .bodyJson()
+                .extractingPath("$.balance.cnyBalance")
+                .isEqualTo("0.00");
+    }
+
+    /** Saves the order's ¥200 line again, plus a ¥400 line of another variant. */
+    private int addLineStatus(Long orderId, String orderNo, Long addedVariantId) {
+        return mvc.patch()
+                .uri(ORDERS + "/{id}", orderId)
+                .cookie(adminSession)
+                .with(csrf())
+                .contentType(MediaType.APPLICATION_JSON)
+                .content(
+                        """
+                        {
+                          "platformOrderNo": "%s",
+                          "orderedOn": "2026-12-21",
+                          "items": [
+                            { "variantId": %d, "quantity": 1, "unitPriceCny": "200.00" },
+                            { "variantId": %d, "quantity": 1, "unitPriceCny": "400.00" }
+                          ]
+                        }
+                        """
+                                .formatted(orderNo, mouseBlackVariantId, addedVariantId))
+                .exchange()
+                .getResponse()
+                .getStatus();
     }
 
     private MvcTestResult patchOrder(
