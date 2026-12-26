@@ -648,6 +648,7 @@ describe("ProductsPage variant search", () => {
                 optionValues: [
                   { optionId: 1, optionName: "Color", optionValueId: 101, value: "Black" },
                 ],
+                photoIds: [],
               },
             ],
             archivedVariants: [],
@@ -684,6 +685,7 @@ describe("ProductsPage variant search", () => {
                 optionValues: [
                   { optionId: 1, optionName: "Color", optionValueId: 101, value: "Black" },
                 ],
+                photoIds: [],
               },
             ],
             archivedVariants: [],

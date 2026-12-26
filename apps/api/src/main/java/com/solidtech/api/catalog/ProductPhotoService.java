@@ -3,9 +3,12 @@ package com.solidtech.api.catalog;
 import com.solidtech.api.platform.storage.ImageStorage;
 import com.solidtech.api.platform.storage.ImageType;
 import com.solidtech.api.platform.web.ApiException;
+import java.util.ArrayList;
 import java.util.Collection;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import java.util.UUID;
 import java.util.stream.Collectors;
 import org.slf4j.Logger;
@@ -22,6 +25,8 @@ public class ProductPhotoService {
 
     public record PhotoView(Long id, String url, String smallUrl) {}
 
+    public record VariantPhotoLinks(Long variantId, List<Long> photoIds) {}
+
     private static final Logger log = LoggerFactory.getLogger(ProductPhotoService.class);
 
     private static final int MAX_PHOTOS_PER_PRODUCT = 10;
@@ -32,16 +37,22 @@ public class ProductPhotoService {
 
     private final ProductImageRepository imageRepository;
     private final ProductRepository productRepository;
+    private final ProductVariantRepository variantRepository;
+    private final VariantImageRepository variantImageRepository;
     private final ImageStorage storage;
     private final TransactionTemplate transaction;
 
     ProductPhotoService(
             ProductImageRepository imageRepository,
             ProductRepository productRepository,
+            ProductVariantRepository variantRepository,
+            VariantImageRepository variantImageRepository,
             ImageStorage storage,
             PlatformTransactionManager transactionManager) {
         this.imageRepository = imageRepository;
         this.productRepository = productRepository;
+        this.variantRepository = variantRepository;
+        this.variantImageRepository = variantImageRepository;
         this.storage = storage;
         this.transaction = new TransactionTemplate(transactionManager);
     }
@@ -62,6 +73,125 @@ public class ProductPhotoService {
                         Collectors.toMap(
                                 ProductImage::getId,
                                 image -> storage.urlOf(smallKey(image.getStorageKey()))));
+    }
+
+    /** Ordered photo ids linked to each variant, by variant id. */
+    @Transactional(readOnly = true)
+    public Map<Long, List<Long>> photoIdsByVariant(Collection<Long> variantIds) {
+        if (variantIds.isEmpty()) {
+            return Map.of();
+        }
+        return variantImageRepository
+                .findByVariantIdInOrderByVariantIdAscPositionAscImageIdAsc(variantIds)
+                .stream()
+                .collect(
+                        Collectors.groupingBy(
+                                VariantImage::getVariantId,
+                                Collectors.mapping(
+                                        VariantImage::getImageId,
+                                        Collectors.toUnmodifiableList())));
+    }
+
+    /**
+     * Replaces which photos belong to each variant in {@code links} and in what order
+     * (business-flow, Catalog: Photos). Every variant and photo must belong to the product;
+     * variants left out of {@code links} keep their existing photo links, and sending an empty
+     * {@code photoIds} list clears a variant's links.
+     */
+    @Transactional
+    public void setVariantPhotos(Long productId, List<VariantPhotoLinks> links) {
+        lockProduct(productId);
+        List<Long> productVariantIds =
+                variantRepository.findByProductIdOrderByIdAsc(productId).stream()
+                        .map(ProductVariant::getId)
+                        .toList();
+        Set<Long> allowedVariantIds = new HashSet<>(productVariantIds);
+        Set<Long> allowedPhotoIds =
+                imageRepository.findByProductIdOrderByIdAsc(productId).stream()
+                        .map(ProductImage::getId)
+                        .collect(Collectors.toSet());
+
+        Set<Long> seenVariantIds = new HashSet<>(links.size());
+        List<VariantImage> rowsToSave = new ArrayList<>();
+
+        for (VariantPhotoLinks entry : links) {
+            if (entry == null) {
+                throw new ApiException(
+                        HttpStatus.BAD_REQUEST,
+                        "VALIDATION_FAILED",
+                        "Each variant photo link entry is required");
+            }
+            Long variantId = entry.variantId();
+            if (!seenVariantIds.add(variantId)) {
+                throw new ApiException(
+                        HttpStatus.BAD_REQUEST,
+                        "VALIDATION_FAILED",
+                        "Duplicate variantId " + variantId);
+            }
+            if (!allowedVariantIds.contains(variantId)) {
+                throw new ApiException(
+                        HttpStatus.BAD_REQUEST,
+                        "VARIANT_NOT_IN_PRODUCT",
+                        "Variant " + variantId + " does not belong to product " + productId);
+            }
+            List<Long> photoIds = entry.photoIds();
+            Set<Long> seenPhotoIds = new HashSet<>(photoIds.size());
+            for (int position = 0; position < photoIds.size(); position++) {
+                Long photoId = photoIds.get(position);
+                if (photoId == null) {
+                    throw new ApiException(
+                            HttpStatus.BAD_REQUEST, "VALIDATION_FAILED", "Photo id cannot be null");
+                }
+                if (!seenPhotoIds.add(photoId)) {
+                    throw new ApiException(
+                            HttpStatus.BAD_REQUEST,
+                            "VALIDATION_FAILED",
+                            "Duplicate photoId " + photoId + " for variant " + variantId);
+                }
+                if (!allowedPhotoIds.contains(photoId)) {
+                    throw new ApiException(
+                            HttpStatus.NOT_FOUND,
+                            "NOT_FOUND",
+                            "Product " + productId + " has no photo " + photoId);
+                }
+                rowsToSave.add(new VariantImage(variantId, photoId, position));
+            }
+        }
+
+        if (!seenVariantIds.isEmpty()) {
+            variantImageRepository.deleteByVariantIdIn(seenVariantIds);
+        }
+        if (!rowsToSave.isEmpty()) {
+            variantImageRepository.saveAll(rowsToSave);
+        }
+    }
+
+    /**
+     * Copies ordered photo links from each source variant to newly created sibling variants (used
+     * when adding a new option promotes existing variants in place).
+     */
+    void copyVariantPhotos(Map<Long, List<Long>> targetVariantIdsBySourceVariantId) {
+        if (targetVariantIdsBySourceVariantId.isEmpty()) {
+            return;
+        }
+        List<VariantImage> sourceLinks =
+                variantImageRepository.findByVariantIdInOrderByVariantIdAscPositionAscImageIdAsc(
+                        targetVariantIdsBySourceVariantId.keySet());
+        if (sourceLinks.isEmpty()) {
+            return;
+        }
+        List<VariantImage> copies = new ArrayList<>();
+        for (VariantImage link : sourceLinks) {
+            List<Long> targets =
+                    targetVariantIdsBySourceVariantId.getOrDefault(link.getVariantId(), List.of());
+            for (Long targetVariantId : targets) {
+                copies.add(
+                        new VariantImage(targetVariantId, link.getImageId(), link.getPosition()));
+            }
+        }
+        if (!copies.isEmpty()) {
+            variantImageRepository.saveAll(copies);
+        }
     }
 
     /**
@@ -126,6 +256,7 @@ public class ProductPhotoService {
     private String removeFromPool(Long productId, Long photoId) {
         Product product = lockProduct(productId);
         ProductImage photo = findPhoto(productId, photoId);
+        variantImageRepository.deleteByImageId(photoId);
         if (photoId.equals(product.getThumbnailImageId())) {
             product.setThumbnailImageId(oldestPhotoIdExcept(productId, photoId));
         }
