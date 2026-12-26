@@ -32,10 +32,12 @@ plan, build**. Don't skip ahead, even when the issue looks small.
 
 ### 1. Restate (no code, no plan yet)
 
-1. `gh issue view <n>`: read the story, its acceptance criteria, and the **Builds** and
-   **Owner** lines. Builds says which parts the story makes: the API, the admin app, the
-   storefront, or a mix. If it is blocked by an open issue (`gh issue view <n> --json blockedBy` or the issue page), stop
-   and say so.
+1. Run both `gh issue view <n>` (the story) and `gh issue view <n> --comments` (only the comments).
+   Read the story, its acceptance criteria, and the **Builds** and **Owner** lines. A to-do that
+   the team left in a comment is part of the work: list its points in your restatement. Builds
+   says which parts the story makes: the API, the admin app, the storefront, or a mix. If it is
+   blocked by an open issue (`gh issue view <n> --json blockedBy` or the issue page), stop and say
+   so.
 2. Read the sections of `docs/business-flow.md` for the module, the `AGENTS.md` of every app
    in Builds, and for UI work `DESIGN.md` and the screen's artboard.
 3. Reply with, in your own words and briefly:

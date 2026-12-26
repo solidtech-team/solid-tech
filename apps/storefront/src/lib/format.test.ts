@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vite-plus/test";
-import { formatUsd, formatWarranty, stockBadgeState } from "./format";
+import { formatProductStockLine, formatUsd, formatWarranty, stockBadgeState } from "./format";
 
 describe("formatUsd", () => {
   it("omits decimals for whole dollar amounts", () => {
@@ -39,5 +39,38 @@ describe("stockBadgeState", () => {
     expect(stockBadgeState(5)).toEqual({ tone: "warning", label: "5 left" });
     expect(stockBadgeState(6)).toEqual({ tone: "success", label: "In stock" });
     expect(stockBadgeState(42)).toEqual({ tone: "success", label: "In stock" });
+  });
+});
+
+describe("formatProductStockLine", () => {
+  it("names the chosen variant for low and out-of-stock states and keeps shortLabel plain", () => {
+    expect(formatProductStockLine(8, "Ice Blue, Reaper")).toEqual({
+      tone: "success",
+      label: "In stock",
+      shortLabel: "In stock",
+    });
+    expect(formatProductStockLine(3, "Ice Blue, Reaper")).toEqual({
+      tone: "warning",
+      label: "3 left in Ice Blue, Reaper",
+      shortLabel: "3 left",
+    });
+    expect(formatProductStockLine(0, "Gray Orange, Reaper")).toEqual({
+      tone: "danger",
+      label: "Out of stock in Gray Orange, Reaper",
+      shortLabel: "Out of stock",
+    });
+  });
+
+  it("omits the variant suffix when there is no picker label", () => {
+    expect(formatProductStockLine(2, null)).toEqual({
+      tone: "warning",
+      label: "2 left",
+      shortLabel: "2 left",
+    });
+    expect(formatProductStockLine(0, null)).toEqual({
+      tone: "danger",
+      label: "Out of stock",
+      shortLabel: "Out of stock",
+    });
   });
 });

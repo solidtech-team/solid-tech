@@ -44,3 +44,30 @@ export function stockBadgeState(availableStock: number): StockBadgeState {
   if (availableStock > 0) return { tone: "warning", label: `${availableStock} left` };
   return { tone: "danger", label: "Out of stock" };
 }
+
+export interface ProductStockLineState {
+  tone: "success" | "warning" | "danger";
+  label: string;
+  shortLabel: string;
+}
+
+/**
+ * Product page stock line (DESIGN.md "Stock badge", docs/design/storefront-pos-redesign.md):
+ * - Full line right above Add to cart: "In stock", "3 left in Ice Blue, Reaper",
+ *   "Out of stock in Gray Orange, Reaper".
+ * - Short line under the price in the phone pinned bar: "In stock", "3 left", "Out of stock".
+ */
+export function formatProductStockLine(
+  availableStock: number,
+  variantLabel: string | null,
+): ProductStockLineState {
+  const base = stockBadgeState(availableStock);
+  if (availableStock >= 6 || !variantLabel) {
+    return { tone: base.tone, label: base.label, shortLabel: base.label };
+  }
+  return {
+    tone: base.tone,
+    label: `${base.label} in ${variantLabel}`,
+    shortLabel: base.label,
+  };
+}
