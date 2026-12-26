@@ -435,4 +435,44 @@ describe("savePhotosInBackground", () => {
       'PUT /variant-photos {"variants":[{"variantId":10,"photoIds":[50]},{"variantId":11,"photoIds":[1,2,50]}]}',
     ]);
   });
+
+  test("when the only photo is new and its first upload fails, Try again merges it into links saved meanwhile", async () => {
+    const black = newPhoto("black");
+    const variants: SavedVariantForPhotos[] = [
+      { id: 10, optionValues: [{ optionName: "Color", value: "Black" }] },
+      { id: 11, optionValues: [{ optionName: "Color", value: "White" }] },
+    ];
+    const formOptions = [{ name: "Color", values: ["Black", "White"] }];
+    // First try: the only photo fails upload (no initial PUT is sent).
+    answers = ["offline", "ok", "ok"];
+
+    await save(
+      {
+        added: [black],
+        variantLinks: {
+          orderedPhotos: [{ key: black.key }],
+          targetsByKey: { [black.key]: ["Black"] },
+          followOption: "Color",
+          formOptions,
+        },
+      },
+      variants,
+    );
+
+    await vi.waitFor(() => expect(toastText()).toContain("The photo didn't upload."));
+    expect(calls).toEqual(["POST /photos"]);
+
+    // Meanwhile Black gets photo 1 and White gets photo 2.
+    storedVariantPhotos.set(10, [1]);
+    storedVariantPhotos.set(11, [2]);
+
+    calls = [];
+    await act(async () => toastButton("Try again")?.click());
+
+    await vi.waitFor(() => expect(toastText()).toBe("Photos saved."));
+    expect(calls).toEqual([
+      "POST /photos",
+      'PUT /variant-photos {"variants":[{"variantId":10,"photoIds":[1,50]},{"variantId":11,"photoIds":[2]}]}',
+    ]);
+  });
 });

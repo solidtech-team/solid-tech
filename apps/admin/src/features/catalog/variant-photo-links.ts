@@ -268,8 +268,9 @@ export function inferPhotoTargets(
       }
       const matchedValues = option.values.filter((value) => linkedKeys.has(keyOf(value)));
       if (
-        savedOptionValueKeys.size >= 2 &&
-        activeSource.every((variant) => variant.photoIds.includes(photoId))
+        (savedOptionValueKeys.size >= 2 &&
+          activeSource.every((variant) => variant.photoIds.includes(photoId))) ||
+        (linkedKeys.size >= 2 && linked.length === source.length)
       ) {
         result[photoId] = "all";
         continue;

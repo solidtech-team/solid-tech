@@ -1602,6 +1602,194 @@ describe("photos in the product form", () => {
     });
   });
 
+  test("pressing All locks Photos follow when a Color option is added on an existing product", async () => {
+    product = {
+      ...savedProduct,
+      options: [
+        {
+          id: 1,
+          name: "Length",
+          position: 0,
+          values: [
+            { id: 101, value: "1m", position: 0 },
+            { id: 102, value: "2m", position: 1 },
+          ],
+        },
+      ],
+      variants: [
+        {
+          id: 10,
+          price: "25.00",
+          stockOnHand: 0,
+          isActive: true,
+          optionValues: [{ optionId: 1, optionName: "Length", optionValueId: 101, value: "1m" }],
+          photoIds: [],
+        },
+        {
+          id: 11,
+          price: "25.00",
+          stockOnHand: 0,
+          isActive: true,
+          optionValues: [{ optionId: 1, optionName: "Length", optionValueId: 102, value: "2m" }],
+          photoIds: [],
+        },
+      ],
+      archivedVariants: [],
+    };
+    updateAnswer = () =>
+      Promise.resolve(
+        Response.json({
+          ...product,
+          options: [
+            ...product.options,
+            {
+              id: 2,
+              name: "Color",
+              position: 1,
+              values: [{ id: 201, value: "Black", position: 0 }],
+            },
+          ],
+          variants: [
+            {
+              id: 10,
+              price: "25.00",
+              stockOnHand: 0,
+              isActive: true,
+              optionValues: [
+                { optionId: 1, optionName: "Length", optionValueId: 101, value: "1m" },
+                { optionId: 2, optionName: "Color", optionValueId: 201, value: "Black" },
+              ],
+              photoIds: [],
+            },
+            {
+              id: 11,
+              price: "25.00",
+              stockOnHand: 0,
+              isActive: true,
+              optionValues: [
+                { optionId: 1, optionName: "Length", optionValueId: 102, value: "2m" },
+                { optionId: 2, optionName: "Color", optionValueId: 201, value: "Black" },
+              ],
+              photoIds: [],
+            },
+          ],
+        }),
+      );
+
+    await openPage("/products/7/edit");
+    await act(async () => button("All")!.click());
+    expect(button("All")?.getAttribute("aria-pressed")).toBe("true");
+
+    await act(async () => button("Add option")!.click());
+    await fill("product-option-name-1", "Color");
+    const addValueButtons = () =>
+      [...document.querySelectorAll("button")].filter((el) => el.textContent === "Add value");
+    await fill("product-option-value-1", "Black");
+    await act(async () => addValueButtons()[1]!.click());
+    await fill("product-variant-price-0", "25.00");
+    await fill("product-variant-price-1", "25.00");
+
+    expect(document.querySelector<HTMLSelectElement>("#product-photos-follow")?.value).toBe(
+      "Length",
+    );
+    expect(button("All")?.getAttribute("aria-pressed")).toBe("true");
+
+    await save();
+    await settled(() =>
+      expect(changes).toEqual(["PATCH /products/7", "PUT /products/7/variant-photos"]),
+    );
+    expect(variantPhotosBody).toEqual({
+      variants: [
+        { variantId: 10, photoIds: [50] },
+        { variantId: 11, photoIds: [50] },
+      ],
+    });
+  });
+
+  test("adding back an archived color alongside a single active color and a new color keeps All", async () => {
+    const blackVariant = {
+      id: 10,
+      price: "25.00",
+      stockOnHand: 2,
+      isActive: true,
+      optionValues: [{ optionId: 1, optionName: "Color", optionValueId: 101, value: "Black" }],
+      photoIds: [50],
+    };
+    const archivedWhiteVariant = {
+      id: 11,
+      price: "25.00",
+      stockOnHand: 0,
+      isActive: false,
+      optionValues: [{ optionId: 1, optionName: "Color", optionValueId: 102, value: "White" }],
+      photoIds: [50],
+    };
+    const redVariant = {
+      id: 12,
+      price: "25.00",
+      stockOnHand: 0,
+      isActive: true,
+      optionValues: [{ optionId: 1, optionName: "Color", optionValueId: 103, value: "Red" }],
+      photoIds: [],
+    };
+    product = {
+      ...savedProduct,
+      options: [
+        {
+          id: 1,
+          name: "Color",
+          position: 0,
+          values: [{ id: 101, value: "Black", position: 0 }],
+        },
+      ],
+      variants: [blackVariant],
+      archivedVariants: [archivedWhiteVariant],
+    };
+    updateAnswer = () =>
+      Promise.resolve(
+        Response.json({
+          ...product,
+          options: [
+            {
+              id: 1,
+              name: "Color",
+              position: 0,
+              values: [
+                { id: 101, value: "Black", position: 0 },
+                { id: 102, value: "White", position: 1 },
+                { id: 103, value: "Red", position: 2 },
+              ],
+            },
+          ],
+          variants: [blackVariant, { ...archivedWhiteVariant, isActive: true }, redVariant],
+          archivedVariants: [],
+        }),
+      );
+
+    await openPage("/products/7/edit");
+    expect(button("All")?.getAttribute("aria-pressed")).toBe("true");
+
+    await fill("product-option-value-0", "White");
+    await act(async () => button("Add value")!.click());
+    await fill("product-option-value-0", "Red");
+    await act(async () => button("Add value")!.click());
+    await fill("product-variant-price-1", "25.00");
+    await fill("product-variant-price-2", "25.00");
+
+    expect(button("All")?.getAttribute("aria-pressed")).toBe("true");
+
+    await save();
+    await settled(() =>
+      expect(changes).toEqual(["PATCH /products/7", "PUT /products/7/variant-photos"]),
+    );
+    expect(variantPhotosBody).toEqual({
+      variants: [
+        { variantId: 10, photoIds: [50] },
+        { variantId: 11, photoIds: [50] },
+        { variantId: 12, photoIds: [50] },
+      ],
+    });
+  });
+
   test("a photo picked for one product doesn't follow the admin to another", async () => {
     const router = await openPage("/products/7/edit");
     const open = async (id: string, name: string) => {

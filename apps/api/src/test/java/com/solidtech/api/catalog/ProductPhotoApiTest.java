@@ -696,6 +696,79 @@ class ProductPhotoApiTest {
                         variant -> assertThat(variant.photoIds()).containsExactly(photoB, photoA));
     }
 
+    @Test
+    @WithMockUser(roles = "ADMIN")
+    void addingANewOptionCopiesLinkedPhotosFromAnArchivedVariantToNewArchivedSiblings()
+            throws Exception {
+        long blackVariant = productService.getById(productId).variants().getFirst().id();
+        long photoA = idIn(upload(productId, WEBP, SMALL_WEBP));
+        long photoB = idIn(upload(productId, WEBP, SMALL_WEBP));
+
+        assertThat(
+                        setVariantPhotos(
+                                productId,
+                                """
+                                { "variants": [{ "variantId": %d, "photoIds": [%d, %d] }] }
+                                """
+                                        .formatted(blackVariant, photoB, photoA)))
+                .hasStatus(HttpStatus.NO_CONTENT);
+
+        // Archive the Black variant before adding the new Length option.
+        productService.update(
+                productId,
+                "Smallwolf Mouse",
+                categoryId,
+                null,
+                0,
+                null,
+                List.of(new ProductService.OptionInput("Color", List.of("Black"))),
+                List.of(
+                        new ProductService.VariantInput(
+                                List.of(
+                                        new ProductService.VariantOptionSelectionInput(
+                                                "Color", "Black")),
+                                new BigDecimal("25.00"),
+                                true)));
+
+        ProductService.ProductDetailView updated =
+                productService.update(
+                        productId,
+                        "Smallwolf Mouse",
+                        categoryId,
+                        null,
+                        0,
+                        null,
+                        List.of(
+                                new ProductService.OptionInput("Color", List.of("Black")),
+                                new ProductService.OptionInput("Length", List.of("1m", "2m"))),
+                        List.of(
+                                new ProductService.VariantInput(
+                                        List.of(
+                                                new ProductService.VariantOptionSelectionInput(
+                                                        "Color", "Black"),
+                                                new ProductService.VariantOptionSelectionInput(
+                                                        "Length", "1m")),
+                                        new BigDecimal("25.00"),
+                                        true),
+                                new ProductService.VariantInput(
+                                        List.of(
+                                                new ProductService.VariantOptionSelectionInput(
+                                                        "Color", "Black"),
+                                                new ProductService.VariantOptionSelectionInput(
+                                                        "Length", "2m")),
+                                        new BigDecimal("29.00"),
+                                        true)));
+
+        List<ProductService.ProductVariantView> newArchivedSiblings =
+                updated.archivedVariants().stream()
+                        .filter(variant -> variant.optionValues().size() == 2)
+                        .toList();
+        assertThat(newArchivedSiblings)
+                .hasSize(2)
+                .allSatisfy(
+                        variant -> assertThat(variant.photoIds()).containsExactly(photoB, photoA));
+    }
+
     private ProductService.ProductDetailView createColorLengthProduct() {
         return productService.create(
                 "USB-C Cable",

@@ -283,6 +283,31 @@ describe("variant-photo-links", () => {
         "Color",
       ),
     ).toEqual({ 50: "all", 51: ["Red"] });
+
+    // Active Black and archived White both have photo 50: adding White back and adding Red keeps
+    // photo 50 on "all".
+    const singleActivePlusArchivedAll: VariantPhotoSnapshot[] = [
+      {
+        id: 10,
+        isActive: true,
+        optionValues: [{ optionName: "Color", value: "Black" }],
+        photoIds: [50],
+      },
+      {
+        id: 11,
+        isActive: false,
+        optionValues: [{ optionName: "Color", value: "White" }],
+        photoIds: [50],
+      },
+    ];
+    expect(
+      inferPhotoTargets(
+        [50],
+        [{ name: "Color", values: ["Black", "White", "Red"] }],
+        singleActivePlusArchivedAll,
+        "Color",
+      ),
+    ).toEqual({ 50: "all" });
   });
 
   test("buildVariantPhotoPayload omits variants outside the form's options or values", () => {

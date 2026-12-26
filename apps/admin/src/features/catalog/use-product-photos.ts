@@ -280,6 +280,7 @@ export function useProductPhotos(
   };
 
   const selectAllForPhoto = (photo: FormPhoto) => {
+    setPickedFollowOptionKey(activeBucketKey);
     setPickedTargetsByOption((existing) => ({
       ...existing,
       [activeBucketKey]: { ...existing[activeBucketKey], [photo.key]: "all" },
