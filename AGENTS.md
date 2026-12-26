@@ -32,8 +32,9 @@ plan, build**. Don't skip ahead, even when the issue looks small.
 
 ### 1. Restate (no code, no plan yet)
 
-1. `gh issue view <n>`: read the story, its acceptance criteria, and the **Builds** and
-   **Owner** lines. Builds says which parts the story makes: the API, the admin app, the
+1. `gh issue view <n> --comments`: read the story, its acceptance criteria, the comments, and the
+   **Builds** and **Owner** lines. A to-do that the team left in a comment is part of the work:
+   list its points in your restatement. Builds says which parts the story makes: the API, the admin app, the
    storefront, or a mix. If it is blocked by an open issue (`gh issue view <n> --json blockedBy` or the issue page), stop
    and say so.
 2. Read the sections of `docs/business-flow.md` for the module, the `AGENTS.md` of every app
