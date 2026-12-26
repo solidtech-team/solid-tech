@@ -859,8 +859,9 @@ Motion explains a change; it never decorates.
   search, adding an item at the POS, and anything started from the keyboard.
 - **Loading.** Show nothing for the first 200ms, then the skeleton, with no fade. When a list is
   refetched, the old rows stay, dimmed to 60% over 150ms, until the new ones arrive.
-- The photo carousel slides 250ms from its buttons and thumbnails, and follows the finger on a swipe.
-  From the keyboard, and after picking a colour, the photo changes at once.
+- The photo carousel slides at the browser's own speed from its buttons and thumbnails (CSS can't set
+  it), and follows the finger on a swipe. From the keyboard, and after picking a colour, the photo
+  changes at once.
 - Menus and popovers grow from their trigger (from 0.95 scale and 0 opacity). Sheets slide up;
   dialogs stay anchored. Exits are a short fade with a small drop (about 8px).
 - CSS transitions on named properties (`background-color`, `transform`, `box-shadow`), never
