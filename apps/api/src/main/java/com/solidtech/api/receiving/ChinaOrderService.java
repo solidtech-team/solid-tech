@@ -26,8 +26,9 @@ import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
+import java.util.function.Function;
+import java.util.function.ToIntFunction;
 import org.springframework.data.domain.Page;
-import org.springframework.data.domain.PageRequest;
 import org.springframework.data.domain.Pageable;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
@@ -46,6 +47,9 @@ public class ChinaOrderService {
 
     private static final BigDecimal ZERO_MONEY =
             BigDecimal.ZERO.setScale(CnyBalanceService.MONEY_SCALE, RoundingMode.UNNECESSARY);
+    private static final BigDecimal RATE_DRIFT_TOLERANCE_USD = new BigDecimal("0.10");
+    private static final char LIKE_ESCAPE = '\\';
+    private static final int VARIANT_ID_BATCH_SIZE = 500;
 
     public record ChinaOrderLineInput(
             @NotNull Long variantId,
@@ -253,15 +257,12 @@ public class ChinaOrderService {
     public ChinaOrderPreviewView preview(
             Long orderId,
             @DecimalMin("0.00") BigDecimal chinaShippingCny,
-            @NotNull List<@Valid PreviewLineInput> items) {
-        BigDecimal subtotalCny = ZERO_MONEY;
-        for (PreviewLineInput line : items) {
-            BigDecimal unitPrice = normalizeMoney(line.unitPriceCny());
-            subtotalCny = subtotalCny.add(unitPrice.multiply(BigDecimal.valueOf(line.quantity())));
-        }
+            @NotNull List<@NotNull @Valid PreviewLineInput> items) {
+        BigDecimal subtotalCny =
+                sumSubtotalCny(items, PreviewLineInput::quantity, PreviewLineInput::unitPriceCny);
         BigDecimal shippingCny =
                 chinaShippingCny != null ? normalizeMoney(chinaShippingCny) : ZERO_MONEY;
-        BigDecimal totalCny = subtotalCny.add(shippingCny);
+        BigDecimal totalCny = totalWithShipping(subtotalCny, shippingCny);
 
         CnyBalanceService.CnyBalanceView balance = balanceService.currentBalance();
         BigDecimal currentBalance = balance.cnyBalance();
@@ -277,7 +278,8 @@ public class ChinaOrderService {
             BigDecimal remaining = currentBalance.subtract(deltaCny);
             boolean enough = deltaCny.compareTo(currentBalance) <= 0;
             BigDecimal shortfall = enough ? null : deltaCny.subtract(currentBalance);
-            boolean increaseLocked = deltaCny.signum() > 0 && hasNewerTopup(existing);
+            boolean increaseLocked =
+                    isEditable(existing) && isTotalIncreaseLocked(existing, balance);
             return new ChinaOrderPreviewView(
                     subtotalCny,
                     shippingCny,
@@ -329,8 +331,9 @@ public class ChinaOrderService {
      * Edits an {@code ordered} China order's details, shipping and lines under the CNY balance
      * lock. Keeps {@code platform} and {@code cny_per_usd} fixed. Refused with 409 once the order
      * is in a costed batch ({@code CHINA_ORDER_IN_COSTED_BATCH}), no longer {@code ordered} ({@code
-     * CHINA_ORDER_NOT_EDITABLE}), raises the total after a newer top-up ({@code
-     * CHINA_ORDER_TOTAL_LOCKED}), or when the cost increase exceeds the remaining CNY balance.
+     * CHINA_ORDER_NOT_EDITABLE}), raises the total after a newer top-up or balance rate change
+     * ({@code CHINA_ORDER_TOTAL_LOCKED}), or when the cost increase exceeds the remaining CNY
+     * balance.
      */
     @Transactional
     public ChinaOrderDetailView update(
@@ -339,7 +342,7 @@ public class ChinaOrderService {
             @NotNull LocalDate orderedOn,
             @DecimalMin("0.00") BigDecimal chinaShippingCny,
             @Size(max = 1000) String note,
-            @NotEmpty List<@Valid ChinaOrderLineInput> items) {
+            @NotEmpty List<@NotNull @Valid ChinaOrderLineInput> items) {
         balanceService.lockBalance();
 
         ChinaOrder order = findOrder(id);
@@ -358,19 +361,18 @@ public class ChinaOrderService {
         List<ChinaOrderItem> existingItems = itemRepository.findAllByChinaOrderIdOrderByIdAsc(id);
         BigDecimal oldTotalCny = orderTotalCny(existingItems, order.getChinaShippingCny());
         BigDecimal newShipping = normalizeNullableMoney(chinaShippingCny);
-        BigDecimal newTotalCny =
-                newShipping != null
-                        ? validated.subtotalCny().add(newShipping)
-                        : validated.subtotalCny();
+        BigDecimal newTotalCny = totalWithShipping(validated.subtotalCny(), newShipping);
         BigDecimal deltaCny = newTotalCny.subtract(oldTotalCny);
         if (deltaCny.signum() > 0) {
-            if (hasNewerTopup(order)) {
+            CnyBalanceService.CnyBalanceView balance = balanceService.currentBalance();
+            if (isTotalIncreaseLocked(order, balance)) {
                 throw new ApiException(
                         HttpStatus.CONFLICT,
                         "CHINA_ORDER_TOTAL_LOCKED",
-                        "China order " + id + " total cannot go up after a newer CNY top-up");
+                        "China order "
+                                + id
+                                + " total cannot go up because the CNY balance changed after this order");
             }
-            CnyBalanceService.CnyBalanceView balance = balanceService.currentBalance();
             if (deltaCny.compareTo(balance.cnyBalance()) > 0) {
                 throw new ApiException(
                         HttpStatus.CONFLICT,
@@ -529,7 +531,7 @@ public class ChinaOrderService {
             @NotNull LocalDate orderedOn,
             @DecimalMin("0.00") BigDecimal chinaShippingCny,
             @Size(max = 1000) String note,
-            @NotEmpty List<@Valid ChinaOrderLineInput> items,
+            @NotEmpty List<@NotNull @Valid ChinaOrderLineInput> items,
             Long createdBy) {
         balanceService.lockBalance();
 
@@ -544,8 +546,7 @@ public class ChinaOrderService {
 
         ValidatedLines validated = validateAndResolveLines(platform, items);
         BigDecimal shipping = normalizeNullableMoney(chinaShippingCny);
-        BigDecimal totalCny =
-                shipping != null ? validated.subtotalCny().add(shipping) : validated.subtotalCny();
+        BigDecimal totalCny = totalWithShipping(validated.subtotalCny(), shipping);
 
         CnyBalanceService.CnyBalanceView balance = balanceService.currentBalance();
         if (totalCny.compareTo(balance.cnyBalance()) > 0) {
@@ -608,9 +609,23 @@ public class ChinaOrderService {
         }
     }
 
-    private boolean hasNewerTopup(ChinaOrder order) {
-        return order.getCreatedAt() != null
-                && topupRepository.existsByCreatedAtAfter(order.getCreatedAt());
+    private boolean isEditable(ChinaOrder order) {
+        return order.getStatus() == ChinaOrderStatus.ordered
+                && !batchLookup.isInCostedBatch(order.getId());
+    }
+
+    private boolean isTotalIncreaseLocked(
+            ChinaOrder order, CnyBalanceService.CnyBalanceView balance) {
+        if (topupRepository.existsByCreatedAtAfter(order.getCreatedAt())) {
+            return true;
+        }
+        BigDecimal rate = normalizeRate(order.getCnyPerUsd());
+        BigDecimal balanceAtOrderRate = computeUsdTotal(balance.cnyBalance(), rate);
+        return balanceAtOrderRate
+                        .subtract(balance.usdValue())
+                        .abs()
+                        .compareTo(RATE_DRIFT_TOLERANCE_USD)
+                > 0;
     }
 
     private ChinaOrder findOrder(Long id) {
@@ -664,15 +679,32 @@ public class ChinaOrderService {
                 staffService.namesById(Set.of(order.getCreatedBy())));
     }
 
+    private static BigDecimal lineTotalCny(int quantity, BigDecimal unitPriceCny) {
+        return normalizeMoney(unitPriceCny)
+                .multiply(BigDecimal.valueOf(quantity))
+                .setScale(CnyBalanceService.MONEY_SCALE, RoundingMode.UNNECESSARY);
+    }
+
+    private static <T> BigDecimal sumSubtotalCny(
+            List<T> items, ToIntFunction<T> quantity, Function<T, BigDecimal> unitPrice) {
+        BigDecimal subtotal = ZERO_MONEY;
+        for (T item : items) {
+            subtotal = subtotal.add(lineTotalCny(quantity.applyAsInt(item), unitPrice.apply(item)));
+        }
+        return subtotal;
+    }
+
+    private static BigDecimal totalWithShipping(
+            BigDecimal subtotalCny, BigDecimal chinaShippingCny) {
+        BigDecimal shipping = normalizeNullableMoney(chinaShippingCny);
+        return shipping != null ? subtotalCny.add(shipping) : subtotalCny;
+    }
+
     private static BigDecimal orderTotalCny(
             List<ChinaOrderItem> items, BigDecimal chinaShippingCny) {
-        BigDecimal total = ZERO_MONEY;
-        for (ChinaOrderItem item : items) {
-            BigDecimal unitPrice = normalizeMoney(item.getUnitPriceCny());
-            total = total.add(unitPrice.multiply(BigDecimal.valueOf(item.getQuantity())));
-        }
-        BigDecimal shipping = normalizeNullableMoney(chinaShippingCny);
-        return shipping != null ? total.add(shipping) : total;
+        BigDecimal subtotal =
+                sumSubtotalCny(items, ChinaOrderItem::getQuantity, ChinaOrderItem::getUnitPriceCny);
+        return totalWithShipping(subtotal, chinaShippingCny);
     }
 
     private Page<ChinaOrder> findFilteredPage(
@@ -680,52 +712,35 @@ public class ChinaOrderService {
         String cleanQuery = query != null ? query.strip() : "";
         if (!cleanQuery.isEmpty()) {
             Set<Long> matchedIds = new HashSet<>();
-            String pattern = "%" + cleanQuery.toLowerCase(Locale.ROOT) + "%";
+            String pattern = "%" + escapeLike(cleanQuery.toLowerCase(Locale.ROOT)) + "%";
             matchedIds.addAll(orderRepository.findIdsMatchingText(pattern));
 
-            List<Long> matchedVariantIds =
-                    productService
-                            .searchVariantsForAdmin(cleanQuery, PageRequest.of(0, 200))
-                            .items()
-                            .stream()
-                            .map(ProductService.AdminVariantSearchItemView::variantId)
-                            .toList();
-            if (!matchedVariantIds.isEmpty()) {
-                matchedIds.addAll(itemRepository.findOrderIdsByVariantIds(matchedVariantIds));
+            List<Long> matchedVariantIds = productService.matchingVariantIds(cleanQuery);
+            for (int i = 0; i < matchedVariantIds.size(); i += VARIANT_ID_BATCH_SIZE) {
+                List<Long> batch =
+                        matchedVariantIds.subList(
+                                i, Math.min(i + VARIANT_ID_BATCH_SIZE, matchedVariantIds.size()));
+                matchedIds.addAll(itemRepository.findOrderIdsByVariantIds(batch));
             }
             if (matchedIds.isEmpty()) {
                 return Page.empty(pageable);
             }
-            if (status != null && platform != null) {
-                return orderRepository
-                        .findByIdInAndStatusAndPlatformOrderByOrderedOnDescCreatedAtDescIdDesc(
-                                matchedIds, status, platform, pageable);
-            }
-            if (status != null) {
-                return orderRepository.findByIdInAndStatusOrderByOrderedOnDescCreatedAtDescIdDesc(
-                        matchedIds, status, pageable);
-            }
-            if (platform != null) {
-                return orderRepository.findByIdInAndPlatformOrderByOrderedOnDescCreatedAtDescIdDesc(
-                        matchedIds, platform, pageable);
-            }
-            return orderRepository.findByIdInOrderByOrderedOnDescCreatedAtDescIdDesc(
-                    matchedIds, pageable);
+            return orderRepository.findFiltered(status, platform, true, matchedIds, pageable);
         }
 
-        if (status != null && platform != null) {
-            return orderRepository.findByStatusAndPlatformOrderByOrderedOnDescCreatedAtDescIdDesc(
-                    status, platform, pageable);
+        return orderRepository.findFiltered(status, platform, false, List.of(-1L), pageable);
+    }
+
+    private static String escapeLike(String text) {
+        StringBuilder escaped = new StringBuilder(text.length());
+        for (int i = 0; i < text.length(); i++) {
+            char ch = text.charAt(i);
+            if (ch == LIKE_ESCAPE || ch == '%' || ch == '_') {
+                escaped.append(LIKE_ESCAPE);
+            }
+            escaped.append(ch);
         }
-        if (status != null) {
-            return orderRepository.findByStatusOrderByOrderedOnDescCreatedAtDescIdDesc(
-                    status, pageable);
-        }
-        if (platform != null) {
-            return orderRepository.findByPlatformOrderByOrderedOnDescCreatedAtDescIdDesc(
-                    platform, pageable);
-        }
-        return orderRepository.findAllByOrderByOrderedOnDescCreatedAtDescIdDesc(pageable);
+        return escaped.toString();
     }
 
     private record ValidatedLines(
@@ -756,7 +771,9 @@ public class ChinaOrderService {
         for (Long variantId : variantIds) {
             if (!variantsById.containsKey(variantId)) {
                 throw new ApiException(
-                        HttpStatus.BAD_REQUEST, "NOT_FOUND", "Variant " + variantId + " not found");
+                        HttpStatus.NOT_FOUND,
+                        "VARIANT_NOT_FOUND",
+                        "Variant " + variantId + " not found");
             }
         }
 
@@ -767,7 +784,6 @@ public class ChinaOrderService {
             }
         }
 
-        BigDecimal subtotalCny = ZERO_MONEY;
         for (ChinaOrderLineInput item : items) {
             ProductService.VariantStockView variant = variantsById.get(item.variantId());
             if (item.productLinkId() != null) {
@@ -784,10 +800,11 @@ public class ChinaOrderService {
                                     + platform);
                 }
             }
-            BigDecimal unitPrice = normalizeMoney(item.unitPriceCny());
-            subtotalCny = subtotalCny.add(unitPrice.multiply(BigDecimal.valueOf(item.quantity())));
         }
 
+        BigDecimal subtotalCny =
+                sumSubtotalCny(
+                        items, ChinaOrderLineInput::quantity, ChinaOrderLineInput::unitPriceCny);
         return new ValidatedLines(subtotalCny, variantsById, linksById);
     }
 
@@ -828,9 +845,7 @@ public class ChinaOrderService {
                         ChinaOrderStatus.cancelled);
         Optional<CnyTopup> latestTopup = topupRepository.findFirstByOrderByCreatedAtDescIdDesc();
         if (latestOrder.isPresent() && latestTopup.isPresent()) {
-            Instant orderAt = latestOrder.get().getCreatedAt();
-            Instant topupAt = latestTopup.get().getCreatedAt();
-            if (orderAt != null && (topupAt == null || orderAt.isAfter(topupAt))) {
+            if (latestOrder.get().getCreatedAt().isAfter(latestTopup.get().getCreatedAt())) {
                 return Optional.of(normalizeRate(latestOrder.get().getCnyPerUsd()));
             }
             return Optional.of(
@@ -852,23 +867,19 @@ public class ChinaOrderService {
             List<ChinaTrackingNumber> trackings,
             Map<Long, ProductService.VariantStockView> variantsById,
             Map<Long, String> staffNames) {
-        BigDecimal subtotalCny = ZERO_MONEY;
+        BigDecimal subtotalCny =
+                sumSubtotalCny(items, ChinaOrderItem::getQuantity, ChinaOrderItem::getUnitPriceCny);
         int totalQuantity = 0;
         List<ChinaOrderSummaryItemView> itemViews = new ArrayList<>(items.size());
         for (ChinaOrderItem item : items) {
-            BigDecimal unitPrice = normalizeMoney(item.getUnitPriceCny());
-            subtotalCny =
-                    subtotalCny.add(unitPrice.multiply(BigDecimal.valueOf(item.getQuantity())));
             totalQuantity += item.getQuantity();
             ProductService.VariantStockView variant = variantsById.get(item.getVariantId());
             itemViews.add(
                     new ChinaOrderSummaryItemView(
-                            variant != null ? variant.productName() : "",
-                            variant != null ? variant.variantLabel() : "",
-                            item.getQuantity()));
+                            variant.productName(), variant.variantLabel(), item.getQuantity()));
         }
         BigDecimal shippingCny = normalizeNullableMoney(order.getChinaShippingCny());
-        BigDecimal totalCny = shippingCny != null ? subtotalCny.add(shippingCny) : subtotalCny;
+        BigDecimal totalCny = totalWithShipping(subtotalCny, shippingCny);
         BigDecimal rate = normalizeRate(order.getCnyPerUsd());
         BigDecimal totalUsd = computeUsdTotal(totalCny, rate);
 
@@ -907,15 +918,12 @@ public class ChinaOrderService {
             Map<Long, ProductService.VariantStockView> variantsById,
             Map<Long, ProductLink> linksById,
             Map<Long, String> staffNames) {
-        BigDecimal subtotalCny = ZERO_MONEY;
+        BigDecimal subtotalCny =
+                sumSubtotalCny(items, ChinaOrderItem::getQuantity, ChinaOrderItem::getUnitPriceCny);
         List<ChinaOrderLineView> lineViews = new ArrayList<>(items.size());
         for (ChinaOrderItem item : items) {
             BigDecimal unitPrice = normalizeMoney(item.getUnitPriceCny());
-            BigDecimal lineTotal =
-                    unitPrice
-                            .multiply(BigDecimal.valueOf(item.getQuantity()))
-                            .setScale(CnyBalanceService.MONEY_SCALE, RoundingMode.UNNECESSARY);
-            subtotalCny = subtotalCny.add(lineTotal);
+            BigDecimal lineTotal = lineTotalCny(item.getQuantity(), unitPrice);
             ProductService.VariantStockView variant = variantsById.get(item.getVariantId());
             ProductLink link =
                     item.getProductLinkId() != null ? linksById.get(item.getProductLinkId()) : null;
@@ -923,9 +931,9 @@ public class ChinaOrderService {
                     new ChinaOrderLineView(
                             item.getId(),
                             item.getVariantId(),
-                            variant != null ? variant.productId() : 0L,
-                            variant != null ? variant.productName() : "",
-                            variant != null ? variant.variantLabel() : "",
+                            variant.productId(),
+                            variant.productName(),
+                            variant.variantLabel(),
                             item.getProductLinkId(),
                             link != null ? link.getUrl() : null,
                             item.getQuantity(),
@@ -934,7 +942,7 @@ public class ChinaOrderService {
         }
 
         BigDecimal shippingCny = normalizeNullableMoney(order.getChinaShippingCny());
-        BigDecimal totalCny = shippingCny != null ? subtotalCny.add(shippingCny) : subtotalCny;
+        BigDecimal totalCny = totalWithShipping(subtotalCny, shippingCny);
         BigDecimal rate = normalizeRate(order.getCnyPerUsd());
         BigDecimal totalUsd = computeUsdTotal(totalCny, rate);
 
@@ -948,13 +956,12 @@ public class ChinaOrderService {
                                         t.getCreatedAt()))
                         .toList();
 
-        boolean editable =
-                order.getStatus() == ChinaOrderStatus.ordered
-                        && !batchLookup.isInCostedBatch(order.getId());
+        boolean editable = isEditable(order);
         boolean cancellable =
                 order.getStatus() == ChinaOrderStatus.ordered
                         && !batchLookup.isInAnyBatch(order.getId());
-        boolean totalIncreaseLocked = editable && hasNewerTopup(order);
+        boolean totalIncreaseLocked =
+                editable && isTotalIncreaseLocked(order, balanceService.currentBalance());
 
         return new ChinaOrderDetailView(
                 order.getId(),

@@ -17,6 +17,10 @@ import { act } from "react";
 import { createRoot } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, test, vi } from "vite-plus/test";
 import { ChinaOrderForm } from "@/features/receiving/china-order-form";
+import {
+  ChinaOrderCreatePage,
+  ChinaOrderEditPage,
+} from "@/features/receiving/china-order-form-page";
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
@@ -511,5 +515,482 @@ describe("ChinaOrderForm", () => {
 
     expect(linkSelect.value).toBe("77");
     view.unmount();
+  });
+
+  test("pressing Enter in variant search does not submit the order on New or Edit", async () => {
+    const saveRequests: string[] = [];
+    const editOrder: ChinaOrderDetail = {
+      id: 7,
+      platform: "pinduoduo",
+      platformOrderNo: "PDD-777",
+      status: "ordered",
+      orderedOn: "2026-12-20",
+      cnyPerUsd: "6.857710",
+      subtotalCny: "1000.00",
+      chinaShippingCny: null,
+      totalCny: "1000.00",
+      totalUsd: "145.82",
+      note: null,
+      editable: true,
+      cancellable: true,
+      totalIncreaseLocked: false,
+      items: [
+        {
+          id: 1,
+          variantId: 10,
+          productId: 1,
+          productName: "Smallwolf Mouse",
+          variantLabel: "Black",
+          productLinkId: null,
+          productLinkUrl: null,
+          quantity: 10,
+          unitPriceCny: "100.00",
+          lineTotalCny: "1000.00",
+        },
+      ],
+      trackingNumbers: [],
+      createdBy: 1,
+      createdByName: "Chanthy Admin",
+      createdAt: "2026-12-20T08:00:00Z",
+    };
+
+    globalThis.fetch = vi.fn(async (input, init) => {
+      const url = typeof input === "string" ? input : input instanceof URL ? input.href : input.url;
+      const method = init?.method ?? "GET";
+      if (url.includes("/api/v1/staff/cny-topups")) {
+        return jsonResponse({
+          balance: { cnyBalance: "2000.00", usdValue: "291.64", averageRate: "6.857710" },
+          items: [],
+        });
+      }
+      if (url.includes("/api/v1/staff/products/1/links")) {
+        return jsonResponse({ items: [] });
+      }
+      if (url.includes("/api/v1/staff/admin/variants/search")) {
+        return jsonResponse(variantsPage);
+      }
+      if (url.includes("/api/v1/staff/china-orders/preview") && method === "POST") {
+        return jsonResponse({
+          subtotalCny: "1000.00",
+          chinaShippingCny: "0.00",
+          totalCny: "1000.00",
+          rate: "6.857710",
+          totalUsd: "145.82",
+          currentCnyBalance: "2000.00",
+          remainingCnyBalance: "2000.00",
+          shortfallCny: null,
+          hasEnoughBalance: true,
+          totalIncreaseLocked: false,
+        } satisfies ChinaOrderPreviewResponse);
+      }
+      if (url.includes("/api/v1/staff/china-orders") && (method === "POST" || method === "PATCH")) {
+        saveRequests.push(`${method} ${url}`);
+        return jsonResponse(editOrder);
+      }
+      return jsonResponse({ status: 404, code: "NOT_FOUND" }, 404);
+    }) as typeof fetch;
+
+    const onSaved = vi.fn();
+    const view = renderOrderForm({ order: editOrder, onSaved });
+    await flushUi();
+
+    const changeBtn = Array.from(view.container.querySelectorAll("button")).find(
+      (b) => b.textContent?.trim() === "Change",
+    );
+    act(() => changeBtn!.click());
+    await flushUi();
+
+    const searchInput = view.container.querySelector<HTMLInputElement>(
+      "#china-order-items-0-variantId",
+    )!;
+    setInputValue(searchInput, "white");
+    const enterEvent = new KeyboardEvent("keydown", {
+      key: "Enter",
+      bubbles: true,
+      cancelable: true,
+    });
+    act(() => {
+      searchInput.dispatchEvent(enterEvent);
+    });
+    await flushUi();
+
+    expect(enterEvent.defaultPrevented).toBe(true);
+    expect(saveRequests).toEqual([]);
+    expect(onSaved).not.toHaveBeenCalled();
+
+    view.unmount();
+  });
+
+  test("shows edit-specific advice on 409 INSUFFICIENT_CNY_BALANCE and keeps Total can't go up notice visible", async () => {
+    const lockedOrder: ChinaOrderDetail = {
+      id: 8,
+      platform: "taobao",
+      platformOrderNo: "TB-888",
+      status: "ordered",
+      orderedOn: "2026-12-20",
+      cnyPerUsd: "6.857710",
+      subtotalCny: "1000.00",
+      chinaShippingCny: null,
+      totalCny: "1000.00",
+      totalUsd: "145.82",
+      note: null,
+      editable: true,
+      cancellable: true,
+      totalIncreaseLocked: true,
+      items: [
+        {
+          id: 1,
+          variantId: 10,
+          productId: 1,
+          productName: "Smallwolf Mouse",
+          variantLabel: "Black",
+          productLinkId: null,
+          productLinkUrl: null,
+          quantity: 10,
+          unitPriceCny: "100.00",
+          lineTotalCny: "1000.00",
+        },
+      ],
+      trackingNumbers: [],
+      createdBy: 1,
+      createdByName: "Chanthy Admin",
+      createdAt: "2026-12-20T08:00:00Z",
+    };
+
+    globalThis.fetch = vi.fn(async (input, init) => {
+      const url = typeof input === "string" ? input : input instanceof URL ? input.href : input.url;
+      const method = init?.method ?? "GET";
+      if (url.includes("/api/v1/staff/cny-topups")) {
+        return jsonResponse({
+          balance: { cnyBalance: "100.00", usdValue: "14.58", averageRate: "6.857710" },
+          items: [],
+        });
+      }
+      if (url.includes("/api/v1/staff/products/1/links")) {
+        return jsonResponse({ status: 500, code: "INTERNAL_ERROR" }, 500);
+      }
+      if (url.includes("/api/v1/staff/china-orders/preview") && method === "POST") {
+        return jsonResponse({
+          subtotalCny: "1000.00",
+          chinaShippingCny: "0.00",
+          totalCny: "1000.00",
+          rate: "6.857710",
+          totalUsd: "145.82",
+          currentCnyBalance: "100.00",
+          remainingCnyBalance: "100.00",
+          shortfallCny: null,
+          hasEnoughBalance: true,
+          totalIncreaseLocked: true,
+        } satisfies ChinaOrderPreviewResponse);
+      }
+      if (url.includes("/api/v1/staff/china-orders/8") && method === "PATCH") {
+        return jsonResponse(
+          { status: 409, code: "INSUFFICIENT_CNY_BALANCE", detail: "Too low" },
+          409,
+        );
+      }
+      return jsonResponse({ status: 404, code: "NOT_FOUND" }, 404);
+    }) as typeof fetch;
+
+    const view = renderOrderForm({ order: lockedOrder });
+    await flushUi(8, 35);
+
+    // Total can't go up notice stays visible after preview resolves and fits both lock reasons.
+    expect(view.container.textContent).toContain("Total can't go up");
+    expect(view.container.textContent).toContain(
+      "A top-up or another order changed the CNY balance after this order.",
+    );
+
+    // Failed product links show explicit error + Try again instead of "No links for this platform".
+    expect(view.container.textContent).toContain("Could not load product links.");
+    expect(view.container.textContent).not.toContain("No links for this platform");
+
+    // 409 INSUFFICIENT_CNY_BALANCE on Edit advises cancel + top-up + re-enter (not Add top-up).
+    const saveBtn = Array.from(view.container.querySelectorAll("button")).find(
+      (b) => b.textContent?.trim() === "Save changes",
+    );
+    act(() => saveBtn!.click());
+    await flushUi();
+
+    const alertBox = view.container.querySelector('[data-slot="error-summary"]');
+    expect(alertBox?.textContent).toContain("Not enough CNY balance.");
+    expect(alertBox?.textContent).toContain(
+      "Cancel this order, add a top-up, and enter it again to raise the total.",
+    );
+    expect(alertBox?.textContent).not.toContain("Add a CNY top-up, then save the order again.");
+    expect(alertBox?.textContent).not.toContain("Add top-up");
+
+    view.unmount();
+  });
+
+  test("first failed Save shows ErrorSummary immediately, preview failure shows em-dash on Edit, and invalid lines flag incomplete total", async () => {
+    globalThis.fetch = vi.fn(async (input) => {
+      const url = typeof input === "string" ? input : input instanceof URL ? input.href : input.url;
+      if (url.includes("/api/v1/staff/cny-topups")) {
+        return jsonResponse({
+          balance: { cnyBalance: "2000.00", usdValue: "291.64", averageRate: "6.857710" },
+          items: [],
+        });
+      }
+      if (url.includes("/api/v1/staff/admin/variants/search")) {
+        return jsonResponse(variantsPage);
+      }
+      if (url.includes("/api/v1/staff/products/1/links")) {
+        return jsonResponse({ items: [] });
+      }
+      if (url.includes("/api/v1/staff/china-orders/preview")) {
+        return jsonResponse({ status: 500, code: "INTERNAL_ERROR" }, 500);
+      }
+      return jsonResponse({ status: 404, code: "NOT_FOUND" }, 404);
+    }) as typeof fetch;
+
+    // 1. Clicking Save once on an empty new form immediately renders ErrorSummary.
+    const newView = renderOrderForm({});
+    await flushUi();
+
+    const saveOrderBtn = Array.from(newView.container.querySelectorAll("button")).find(
+      (b) => b.textContent?.trim() === "Save order",
+    );
+    act(() => saveOrderBtn!.click());
+    await flushUi();
+
+    const errorSummary = newView.container.querySelector('[data-slot="error-summary"]');
+    expect(errorSummary).not.toBeNull();
+    expect(errorSummary?.textContent).toContain("Enter the platform order number.");
+
+    // Typing an invalid price flags the total as incomplete.
+    setInputValue(
+      newView.container.querySelector<HTMLInputElement>("#china-order-items-0-unitPriceCny")!,
+      "abc",
+    );
+    await flushUi();
+    expect(newView.container.textContent).toContain("Total isn't complete");
+    newView.unmount();
+
+    // 2. Preview failure on Edit shows "Total —" instead of the old saved total.
+    const editOrder: ChinaOrderDetail = {
+      id: 9,
+      platform: "taobao",
+      platformOrderNo: "TB-999",
+      status: "ordered",
+      orderedOn: "2026-12-20",
+      cnyPerUsd: "6.857710",
+      subtotalCny: "1000.00",
+      chinaShippingCny: null,
+      totalCny: "1000.00",
+      totalUsd: "145.82",
+      note: null,
+      editable: true,
+      cancellable: true,
+      totalIncreaseLocked: false,
+      items: [
+        {
+          id: 1,
+          variantId: 10,
+          productId: 1,
+          productName: "Smallwolf Mouse",
+          variantLabel: "Black",
+          productLinkId: null,
+          productLinkUrl: null,
+          quantity: 10,
+          unitPriceCny: "100.00",
+          lineTotalCny: "1000.00",
+        },
+      ],
+      trackingNumbers: [],
+      createdBy: 1,
+      createdByName: "Chanthy Admin",
+      createdAt: "2026-12-20T08:00:00Z",
+    };
+
+    const editView = renderOrderForm({ order: editOrder });
+    await flushUi(8, 35);
+    expect(editView.container.textContent).toContain("Total —");
+    expect(editView.container.textContent).not.toContain("Total ¥1,000.00");
+    editView.unmount();
+  });
+
+  test("ChinaOrderEditPage waits for a fresh load instead of rendering stale cached data, and leaving during save does not pull back", async () => {
+    const staleOrder: ChinaOrderDetail = {
+      id: 12,
+      platform: "taobao",
+      platformOrderNo: "STALE-ORDER-NO",
+      status: "ordered",
+      orderedOn: "2026-12-20",
+      cnyPerUsd: "6.857710",
+      subtotalCny: "500.00",
+      chinaShippingCny: null,
+      totalCny: "500.00",
+      totalUsd: "72.91",
+      note: null,
+      editable: true,
+      cancellable: true,
+      totalIncreaseLocked: false,
+      items: [
+        {
+          id: 1,
+          variantId: 10,
+          productId: 1,
+          productName: "Smallwolf Mouse",
+          variantLabel: "Black",
+          productLinkId: null,
+          productLinkUrl: null,
+          quantity: 5,
+          unitPriceCny: "100.00",
+          lineTotalCny: "500.00",
+        },
+      ],
+      trackingNumbers: [],
+      createdBy: 1,
+      createdByName: "Chanthy Admin",
+      createdAt: "2026-12-20T08:00:00Z",
+    };
+    const freshOrder: ChinaOrderDetail = {
+      ...staleOrder,
+      platformOrderNo: "FRESH-ORDER-NO",
+    };
+
+    let resolveFreshGet: ((res: Response) => void) | null = null;
+    let resolveSave: ((res: Response) => void) | null = null;
+
+    globalThis.fetch = vi.fn(async (input, init) => {
+      const url = typeof input === "string" ? input : input instanceof URL ? input.href : input.url;
+      const method = init?.method ?? "GET";
+      if (url.endsWith("/api/v1/staff/china-orders/12") && method === "GET") {
+        return new Promise<Response>((resolve) => {
+          resolveFreshGet = resolve;
+        });
+      }
+      if (url.includes("/api/v1/staff/cny-topups")) {
+        return jsonResponse({
+          balance: { cnyBalance: "2000.00", usdValue: "291.64", averageRate: "6.857710" },
+          items: [],
+        });
+      }
+      if (url.includes("/api/v1/staff/products/1/links")) {
+        return jsonResponse({ items: [] });
+      }
+      if (url.includes("/api/v1/staff/admin/variants/search")) {
+        return jsonResponse(variantsPage);
+      }
+      if (url.includes("/api/v1/staff/china-orders/preview")) {
+        return jsonResponse({
+          subtotalCny: "500.00",
+          chinaShippingCny: "0.00",
+          totalCny: "500.00",
+          rate: "6.857710",
+          totalUsd: "72.91",
+          currentCnyBalance: "2000.00",
+          remainingCnyBalance: "2000.00",
+          shortfallCny: null,
+          hasEnoughBalance: true,
+          totalIncreaseLocked: false,
+        } satisfies ChinaOrderPreviewResponse);
+      }
+      if (url.endsWith("/api/v1/staff/china-orders") && method === "POST") {
+        return new Promise<Response>((resolve) => {
+          resolveSave = resolve;
+        });
+      }
+      return jsonResponse({ status: 404, code: "NOT_FOUND" }, 404);
+    }) as typeof fetch;
+
+    const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+    // Pre-populate stale order in cache.
+    queryClient.setQueryData(["/api/v1/staff/china-orders/12"], staleOrder);
+
+    const rootRoute = createRootRoute();
+    const listRoute = createRoute({
+      getParentRoute: () => rootRoute,
+      path: "/buying/orders",
+      component: () => <div>Orders list</div>,
+    });
+    const newRoute = createRoute({
+      getParentRoute: () => rootRoute,
+      path: "/buying/orders/new",
+      component: () => <ChinaOrderCreatePage />,
+    });
+    const detailRoute = createRoute({
+      getParentRoute: () => rootRoute,
+      path: "/buying/orders/$id",
+      component: () => <div>Order detail</div>,
+    });
+    const editRoute = createRoute({
+      getParentRoute: () => rootRoute,
+      path: "/buying/orders/$id/edit",
+      component: () => <ChinaOrderEditPage orderId={12} />,
+    });
+
+    const router = createRouter({
+      routeTree: rootRoute.addChildren([listRoute, newRoute, detailRoute, editRoute]),
+      history: createMemoryHistory({ initialEntries: ["/buying/orders/12/edit"] }),
+    });
+
+    const container = document.createElement("div");
+    document.body.appendChild(container);
+    const root = createRoot(container);
+    act(() => {
+      root.render(
+        <QueryClientProvider client={queryClient}>
+          <RouterProvider router={router} />
+        </QueryClientProvider>,
+      );
+    });
+    await flushUi();
+
+    // While the fresh refetch is still pending, stale order form must not render.
+    expect(container.querySelector("#china-order-platformOrderNo")).toBeNull();
+
+    // Once fresh load arrives, form populates with fresh data.
+    resolveFreshGet!(jsonResponse(freshOrder));
+    await flushUi();
+    expect(container.querySelector<HTMLInputElement>("#china-order-platformOrderNo")?.value).toBe(
+      "FRESH-ORDER-NO",
+    );
+
+    // Navigate to New order, start a save, leave before save resolves -> should NOT pull back.
+    await act(async () => {
+      await router.navigate({ to: "/buying/orders/new" });
+    });
+    await flushUi();
+
+    const variantBtn = Array.from(container.querySelectorAll("button")).find((b) =>
+      b.textContent?.includes("Smallwolf Mouse"),
+    );
+    act(() => variantBtn!.click());
+    await flushUi();
+    setInputValue(
+      container.querySelector<HTMLInputElement>("#china-order-platformOrderNo")!,
+      "INFLIGHT-1",
+    );
+    setInputValue(
+      container.querySelector<HTMLInputElement>("#china-order-items-0-unitPriceCny")!,
+      "100.00",
+    );
+    const saveOrderBtn = Array.from(container.querySelectorAll("button")).find(
+      (b) => b.textContent?.trim() === "Save order",
+    );
+    act(() => saveOrderBtn!.click());
+    await flushUi();
+
+    // Leave the page while save is in flight.
+    act(() => {
+      void router.navigate({ to: "/buying/orders" });
+    });
+    await flushUi();
+    const leaveBtn = Array.from(document.querySelectorAll("button")).find(
+      (b) => b.textContent?.trim() === "Leave",
+    );
+    act(() => leaveBtn!.click());
+    await flushUi();
+    expect(router.state.location.pathname).toBe("/buying/orders");
+
+    // Save finishes now: must stay on /buying/orders and NOT pull back to /buying/orders/12.
+    resolveSave!(jsonResponse(freshOrder, 201));
+    await flushUi();
+    expect(router.state.location.pathname).toBe("/buying/orders");
+
+    act(() => root.unmount());
+    container.remove();
   });
 });

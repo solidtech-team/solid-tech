@@ -33,42 +33,31 @@ interface ChinaOrderRepository extends JpaRepository<ChinaOrder, Long> {
     boolean existsByPlatformAndPlatformOrderNoAndIdNotAndStatusNot(
             ChinaPlatform platform, String platformOrderNo, Long id, ChinaOrderStatus status);
 
-    Page<ChinaOrder> findAllByOrderByOrderedOnDescCreatedAtDescIdDesc(Pageable pageable);
-
-    Page<ChinaOrder> findByStatusOrderByOrderedOnDescCreatedAtDescIdDesc(
-            ChinaOrderStatus status, Pageable pageable);
-
-    Page<ChinaOrder> findByPlatformOrderByOrderedOnDescCreatedAtDescIdDesc(
-            ChinaPlatform platform, Pageable pageable);
-
-    Page<ChinaOrder> findByStatusAndPlatformOrderByOrderedOnDescCreatedAtDescIdDesc(
-            ChinaOrderStatus status, ChinaPlatform platform, Pageable pageable);
-
-    Page<ChinaOrder> findByIdInOrderByOrderedOnDescCreatedAtDescIdDesc(
-            Collection<Long> ids, Pageable pageable);
-
-    Page<ChinaOrder> findByIdInAndStatusOrderByOrderedOnDescCreatedAtDescIdDesc(
-            Collection<Long> ids, ChinaOrderStatus status, Pageable pageable);
-
-    Page<ChinaOrder> findByIdInAndPlatformOrderByOrderedOnDescCreatedAtDescIdDesc(
-            Collection<Long> ids, ChinaPlatform platform, Pageable pageable);
-
-    Page<ChinaOrder> findByIdInAndStatusAndPlatformOrderByOrderedOnDescCreatedAtDescIdDesc(
-            Collection<Long> ids,
-            ChinaOrderStatus status,
-            ChinaPlatform platform,
+    @Query(
+            """
+            select o from ChinaOrder o
+            where (:status is null or o.status = :status)
+              and (:platform is null or o.platform = :platform)
+              and (:filterByIds = false or o.id in :ids)
+            order by o.orderedOn desc, o.createdAt desc, o.id desc
+            """)
+    Page<ChinaOrder> findFiltered(
+            @Param("status") ChinaOrderStatus status,
+            @Param("platform") ChinaPlatform platform,
+            @Param("filterByIds") boolean filterByIds,
+            @Param("ids") Collection<Long> ids,
             Pageable pageable);
 
     @Query(
             """
             select o.id
             from ChinaOrder o
-            where lower(o.platformOrderNo) like :pattern
+            where lower(o.platformOrderNo) like :pattern escape '\\'
                or exists (
                    select 1 from ChinaTrackingNumber t
                    where t.chinaOrderId = o.id
-                     and (lower(t.trackingNo) like :pattern
-                          or lower(coalesce(t.carrier, '')) like :pattern)
+                     and (lower(t.trackingNo) like :pattern escape '\\'
+                          or lower(coalesce(t.carrier, '')) like :pattern escape '\\')
                )
             """)
     List<Long> findIdsMatchingText(@Param("pattern") String pattern);

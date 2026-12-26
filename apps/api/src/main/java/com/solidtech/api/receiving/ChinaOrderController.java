@@ -74,8 +74,11 @@ class ChinaOrderController implements ChinaOrdersApi {
         List<ChinaOrderService.PreviewLineInput> items =
                 request.getItems().stream()
                         .map(item ->
-                                new ChinaOrderService.PreviewLineInput(
-                                        item.getQuantity(), parseMoney(item.getUnitPriceCny())))
+                                item == null
+                                        ? null
+                                        : new ChinaOrderService.PreviewLineInput(
+                                                item.getQuantity(),
+                                                parseMoney(item.getUnitPriceCny())))
                         .toList();
         ChinaOrderService.ChinaOrderPreviewView preview =
                 service.preview(
@@ -102,11 +105,13 @@ class ChinaOrderController implements ChinaOrdersApi {
         List<ChinaOrderService.ChinaOrderLineInput> items =
                 request.getItems().stream()
                         .map(item ->
-                                new ChinaOrderService.ChinaOrderLineInput(
-                                        item.getVariantId(),
-                                        item.getProductLinkId(),
-                                        item.getQuantity(),
-                                        parseMoney(item.getUnitPriceCny())))
+                                item == null
+                                        ? null
+                                        : new ChinaOrderService.ChinaOrderLineInput(
+                                                item.getVariantId(),
+                                                item.getProductLinkId(),
+                                                item.getQuantity(),
+                                                parseMoney(item.getUnitPriceCny())))
                         .toList();
         ChinaOrderService.ChinaOrderDetailView created =
                 service.create(
@@ -133,11 +138,13 @@ class ChinaOrderController implements ChinaOrdersApi {
         List<ChinaOrderService.ChinaOrderLineInput> items =
                 request.getItems().stream()
                         .map(item ->
-                                new ChinaOrderService.ChinaOrderLineInput(
-                                        item.getVariantId(),
-                                        item.getProductLinkId(),
-                                        item.getQuantity(),
-                                        parseMoney(item.getUnitPriceCny())))
+                                item == null
+                                        ? null
+                                        : new ChinaOrderService.ChinaOrderLineInput(
+                                                item.getVariantId(),
+                                                item.getProductLinkId(),
+                                                item.getQuantity(),
+                                                parseMoney(item.getUnitPriceCny())))
                         .toList();
         ChinaOrderService.ChinaOrderDetailView updated =
                 service.update(

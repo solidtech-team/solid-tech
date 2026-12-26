@@ -65,8 +65,9 @@ import {
   WalletIcon,
 } from "lucide-react";
 import { useEffect, useMemo, useRef, useState, type FormEvent } from "react";
-import { Controller, useFieldArray, useForm, useWatch } from "react-hook-form";
+import { Controller, useFieldArray, useForm, useWatch, type FieldErrors } from "react-hook-form";
 import * as z from "zod";
+import { RefetchDim } from "@/components/refetch-dim";
 import { SegmentedControl } from "@/components/segmented-control";
 import { CnyTopupDialog } from "@/features/receiving/cny-topup-dialog";
 import {
@@ -75,6 +76,8 @@ import {
   formatDisplayUrl,
 } from "@/features/receiving/platform-labels";
 import { formatCny, formatUsd } from "@/lib/format";
+import { todayLocalIso } from "@/lib/local-date";
+import { useIsStuck } from "@/lib/use-is-stuck";
 import { useMediaQuery } from "@/lib/use-media-query";
 import { cn } from "@/lib/utils";
 
@@ -84,14 +87,6 @@ const DATE_PATTERN = /^\d{4}-\d{2}-\d{2}$/;
 const MAX_LINE_QUANTITY = 9999;
 const PREVIEW_DEBOUNCE_MS = 200;
 const VARIANT_SEARCH_DEBOUNCE_MS = 250;
-
-function todayLocalIso(): string {
-  const now = new Date();
-  const year = now.getFullYear();
-  const month = String(now.getMonth() + 1).padStart(2, "0");
-  const day = String(now.getDate()).padStart(2, "0");
-  return `${year}-${month}-${day}`;
-}
 
 const lineFormSchema = z.object({
   variantId: z.number().int().min(1, "Pick a product variant."),
@@ -156,6 +151,9 @@ interface PreviewInput {
   chinaShippingCny: string | null;
   items: PreviewChinaOrderItemRequest[];
   hasContent: boolean;
+  hasInvalidShipping: boolean;
+  hasInvalidLineInput: boolean;
+  skippedLineCount: number;
 }
 
 function buildPreviewInput(
@@ -164,17 +162,28 @@ function buildPreviewInput(
   rawItems: ReadonlyArray<{ quantity?: string; unitPriceCny?: string }> | undefined,
 ): PreviewInput {
   const trimmedShipping = (rawShipping ?? "").trim();
-  const validShipping =
-    trimmedShipping.length > 0 && MONEY_PATTERN.test(trimmedShipping) ? trimmedShipping : null;
+  const hasInvalidShipping = trimmedShipping.length > 0 && !MONEY_PATTERN.test(trimmedShipping);
+  const validShipping = trimmedShipping.length > 0 && !hasInvalidShipping ? trimmedShipping : null;
 
   const validItems: PreviewChinaOrderItemRequest[] = [];
+  let skippedLineCount = 0;
+  let hasInvalidLineInput = false;
   for (const line of rawItems ?? []) {
     const qtyText = (line.quantity ?? "").trim();
     const priceText = (line.unitPriceCny ?? "").trim();
-    if (!QUANTITY_PATTERN.test(qtyText) || !MONEY_PATTERN.test(priceText)) continue;
-    const qty = Number(qtyText);
-    if (qty < 1 || qty > MAX_LINE_QUANTITY) continue;
-    validItems.push({ quantity: qty, unitPriceCny: priceText });
+    const qtyValid =
+      QUANTITY_PATTERN.test(qtyText) &&
+      Number(qtyText) >= 1 &&
+      Number(qtyText) <= MAX_LINE_QUANTITY;
+    const priceValid = MONEY_PATTERN.test(priceText);
+    if (!qtyValid || !priceValid) {
+      skippedLineCount += 1;
+      if ((qtyText.length > 0 && !qtyValid) || (priceText.length > 0 && !priceValid)) {
+        hasInvalidLineInput = true;
+      }
+      continue;
+    }
+    validItems.push({ quantity: Number(qtyText), unitPriceCny: priceText });
   }
 
   return {
@@ -182,6 +191,9 @@ function buildPreviewInput(
     chinaShippingCny: validShipping,
     items: validItems,
     hasContent: orderId !== null || validItems.length > 0 || validShipping !== null,
+    hasInvalidShipping,
+    hasInvalidLineInput,
+    skippedLineCount,
   };
 }
 
@@ -194,26 +206,13 @@ function useDebouncedValue<T>(value: T, delayMs: number): T {
   return debounced;
 }
 
-function useIsStuck() {
-  const sentinel = useRef<HTMLDivElement>(null);
-  const [isStuck, setIsStuck] = useState(false);
-  useEffect(() => {
-    const element = sentinel.current;
-    if (!element || typeof IntersectionObserver === "undefined") return;
-    const observer = new IntersectionObserver(([entry]) => setIsStuck(!entry.isIntersecting));
-    observer.observe(element);
-    return () => observer.disconnect();
-  }, []);
-  return [sentinel, isStuck] as const;
-}
-
 export function ChinaOrderForm({
   order,
   onSaved,
   onCancel,
 }: {
   order?: ChinaOrderDetail;
-  onSaved: (orderId: number) => void;
+  onSaved: (orderId: number) => Promise<void> | void;
   onCancel: () => void;
 }) {
   const isEditing = Boolean(order);
@@ -312,7 +311,16 @@ export function ChinaOrderForm({
     retry: false,
   });
 
-  const preview = debouncedPreview.hasContent ? previewQuery.data : undefined;
+  const previewFailed = debouncedPreview.hasContent && previewQuery.isError;
+  const preview = debouncedPreview.hasContent && !previewFailed ? previewQuery.data : undefined;
+  const isPreviewStale =
+    !previewFailed &&
+    (previewPayloadKey !== debouncedPreviewKey ||
+      (debouncedPreview.hasContent && previewQuery.isFetching));
+  const isTotalIncomplete =
+    previewInput.hasInvalidShipping ||
+    previewInput.hasInvalidLineInput ||
+    (previewInput.hasContent && previewInput.skippedLineCount > 0);
 
   const hasChanges = form.formState.isDirty;
   const leave = useBlocker({
@@ -337,6 +345,15 @@ export function ChinaOrderForm({
     const fields = applyFieldErrors(error, form.setError);
     if (fields.length > 0) {
       setSummary({ items: toSummary(fields) });
+    } else if (isEditing && problem?.code === "INSUFFICIENT_CNY_BALANCE") {
+      setSummary({
+        notice: {
+          kind: "problem",
+          title: "Not enough CNY balance.",
+          description: "Cancel this order, add a top-up, and enter it again to raise the total.",
+        },
+        offerTopup: false,
+      });
     } else {
       setSummary({
         notice: problemNotice(error, "form"),
@@ -347,10 +364,12 @@ export function ChinaOrderForm({
 
   const createMutation = useCreateChinaOrder({
     mutation: {
-      onSuccess: (created) => {
-        void queryClient.invalidateQueries({ queryKey: getListChinaOrdersQueryKey() });
-        void queryClient.invalidateQueries({ queryKey: getListCnyTopupsQueryKey() });
-        onSaved(created.id);
+      onSuccess: async (created) => {
+        await Promise.all([
+          queryClient.invalidateQueries({ queryKey: getListChinaOrdersQueryKey() }),
+          queryClient.invalidateQueries({ queryKey: getListCnyTopupsQueryKey() }),
+        ]);
+        await onSaved(created.id);
       },
       onError: handleMutationError,
     },
@@ -358,11 +377,13 @@ export function ChinaOrderForm({
 
   const updateMutation = useUpdateChinaOrder({
     mutation: {
-      onSuccess: (updated) => {
-        void queryClient.invalidateQueries({ queryKey: getListChinaOrdersQueryKey() });
-        void queryClient.invalidateQueries({ queryKey: getGetChinaOrderQueryKey(updated.id) });
-        void queryClient.invalidateQueries({ queryKey: getListCnyTopupsQueryKey() });
-        onSaved(updated.id);
+      onSuccess: async (updated) => {
+        await Promise.all([
+          queryClient.invalidateQueries({ queryKey: getListChinaOrdersQueryKey() }),
+          queryClient.invalidateQueries({ queryKey: getGetChinaOrderQueryKey(updated.id) }),
+          queryClient.invalidateQueries({ queryKey: getListCnyTopupsQueryKey() }),
+        ]);
+        await onSaved(updated.id);
       },
       onError: handleMutationError,
     },
@@ -419,9 +440,8 @@ export function ChinaOrderForm({
     }
   };
 
-  const onInvalid = () => {
+  const onInvalid = (errors: FieldErrors<ChinaOrderFormValues>) => {
     const items: ErrorSummaryItem[] = [];
-    const errors = form.formState.errors;
     if (errors.platformOrderNo?.message) {
       items.push({
         id: fieldId("platformOrderNo"),
@@ -468,15 +488,22 @@ export function ChinaOrderForm({
 
   const submitForm = form.handleSubmit(onSubmit, onInvalid);
 
-  const displayedTotalCny = preview?.totalCny ?? (isEditing ? order?.totalCny : undefined);
-  const displayedSubtotalCny = preview?.subtotalCny ?? (isEditing ? order?.subtotalCny : undefined);
-  const displayedShippingCny =
-    preview?.chinaShippingCny ?? (isEditing ? (order?.chinaShippingCny ?? "0.00") : undefined);
-  const displayedTotalUsd = preview?.totalUsd ?? (isEditing ? order?.totalUsd : null);
+  const displayedTotalCny = previewFailed
+    ? undefined
+    : (preview?.totalCny ?? (isEditing ? order?.totalCny : undefined));
+  const displayedSubtotalCny = previewFailed
+    ? undefined
+    : (preview?.subtotalCny ?? (isEditing ? order?.subtotalCny : undefined));
+  const displayedShippingCny = previewFailed
+    ? undefined
+    : (preview?.chinaShippingCny ?? (isEditing ? (order?.chinaShippingCny ?? "0.00") : undefined));
+  const displayedTotalUsd = previewFailed
+    ? null
+    : (preview?.totalUsd ?? (isEditing ? order?.totalUsd : null));
   const displayedRate =
     preview?.rate ?? (isEditing ? order?.cnyPerUsd : (balance?.averageRate ?? null));
   const displayedCurrentBalance = preview?.currentCnyBalance ?? balance?.cnyBalance;
-  const displayedRemainingBalance = preview?.remainingCnyBalance;
+  const displayedRemainingBalance = previewFailed ? undefined : preview?.remainingCnyBalance;
   const totalIncreaseLocked = preview?.totalIncreaseLocked ?? order?.totalIncreaseLocked ?? false;
   const hasShortfall = preview != null && !preview.hasEnoughBalance;
 
@@ -614,69 +641,79 @@ export function ChinaOrderForm({
         <CardTitle>Order summary</CardTitle>
       </CardHeader>
       <CardContent className="flex flex-col gap-4">
-        <dl className="flex flex-col gap-2 type-body-sm tabular-nums">
-          <div className="flex items-baseline justify-between gap-4">
-            <dt className="text-ink-muted">Items</dt>
-            <dd className="text-ink">
-              {displayedSubtotalCny ? formatCny(displayedSubtotalCny) : "—"}
-            </dd>
-          </div>
-          <div className="flex items-baseline justify-between gap-4">
-            <dt className="text-ink-muted">China shipping</dt>
-            <dd className="text-ink">
-              {displayedShippingCny ? formatCny(displayedShippingCny) : "—"}
-            </dd>
-          </div>
-          <div className="flex items-baseline justify-between gap-4 border-t border-line pt-2">
-            <dt className="type-label text-ink">Order total</dt>
-            <dd className="type-section-title text-ink">
-              {displayedTotalCny ? formatCny(displayedTotalCny) : "—"}
-            </dd>
-          </div>
-        </dl>
+        <RefetchDim isStale={isPreviewStale}>
+          <div className="flex flex-col gap-4">
+            <dl className="flex flex-col gap-2 type-body-sm tabular-nums">
+              <div className="flex items-baseline justify-between gap-4">
+                <dt className="text-ink-muted">Items</dt>
+                <dd className="text-ink">
+                  {displayedSubtotalCny ? formatCny(displayedSubtotalCny) : "—"}
+                </dd>
+              </div>
+              <div className="flex items-baseline justify-between gap-4">
+                <dt className="text-ink-muted">China shipping</dt>
+                <dd className="text-ink">
+                  {displayedShippingCny ? formatCny(displayedShippingCny) : "—"}
+                </dd>
+              </div>
+              <div className="flex items-baseline justify-between gap-4 border-t border-line pt-2">
+                <dt className="type-label text-ink">Order total</dt>
+                <dd className="type-section-title text-ink">
+                  {displayedTotalCny ? formatCny(displayedTotalCny) : "—"}
+                </dd>
+              </div>
+            </dl>
 
-        <p className="type-caption text-ink-muted">Check it matches {platformLabel}.</p>
+            <p className="type-caption text-ink-muted">
+              {isTotalIncomplete
+                ? "Total isn't complete — fix invalid or empty lines to include them."
+                : `Check it matches ${platformLabel}.`}
+            </p>
 
-        <dl className="flex flex-col gap-2 border-t border-line pt-4 type-body-sm tabular-nums">
-          <div className="flex items-baseline justify-between gap-4">
-            <dt className="text-ink-muted">USD cost</dt>
-            <dd className="text-ink">{displayedTotalUsd ? formatUsd(displayedTotalUsd) : "—"}</dd>
-          </div>
-          <div className="flex items-baseline justify-between gap-4">
-            <dt className="text-ink-muted">{isEditing ? "Fixed rate" : "Average rate"}</dt>
-            <dd className="text-ink">{displayedRate ?? "—"}</dd>
-          </div>
-          <p className="type-caption text-ink-muted">
-            {isEditing
-              ? "This order keeps its original CNY/USD rate."
-              : displayedRate
-                ? "Locked when you save."
-                : "Add a top-up to set the rate."}
-          </p>
-        </dl>
+            <dl className="flex flex-col gap-2 border-t border-line pt-4 type-body-sm tabular-nums">
+              <div className="flex items-baseline justify-between gap-4">
+                <dt className="text-ink-muted">USD cost</dt>
+                <dd className="text-ink">
+                  {displayedTotalUsd ? formatUsd(displayedTotalUsd) : "—"}
+                </dd>
+              </div>
+              <div className="flex items-baseline justify-between gap-4">
+                <dt className="text-ink-muted">{isEditing ? "Fixed rate" : "Average rate"}</dt>
+                <dd className="text-ink">{displayedRate ?? "—"}</dd>
+              </div>
+              <p className="type-caption text-ink-muted">
+                {isEditing
+                  ? "This order keeps its original CNY/USD rate."
+                  : displayedRate
+                    ? "Locked when you save."
+                    : "Add a top-up to set the rate."}
+              </p>
+            </dl>
 
-        <dl className="flex flex-col gap-2 border-t border-line pt-4 type-body-sm tabular-nums">
-          <div className="flex items-baseline justify-between gap-4">
-            <dt className="text-ink-muted">Current CNY balance</dt>
-            <dd className="text-ink">
-              {displayedCurrentBalance ? formatCny(displayedCurrentBalance) : "—"}
-            </dd>
+            <dl className="flex flex-col gap-2 border-t border-line pt-4 type-body-sm tabular-nums">
+              <div className="flex items-baseline justify-between gap-4">
+                <dt className="text-ink-muted">Current CNY balance</dt>
+                <dd className="text-ink">
+                  {displayedCurrentBalance ? formatCny(displayedCurrentBalance) : "—"}
+                </dd>
+              </div>
+              <div className="flex items-baseline justify-between gap-4">
+                <dt className="text-ink-muted">Balance after order</dt>
+                <dd className={cn("font-semibold", hasShortfall ? "text-danger" : "text-ink")}>
+                  {displayedRemainingBalance ? formatCny(displayedRemainingBalance) : "—"}
+                </dd>
+              </div>
+            </dl>
           </div>
-          <div className="flex items-baseline justify-between gap-4">
-            <dt className="text-ink-muted">Balance after order</dt>
-            <dd className={cn("font-semibold", hasShortfall ? "text-danger" : "text-ink")}>
-              {displayedRemainingBalance ? formatCny(displayedRemainingBalance) : "—"}
-            </dd>
-          </div>
-        </dl>
+        </RefetchDim>
 
         {isEditing && totalIncreaseLocked && (
           <Callout tone="quiet">
             <LockIcon strokeWidth={2} aria-hidden="true" />
             <CalloutTitle>Total can&apos;t go up</CalloutTitle>
             <CalloutDescription>
-              You topped up after this order. You can keep or lower the total, or cancel this order
-              and enter it again.
+              A top-up or another order changed the CNY balance after this order. You can keep or
+              lower the total, or cancel this order and enter it again.
             </CalloutDescription>
           </Callout>
         )}
@@ -777,10 +814,16 @@ export function ChinaOrderForm({
           >
             <div className="flex items-center gap-3 px-4 py-3 lg:gap-4 lg:p-0">
               <div className="min-w-0 flex-1 lg:flex-none lg:text-right">
-                <p className="type-label text-ink tabular-nums">
-                  {displayedTotalCny ? `Total ${formatCny(displayedTotalCny)}` : "Total —"}
+                <RefetchDim isStale={isPreviewStale}>
+                  <p className="type-label text-ink tabular-nums">
+                    {displayedTotalCny ? `Total ${formatCny(displayedTotalCny)}` : "Total —"}
+                  </p>
+                </RefetchDim>
+                <p className="type-caption text-ink-muted">
+                  {isTotalIncomplete
+                    ? "Total isn't complete — fix invalid lines."
+                    : `Check it matches ${platformLabel}.`}
                 </p>
-                <p className="type-caption text-ink-muted">Check it matches {platformLabel}.</p>
               </div>
               <Button
                 type="button"
@@ -992,6 +1035,11 @@ function OrderLineEditor({
                   id={fieldId(`items.${index}.variantId`)}
                   value={variantQuery}
                   onChange={(event) => setVariantQuery(event.target.value)}
+                  onKeyDown={(event) => {
+                    if (event.key === "Enter") {
+                      event.preventDefault();
+                    }
+                  }}
                   placeholder="Search by product or variant name"
                   className="pl-10"
                   disabled={disabled}
@@ -1100,55 +1148,69 @@ function OrderLineEditor({
           <FieldLabel htmlFor={fieldId(`items.${index}.productLinkId`)}>
             Product link (Optional)
           </FieldLabel>
-          <Controller
-            control={form.control}
-            name={`items.${index}.productLinkId`}
-            render={({ field }) => {
-              const hasSavedFallback =
-                field.value.length > 0 &&
-                !matchingLinks.some((link) => String(link.id) === field.value);
+          {productId > 0 && linksQuery.isError ? (
+            <div className="flex items-center justify-between gap-3 rounded-md border border-line bg-surface-raised px-3 py-2">
+              <p className="type-body-sm text-danger">Could not load product links.</p>
+              <Button
+                type="button"
+                variant="secondary"
+                size="sm"
+                onClick={() => void linksQuery.refetch()}
+              >
+                Try again
+              </Button>
+            </div>
+          ) : (
+            <Controller
+              control={form.control}
+              name={`items.${index}.productLinkId`}
+              render={({ field }) => {
+                const hasSavedFallback =
+                  field.value.length > 0 &&
+                  !matchingLinks.some((link) => String(link.id) === field.value);
 
-              return (
-                <Select
-                  id={fieldId(`items.${index}.productLinkId`)}
-                  name={field.name}
-                  ref={field.ref}
-                  value={field.value}
-                  onBlur={field.onBlur}
-                  onChange={(event) => {
-                    const nextId = event.target.value;
-                    field.onChange(nextId);
-                    const matched = matchingLinks.find((link) => String(link.id) === nextId);
-                    form.setValue(`items.${index}.productLinkUrl`, matched?.url ?? "", {
-                      shouldDirty: false,
-                    });
-                  }}
-                  disabled={disabled || productId <= 0}
-                >
-                  <option value="">
-                    {productId <= 0
-                      ? "Pick a variant first"
-                      : linksQuery.isPending
-                        ? "Loading links…"
-                        : matchingLinks.length === 0
-                          ? "No links for this platform"
-                          : "No link selected"}
-                  </option>
-                  {hasSavedFallback && (
-                    <option value={field.value}>
-                      {savedLinkUrl ? formatDisplayUrl(savedLinkUrl) : "Saved link"}
+                return (
+                  <Select
+                    id={fieldId(`items.${index}.productLinkId`)}
+                    name={field.name}
+                    ref={field.ref}
+                    value={field.value}
+                    onBlur={field.onBlur}
+                    onChange={(event) => {
+                      const nextId = event.target.value;
+                      field.onChange(nextId);
+                      const matched = matchingLinks.find((link) => String(link.id) === nextId);
+                      form.setValue(`items.${index}.productLinkUrl`, matched?.url ?? "", {
+                        shouldDirty: false,
+                      });
+                    }}
+                    disabled={disabled || productId <= 0}
+                  >
+                    <option value="">
+                      {productId <= 0
+                        ? "Pick a variant first"
+                        : linksQuery.isPending
+                          ? "Loading links…"
+                          : matchingLinks.length === 0
+                            ? "No links for this platform"
+                            : "No link selected"}
                     </option>
-                  )}
-                  {matchingLinks.map((link) => (
-                    <option key={link.id} value={String(link.id)}>
-                      {link.isCurrent ? "" : "[Replaced] "}
-                      {formatDisplayUrl(link.url)}
-                    </option>
-                  ))}
-                </Select>
-              );
-            }}
-          />
+                    {hasSavedFallback && (
+                      <option value={field.value}>
+                        {savedLinkUrl ? formatDisplayUrl(savedLinkUrl) : "Saved link"}
+                      </option>
+                    )}
+                    {matchingLinks.map((link) => (
+                      <option key={link.id} value={String(link.id)}>
+                        {link.isCurrent ? "" : "[Replaced] "}
+                        {formatDisplayUrl(link.url)}
+                      </option>
+                    ))}
+                  </Select>
+                );
+              }}
+            />
+          )}
         </Field>
       </div>
     </div>

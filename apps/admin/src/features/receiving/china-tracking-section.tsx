@@ -29,7 +29,7 @@ import { toastNotice } from "@solid-tech/ui/components/sonner";
 import { useQueryClient } from "@tanstack/react-query";
 import { CheckIcon, CopyIcon, PlusIcon, Trash2Icon, TruckIcon } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
-import { useForm } from "react-hook-form";
+import { useForm, type FieldErrors } from "react-hook-form";
 import * as z from "zod";
 
 const trackingFormSchema = AddChinaTrackingNumberRequest.pick({ carrier: true }).extend({
@@ -170,7 +170,7 @@ function TrackingRow({
   removing: boolean;
   onRemove: () => void;
 }) {
-  const [copied, setCopied] = useState(false);
+  const [copyStatus, setCopyStatus] = useState<"idle" | "copied" | "failed">("idle");
   const copyTimer = useRef<number | undefined>(undefined);
 
   useEffect(() => {
@@ -182,48 +182,60 @@ function TrackingRow({
   }, []);
 
   const handleCopy = async () => {
-    if (!navigator.clipboard?.writeText) return;
+    if (!navigator.clipboard?.writeText) {
+      setCopyStatus("failed");
+      return;
+    }
     try {
       await navigator.clipboard.writeText(tracking.trackingNo);
-      setCopied(true);
+      setCopyStatus("copied");
       if (copyTimer.current !== undefined) {
         window.clearTimeout(copyTimer.current);
       }
-      copyTimer.current = window.setTimeout(() => setCopied(false), 2000);
+      copyTimer.current = window.setTimeout(() => setCopyStatus("idle"), 2000);
     } catch {
-      // Clipboard may be unavailable in restricted contexts.
+      setCopyStatus("failed");
     }
   };
 
   return (
-    <li className="flex flex-wrap items-center justify-between gap-3 rounded-md bg-surface-sunken px-4 py-3">
-      <div className="min-w-0">
-        <p className="type-label break-all text-ink tabular-nums">{tracking.trackingNo}</p>
-        {tracking.carrier && <p className="type-caption text-ink-muted">{tracking.carrier}</p>}
-      </div>
-      <div className="flex items-center gap-2">
-        <Button type="button" variant="secondary" size="sm" onClick={() => void handleCopy()}>
-          {copied ? (
-            <CheckIcon strokeWidth={2} aria-hidden="true" data-icon="inline-start" />
-          ) : (
-            <CopyIcon strokeWidth={2} aria-hidden="true" data-icon="inline-start" />
+    <li className="flex flex-col gap-2 rounded-md bg-surface-sunken px-4 py-3">
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <div className="min-w-0 flex-1">
+          <p className="type-label break-all text-ink tabular-nums">{tracking.trackingNo}</p>
+          {tracking.carrier && (
+            <p className="type-caption wrap-anywhere text-ink-muted">{tracking.carrier}</p>
           )}
-          <span aria-live="polite">{copied ? "Copied" : "Copy"}</span>
-        </Button>
-        {editable && (
-          <Button
-            type="button"
-            variant="ghost"
-            size="icon-sm"
-            aria-label={`Remove tracking number ${tracking.trackingNo}`}
-            disabled={removing}
-            onClick={onRemove}
-            className="text-danger hover:text-danger"
-          >
-            <Trash2Icon strokeWidth={2} aria-hidden="true" />
+        </div>
+        <div className="flex shrink-0 items-center gap-2">
+          <Button type="button" variant="secondary" size="sm" onClick={() => void handleCopy()}>
+            {copyStatus === "copied" ? (
+              <CheckIcon strokeWidth={2} aria-hidden="true" data-icon="inline-start" />
+            ) : (
+              <CopyIcon strokeWidth={2} aria-hidden="true" data-icon="inline-start" />
+            )}
+            <span aria-live="polite">{copyStatus === "copied" ? "Copied" : "Copy"}</span>
           </Button>
-        )}
+          {editable && (
+            <Button
+              type="button"
+              variant="ghost"
+              size="icon-sm"
+              aria-label={`Remove tracking number ${tracking.trackingNo}`}
+              disabled={removing}
+              onClick={onRemove}
+              className="text-danger hover:text-danger"
+            >
+              <Trash2Icon strokeWidth={2} aria-hidden="true" />
+            </Button>
+          )}
+        </div>
       </div>
+      {copyStatus === "failed" && (
+        <p className="type-caption text-ink-muted">
+          Couldn&apos;t copy automatically. Select the text above and copy it by hand.
+        </p>
+      )}
     </li>
   );
 }
@@ -286,9 +298,9 @@ function AddTrackingDialog({
     });
   };
 
-  const onInvalid = () => {
+  const onInvalid = (errors: FieldErrors<TrackingFormValues>) => {
     const items: ErrorSummaryItem[] = [];
-    for (const [name, err] of Object.entries(form.formState.errors)) {
+    for (const [name, err] of Object.entries(errors)) {
       if (err?.message) {
         items.push({ id: inputIds[name], message: String(err.message) });
       }

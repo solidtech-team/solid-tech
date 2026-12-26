@@ -327,13 +327,16 @@ describe("ChinaOrderDetailPage and edit flow", () => {
       expect(view.container.textContent).toContain("79166443178815");
       expect(view.container.textContent).toContain("ZTO Express");
 
-      // Clicking Copy without clipboard must NOT show "Copied"
+      // Clicking Copy without clipboard must NOT show "Copied" and shows fallback guidance
       const copyBtn = Array.from(view.container.querySelectorAll("button")).find(
         (b) => b.textContent?.trim() === "Copy",
       );
       act(() => copyBtn!.click());
       await flushUi();
       expect(copyBtn!.textContent?.trim()).toBe("Copy");
+      expect(view.container.textContent).toContain(
+        "Couldn't copy automatically. Select the text above and copy it by hand.",
+      );
 
       // Clicking remove opens confirmation alertdialog instead of deleting immediately
       const removeBtn = view.container.querySelector<HTMLButtonElement>(

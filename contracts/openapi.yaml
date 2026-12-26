@@ -1177,9 +1177,10 @@ paths:
       operationId: listChinaOrders
       summary: List China orders with the current CNY balance (admin only)
       description: |
-        Lists China orders newest first (ordered_on desc, id desc), optionally filtered by status
-        and platform, together with the current CNY balance summary. Employees receive 403
-        FORBIDDEN.
+        Lists China orders newest first (ordered_on desc, created_at desc, id desc), optionally
+        filtered by search text (q, matching platform order number, tracking number, courier, or
+        product/variant name), status and platform, together with the current CNY balance summary.
+        Employees receive 403 FORBIDDEN.
       parameters:
         - name: q
           in: query
@@ -1249,8 +1250,9 @@ paths:
       description: |
         Saves a new China order as ordered under the CNY balance lock, capturing the current
         weighted average CNY/USD rate (6 decimals). Refuses orders that exceed the CNY balance
-        (409 INSUFFICIENT_CNY_BALANCE), duplicate platform order numbers (409
-        CHINA_ORDER_DUPLICATE_NO), duplicate variants in the same order (400
+        (409 INSUFFICIENT_CNY_BALANCE), duplicate non-cancelled platform order numbers on the same
+        platform (409 CHINA_ORDER_DUPLICATE_NO; cancelling an earlier order frees its number),
+        unknown variants (404 VARIANT_NOT_FOUND), duplicate variants in the same order (400
         CHINA_ORDER_DUPLICATE_VARIANT), or a product link that does not match the line's product,
         variant scope and platform (400 CHINA_ORDER_LINK_MISMATCH).
       requestBody:
@@ -1267,7 +1269,7 @@ paths:
               schema:
                 $ref: "#/components/schemas/ChinaOrderDetail"
         "400":
-          description: Invalid fields, duplicate variant, unknown variant, or mismatched product link.
+          description: Invalid fields, duplicate variant, or mismatched product link.
           content:
             application/problem+json:
               schema:
@@ -1284,8 +1286,14 @@ paths:
             application/problem+json:
               schema:
                 $ref: "#/components/schemas/ProblemDetail"
+        "404":
+          description: Referenced variant not found (VARIANT_NOT_FOUND).
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
         "409":
-          description: Insufficient CNY balance (INSUFFICIENT_CNY_BALANCE) or duplicate order number for this platform (CHINA_ORDER_DUPLICATE_NO).
+          description: Insufficient CNY balance (INSUFFICIENT_CNY_BALANCE) or duplicate non-cancelled order number for this platform (CHINA_ORDER_DUPLICATE_NO).
           content:
             application/problem+json:
               schema:
@@ -1385,9 +1393,12 @@ paths:
       description: |
         Updates an ordered China order's platform order number, date, China shipping, note and
         lines under the CNY balance lock. Keeps platform and cny_per_usd unchanged. Refused with
+        404 when the order or a line's variant does not exist (NOT_FOUND, VARIANT_NOT_FOUND), or
         409 once the order is in a costed batch (CHINA_ORDER_IN_COSTED_BATCH), no longer ordered
-        (CHINA_ORDER_NOT_EDITABLE), exceeds the remaining CNY balance (INSUFFICIENT_CNY_BALANCE),
-        or clashes with another order number on the same platform (CHINA_ORDER_DUPLICATE_NO).
+        (CHINA_ORDER_NOT_EDITABLE), raises the total after a newer top-up or balance rate change
+        (CHINA_ORDER_TOTAL_LOCKED), exceeds the remaining CNY balance (INSUFFICIENT_CNY_BALANCE),
+        or clashes with another non-cancelled order number on the same platform
+        (CHINA_ORDER_DUPLICATE_NO).
       parameters:
         - name: id
           in: path
@@ -1410,7 +1421,7 @@ paths:
               schema:
                 $ref: "#/components/schemas/ChinaOrderDetail"
         "400":
-          description: Invalid fields, duplicate variant, unknown variant, or mismatched product link.
+          description: Invalid fields, duplicate variant, or mismatched product link.
           content:
             application/problem+json:
               schema:
@@ -1428,13 +1439,13 @@ paths:
               schema:
                 $ref: "#/components/schemas/ProblemDetail"
         "404":
-          description: China order not found.
+          description: China order not found (NOT_FOUND) or referenced variant not found (VARIANT_NOT_FOUND).
           content:
             application/problem+json:
               schema:
                 $ref: "#/components/schemas/ProblemDetail"
         "409":
-          description: Order locked in a costed batch, not editable, insufficient CNY balance, or duplicate order number.
+          description: Order locked in a costed batch (CHINA_ORDER_IN_COSTED_BATCH), not editable (CHINA_ORDER_NOT_EDITABLE), total increase locked (CHINA_ORDER_TOTAL_LOCKED), insufficient CNY balance (INSUFFICIENT_CNY_BALANCE), or duplicate order number (CHINA_ORDER_DUPLICATE_NO).
           content:
             application/problem+json:
               schema:
@@ -2697,7 +2708,7 @@ components:
           description: True while ordered and not yet in any batch.
         totalIncreaseLocked:
           type: boolean
-          description: True when a CNY top-up was saved after this order, so edits cannot raise its total.
+          description: True when a newer top-up or another order changed the CNY balance after this order, so edits cannot raise its total.
         items:
           type: array
           items:
@@ -2893,6 +2904,7 @@ components:
           type: boolean
         totalIncreaseLocked:
           type: boolean
+          description: True when an existing order's total cannot be increased because a newer top-up or another order changed the CNY balance after it. Always false for a new order.
     ProductOptionValue:
       type: object
       required: [id, value, position]

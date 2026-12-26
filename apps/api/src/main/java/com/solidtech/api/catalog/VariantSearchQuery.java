@@ -137,6 +137,25 @@ class VariantSearchQuery {
         return new PageImpl<>(rows, pageable, totalItems);
     }
 
+    List<Long> findMatchingIds(String rawQuery, boolean includeArchived) {
+        List<String> tokens = tokenize(rawQuery);
+        CriteriaBuilder cb = entityManager.getCriteriaBuilder();
+        CriteriaQuery<Long> idQuery = cb.createQuery(Long.class);
+        Root<ProductVariant> variant = idQuery.from(ProductVariant.class);
+        Root<Product> product = idQuery.from(Product.class);
+        idQuery.select(variant.get("id"));
+        idQuery.where(
+                buildPredicates(
+                        cb,
+                        idQuery,
+                        variant,
+                        product,
+                        tokens,
+                        includeArchived,
+                        VariantFilter.NONE));
+        return entityManager.createQuery(idQuery).getResultList();
+    }
+
     private long countMatches(
             CriteriaBuilder cb,
             List<String> tokens,

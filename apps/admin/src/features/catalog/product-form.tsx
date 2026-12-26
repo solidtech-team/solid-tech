@@ -76,6 +76,7 @@ import { hasPhotoChanges, type PhotoChanges } from "@/features/catalog/save-phot
 import { savePhotosInBackground } from "@/features/catalog/save-photos-in-background";
 import { slugPreview } from "@/features/catalog/slug-preview";
 import { useProductPhotos } from "@/features/catalog/use-product-photos";
+import { useIsStuck } from "@/lib/use-is-stuck";
 import { useMediaQuery } from "@/lib/use-media-query";
 import { cn } from "@/lib/utils";
 
@@ -1414,20 +1415,6 @@ function draftKey(options: OptionDraft[], variants: VariantRowDraft[]): string {
     options.map((opt) => [opt.name, opt.values, opt.existingStockValue ?? null]),
     variants.map((row) => [row.key, row.price, Boolean(row.isArchived)]),
   ]);
-}
-
-/** Whether the element after the returned ref has scrolled up to the top and sticks there. */
-function useIsStuck() {
-  const sentinel = useRef<HTMLDivElement>(null);
-  const [isStuck, setIsStuck] = useState(false);
-  useEffect(() => {
-    const element = sentinel.current;
-    if (!element || typeof IntersectionObserver === "undefined") return;
-    const observer = new IntersectionObserver(([entry]) => setIsStuck(!entry.isIntersecting));
-    observer.observe(element);
-    return () => observer.disconnect();
-  }, []);
-  return [sentinel, isStuck] as const;
 }
 
 /** The edit page's first load (DESIGN.md "Skeleton"): the header, then two cards. */

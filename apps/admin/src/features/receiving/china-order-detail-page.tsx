@@ -191,7 +191,7 @@ function ChinaOrderDetailContent({ order }: { order: ChinaOrderDetail }) {
             <CardTitle>Note</CardTitle>
           </CardHeader>
           <CardContent>
-            <p className="type-body-sm whitespace-pre-wrap text-ink">{order.note}</p>
+            <p className="type-body-sm whitespace-pre-wrap wrap-anywhere text-ink">{order.note}</p>
           </CardContent>
         </Card>
       )}
@@ -293,7 +293,7 @@ function ChinaOrderDetailContent({ order }: { order: ChinaOrderDetail }) {
         <CardFooter className="justify-start">
           <p className="type-body-sm text-pretty text-ink-muted">
             {order.totalIncreaseLocked && order.editable
-              ? "A top-up was saved after this order, so edits can't raise its total. Lines and shipping lock once this order is in a costed batch."
+              ? "A top-up or another order changed the CNY balance after this order, so edits can't raise its total. Lines and shipping lock once this order is in a costed batch."
               : "Lines and China shipping lock once this order is in a costed batch."}
           </p>
         </CardFooter>

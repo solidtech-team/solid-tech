@@ -10,22 +10,43 @@ import {
 import { Skeleton } from "@solid-tech/ui/components/skeleton";
 import { Link, useNavigate } from "@tanstack/react-router";
 import { ArrowLeftIcon, LockIcon } from "lucide-react";
+import { useEffect, useRef } from "react";
 import { LoadError } from "@/components/load-error";
 import { ChinaOrderForm } from "@/features/receiving/china-order-form";
+
+/**
+ * Opens the saved order once a save succeeded, without asking "Leave without saving?". Only while
+ * the form page is still mounted: if the admin left during the save, they may be on another page
+ * by now and shouldn't be pulled back.
+ */
+function useOpenOrderAfterSave() {
+  const navigate = useNavigate();
+  const isOpen = useRef(false);
+  useEffect(() => {
+    isOpen.current = true;
+    return () => {
+      isOpen.current = false;
+    };
+  }, []);
+  return async (orderId: number) => {
+    if (isOpen.current) {
+      await navigate({
+        to: "/buying/orders/$id",
+        params: { id: String(orderId) },
+        ignoreBlocker: true,
+      });
+    }
+  };
+}
 
 /** Admin-only page for entering a new China order (business-flow, step 3). */
 export function ChinaOrderCreatePage() {
   const navigate = useNavigate();
+  const openOrderAfterSave = useOpenOrderAfterSave();
 
   return (
     <ChinaOrderForm
-      onSaved={(orderId) =>
-        void navigate({
-          to: "/buying/orders/$id",
-          params: { id: String(orderId) },
-          ignoreBlocker: true,
-        })
-      }
+      onSaved={openOrderAfterSave}
       onCancel={() => void navigate({ to: "/buying/orders" })}
     />
   );
@@ -34,11 +55,17 @@ export function ChinaOrderCreatePage() {
 /** Admin-only page for editing an ordered China order before its batch is costed. */
 export function ChinaOrderEditPage({ orderId }: { orderId: number }) {
   const navigate = useNavigate();
+  const openOrderAfterSave = useOpenOrderAfterSave();
   const isValidOrderId = Number.isInteger(orderId) && orderId > 0;
   const orderQuery = useGetChinaOrder(orderId, {
-    query: { enabled: isValidOrderId },
+    query: { enabled: isValidOrderId, refetchOnMount: "always" },
   });
   const order = orderQuery.data;
+  const loadedOrderIdRef = useRef<number | null>(null);
+  if (orderQuery.isFetchedAfterMount && !orderQuery.isError && order) {
+    loadedOrderIdRef.current = orderId;
+  }
+  const hasFreshOrder = loadedOrderIdRef.current === orderId && order !== undefined;
 
   if (!isValidOrderId) {
     return (
@@ -63,11 +90,11 @@ export function ChinaOrderEditPage({ orderId }: { orderId: number }) {
     );
   }
 
-  if (orderQuery.isPending) {
+  if (!hasFreshOrder && (orderQuery.isPending || !orderQuery.isFetchedAfterMount)) {
     return <ChinaOrderFormSkeleton orderId={orderId} />;
   }
 
-  if (orderQuery.isError && !order) {
+  if (!hasFreshOrder && orderQuery.isError) {
     return (
       <div className="flex w-full max-w-3xl flex-col gap-4">
         <BackToOrder orderId={orderId} />
@@ -112,13 +139,7 @@ export function ChinaOrderEditPage({ orderId }: { orderId: number }) {
     <ChinaOrderForm
       key={order.id}
       order={order}
-      onSaved={(savedId) =>
-        void navigate({
-          to: "/buying/orders/$id",
-          params: { id: String(savedId) },
-          ignoreBlocker: true,
-        })
-      }
+      onSaved={openOrderAfterSave}
       onCancel={() => void navigate({ to: "/buying/orders/$id", params: { id: String(order.id) } })}
     />
   );
