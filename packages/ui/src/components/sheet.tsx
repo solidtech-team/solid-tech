@@ -51,6 +51,8 @@ function SheetContent({
       <SheetOverlay />
       <SheetPrimitive.Popup
         data-slot="sheet-content"
+        // Off while it slides out, like the dialog: a double click on Save must not save twice.
+        render={(popupProps, { open }) => <div {...popupProps} inert={!open} />}
         data-side={side}
         className={cn(
           [

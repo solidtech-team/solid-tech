@@ -50,6 +50,8 @@ function DialogContent({
       <DialogOverlay />
       <DialogPrimitive.Popup
         data-slot="dialog-content"
+        // Off while it fades out: a double click on Save would press it again and save twice.
+        render={(popupProps, { open }) => <div {...popupProps} inert={!open} />}
         className={cn(
           "fixed top-1/2 left-1/2 z-50 grid max-h-[calc(100dvh-2rem)] w-full max-w-[calc(100%-2rem)] -translate-x-1/2 -translate-y-1/2 gap-5 overflow-y-auto scroll-pb-36 rounded-lg sm:scroll-pb-24 bg-surface-raised px-6 pt-5 pb-6 text-ink shadow-pop outline-none transition-[opacity,scale] duration-200 ease-out sm:max-w-120 data-starting-style:scale-96 data-starting-style:opacity-0 data-ending-style:scale-96 data-ending-style:opacity-0 data-ending-style:duration-150",
           className,
