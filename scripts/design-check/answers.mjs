@@ -115,7 +115,7 @@ const staff = [
   },
 ].map((account) => ({ ...account, createdAt: at }))
 
-// Six variants: none, a few and many on hand, and a colour name long enough to wrap.
+// Six colours across two lengths: none, a few and many on hand, and a colour name long enough to wrap.
 const colours = [
   ["White", 1234, "1234.50"],
   ["Black", 0, "1234.50"],
@@ -123,6 +123,14 @@ const colours = [
   ["Midnight Green with a matte finish and a braided cable", 12, "1234.50"],
   ["Sunset Orange", 5, "999.99"],
   ["Gray", 48, "1234.50"],
+]
+const lengths = ["1m", "2m"]
+const samplePhoto = (fill) =>
+  `data:image/svg+xml,${encodeURIComponent(`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 80 80"><rect width="80" height="80" fill="${fill}"/></svg>`)}`
+const productPhotos = [
+  { id: 1, url: samplePhoto("#f4f4f5"), smallUrl: samplePhoto("#f4f4f5") },
+  { id: 2, url: samplePhoto("#1f2937"), smallUrl: samplePhoto("#1f2937") },
+  { id: 3, url: samplePhoto("#0f766e"), smallUrl: samplePhoto("#0f766e") },
 ]
 
 const productDetail = {
@@ -135,17 +143,29 @@ const productDetail = {
       position: 0,
       values: colours.map(([value], i) => ({ id: i + 1, value, position: i })),
     },
+    {
+      id: 2,
+      name: "Length",
+      position: 1,
+      values: lengths.map((value, i) => ({ id: 100 + i + 1, value, position: i })),
+    },
   ],
-  variants: colours.map(([value, stockOnHand, price], i) => ({
-    id: i + 1,
-    price,
-    stockOnHand,
-    isActive: true,
-    optionValues: [{ optionId: 1, optionName: "Colour", optionValueId: i + 1, value }],
-  })),
+  variants: colours.flatMap(([value, stockOnHand, price], i) =>
+    lengths.map((length, j) => ({
+      id: i * lengths.length + j + 1,
+      price,
+      stockOnHand: j === 0 ? stockOnHand : 0,
+      isActive: true,
+      optionValues: [
+        { optionId: 1, optionName: "Colour", optionValueId: i + 1, value },
+        { optionId: 2, optionName: "Length", optionValueId: 100 + j + 1, value: length },
+      ],
+      photoIds: i === 0 ? [1, 3] : i === 1 ? [2, 3] : i === 3 ? [3] : [],
+    })),
+  ),
   archivedVariants: [],
-  photos: [],
-  thumbnailPhotoId: null,
+  photos: productPhotos,
+  thumbnailPhotoId: 1,
 }
 
 const links = {

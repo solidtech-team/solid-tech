@@ -55,7 +55,9 @@ const sampleProduct: ProductDetail = {
   flatDeliveryFee: "2.00",
   isActive: true,
   options: [],
-  variants: [{ id: 10, price: "25.00", stockOnHand: 4, isActive: true, optionValues: [] }],
+  variants: [
+    { id: 10, price: "25.00", stockOnHand: 4, isActive: true, optionValues: [], photoIds: [] },
+  ],
   archivedVariants: [],
   photos: [],
 };
@@ -1084,6 +1086,7 @@ describe("EditProductPage with options and variants", () => {
           { optionId: 10, optionName: "Color", optionValueId: 100, value: "Black" },
           { optionId: 11, optionName: "Length", optionValueId: 110, value: "1m" },
         ],
+        photoIds: [],
       },
       {
         id: 202,
@@ -1094,6 +1097,7 @@ describe("EditProductPage with options and variants", () => {
           { optionId: 10, optionName: "Color", optionValueId: 100, value: "Black" },
           { optionId: 11, optionName: "Length", optionValueId: 111, value: "2m" },
         ],
+        photoIds: [],
       },
       {
         id: 203,
@@ -1104,6 +1108,7 @@ describe("EditProductPage with options and variants", () => {
           { optionId: 10, optionName: "Color", optionValueId: 101, value: "White" },
           { optionId: 11, optionName: "Length", optionValueId: 110, value: "1m" },
         ],
+        photoIds: [],
       },
       {
         id: 204,
@@ -1114,6 +1119,7 @@ describe("EditProductPage with options and variants", () => {
           { optionId: 10, optionName: "Color", optionValueId: 101, value: "White" },
           { optionId: 11, optionName: "Length", optionValueId: 111, value: "2m" },
         ],
+        photoIds: [],
       },
     ],
   };
@@ -1490,6 +1496,7 @@ describe("EditProductPage with options and variants", () => {
           stockOnHand: 5,
           isActive: true,
           optionValues: [{ optionId: 11, optionName: "Color", optionValueId: 101, value: "Black" }],
+          photoIds: [],
         },
       ],
       archivedVariants: [],
@@ -1816,6 +1823,7 @@ describe("EditProductPage archive and unarchive", () => {
         stockOnHand: 4,
         isActive: true,
         optionValues: [{ optionId: 1, optionName: "Color", optionValueId: 10, value: "Black" }],
+        photoIds: [],
       },
       {
         id: 101,
@@ -1823,6 +1831,7 @@ describe("EditProductPage archive and unarchive", () => {
         stockOnHand: 0,
         isActive: true,
         optionValues: [{ optionId: 1, optionName: "Color", optionValueId: 11, value: "White" }],
+        photoIds: [],
       },
     ],
     archivedVariants: [],
@@ -2027,6 +2036,7 @@ describe("EditProductPage archive and unarchive", () => {
           stockOnHand: 0,
           isActive: false,
           optionValues: [{ optionId: 1, optionName: "Color", optionValueId: 99, value: "Red" }],
+          photoIds: [],
         },
       ],
     };
