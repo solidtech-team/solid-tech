@@ -161,7 +161,13 @@ export function useProductPhotos(
     if (picked !== undefined) {
       targetsByKey[photo.key] = sanitizePhotoTarget(picked, followValues);
     } else if (photo.savedId !== undefined) {
-      if (isInferredOption) {
+      // All means every variant, whichever option it was pressed under.
+      const isAllElsewhere = Object.values(pickedTargetsByOption).some(
+        (bucket) => bucket[photo.key] === "all",
+      );
+      if (isAllElsewhere) {
+        targetsByKey[photo.key] = "all";
+      } else if (isInferredOption) {
         targetsByKey[photo.key] = inferredTargets[photo.savedId] ?? [];
       } else {
         const inferredOrPicked = inferredBucket[photo.key] ?? inferredTargets[photo.savedId];

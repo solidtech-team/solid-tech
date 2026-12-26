@@ -1706,6 +1706,102 @@ describe("photos in the product form", () => {
     });
   });
 
+  describe("All pressed on a saved photo without links", () => {
+    const length = {
+      id: 1,
+      name: "Length",
+      position: 0,
+      values: [
+        { id: 101, value: "1m", position: 0 },
+        { id: 102, value: "2m", position: 1 },
+      ],
+    };
+    const color = {
+      id: 2,
+      name: "Color",
+      position: 1,
+      values: [{ id: 201, value: "Black", position: 0 }],
+    };
+    const oneMeter = { optionId: 1, optionName: "Length", optionValueId: 101, value: "1m" };
+    const twoMeters = { optionId: 1, optionName: "Length", optionValueId: 102, value: "2m" };
+    const black = { optionId: 2, optionName: "Color", optionValueId: 201, value: "Black" };
+    const variant = { ...savedProduct.variants[0]!, photoIds: [] };
+    const withLength: ProductDetail = {
+      ...savedProduct,
+      options: [length],
+      variants: [
+        { ...variant, id: 10, optionValues: [oneMeter] },
+        { ...variant, id: 11, optionValues: [twoMeters] },
+      ],
+    };
+    const withLengthAndColor: ProductDetail = {
+      ...savedProduct,
+      options: [length, color],
+      variants: [
+        { ...variant, id: 10, optionValues: [oneMeter, black] },
+        { ...variant, id: 11, optionValues: [twoMeters, black] },
+      ],
+    };
+    const isPressed = (label: string) => button(label)?.getAttribute("aria-pressed") === "true";
+
+    test("stays when Photos follow is switched, until a value is pressed", async () => {
+      product = withLengthAndColor;
+      await openPage("/products/7/edit");
+      await fill("product-photos-follow", "Length");
+      await act(async () => button("All")!.click());
+
+      await fill("product-photos-follow", "Color");
+      expect(isPressed("All")).toBe(true);
+      expect(canSave()).toBe(true);
+
+      await act(async () => button("Black")!.click());
+      expect(isPressed("Black")).toBe(true);
+      expect(isPressed("All")).toBe(false);
+    });
+
+    test("is saved for every variant when the photos follow an option added after it", async () => {
+      product = withLength;
+      updateAnswer = () => Promise.resolve(Response.json(withLengthAndColor));
+      await openPage("/products/7/edit");
+      await act(async () => button("All")!.click());
+
+      await act(async () => button("Add option")!.click());
+      await fill("product-option-name-1", "Color");
+      await fill("product-option-value-1", "Black");
+      const addValueButtons = [...document.querySelectorAll("button")].filter(
+        (el) => el.textContent === "Add value",
+      );
+      await act(async () => addValueButtons[1]!.click());
+      await fill("product-variant-price-0", "25.00");
+      await fill("product-variant-price-1", "25.00");
+      await fill("product-photos-follow", "Color");
+      expect(isPressed("All")).toBe(true);
+
+      await save();
+      await settled(() =>
+        expect(changes).toEqual(["PATCH /products/7", "PUT /products/7/variant-photos"]),
+      );
+      expect(variantPhotosBody).toEqual({
+        variants: [
+          { variantId: 10, photoIds: [50] },
+          { variantId: 11, photoIds: [50] },
+        ],
+      });
+    });
+
+    test("stays when the option the photos follow is removed", async () => {
+      product = withLengthAndColor;
+      await openPage("/products/7/edit");
+      await act(async () => button("All")!.click());
+
+      await act(async () =>
+        document.querySelector<HTMLElement>('[aria-label="Remove option Color"]')!.click(),
+      );
+
+      expect(isPressed("All")).toBe(true);
+    });
+  });
+
   test("adding back an archived color alongside a single active color and a new color keeps All", async () => {
     const blackVariant = {
       id: 10,
