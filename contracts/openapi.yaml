@@ -446,6 +446,9 @@ paths:
       tags: [products]
       operationId: updateProduct
       summary: Edit a product's details or move it to another active category without changing its slug
+      description: |
+        Updates a product's details, options, and variants. When a new option is added, each
+        existing variant's photo links are copied to the newly created variants.
       parameters:
         - name: id
           in: path
@@ -660,7 +663,8 @@ paths:
       operationId: removeProductPhoto
       summary: Remove a photo and its files for good
       description: |
-        When it was the thumbnail, the product's oldest remaining photo takes over.
+        Also deletes any variant photo links for this photo. When it was the thumbnail, the
+        product's oldest remaining photo takes over.
       parameters:
         - name: id
           in: path
@@ -738,6 +742,55 @@ paths:
                 $ref: "#/components/schemas/ProblemDetail"
         "404":
           description: Product not found, or the photo isn't one of its photos.
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+  /api/v1/staff/products/{id}/variant-photos:
+    put:
+      tags: [productPhotos]
+      operationId: setProductVariantPhotos
+      summary: Set which photos belong to each variant and in what order
+      description: |
+        Replaces the photo links of each variant in the request. Each photo and each variant must
+        belong to the product. Variants left out of the request keep their existing photo links;
+        send `photoIds: []` to clear a variant's links.
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: integer
+            format: int64
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/SetProductVariantPhotosRequest"
+      responses:
+        "204":
+          description: Variant photo links saved.
+        "400":
+          description: Invalid fields (VALIDATION_FAILED, including duplicate variant or photo ids) or a variant belongs to another product (VARIANT_NOT_IN_PRODUCT).
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+        "401":
+          description: Not signed in.
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+        "403":
+          description: Signed in, but not an admin.
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+        "404":
+          description: Product not found, or a photo isn't one of its photos.
           content:
             application/problem+json:
               schema:
@@ -2149,7 +2202,7 @@ components:
           description: Optional on update. True archives this variant on Save, false unarchives it (requires the product to be active), and omitting it preserves an individually archived variant's archived state.
     ProductVariantSummary:
       type: object
-      required: [id, price, stockOnHand, isActive, optionValues]
+      required: [id, price, stockOnHand, isActive, optionValues, photoIds]
       properties:
         id:
           type: integer
@@ -2166,6 +2219,12 @@ components:
           description: One selected value per product option, ordered by option position.
           items:
             $ref: "#/components/schemas/VariantOptionSelection"
+        photoIds:
+          type: array
+          description: Photos linked to this variant, in display order.
+          items:
+            type: integer
+            format: int64
     ProductSummary:
       type: object
       required:
@@ -2246,6 +2305,29 @@ components:
         photoId:
           type: integer
           format: int64
+    VariantPhotoLinksInput:
+      type: object
+      required: [variantId, photoIds]
+      properties:
+        variantId:
+          type: integer
+          format: int64
+        photoIds:
+          type: array
+          maxItems: 10
+          description: Photo ids belonging to this product, in display order.
+          items:
+            type: integer
+            format: int64
+    SetProductVariantPhotosRequest:
+      type: object
+      required: [variants]
+      properties:
+        variants:
+          type: array
+          maxItems: 100
+          items:
+            $ref: "#/components/schemas/VariantPhotoLinksInput"
     AddProductPhotoRequest:
       type: object
       required: [large, small]

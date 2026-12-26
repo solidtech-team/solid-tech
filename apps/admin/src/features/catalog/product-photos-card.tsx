@@ -6,9 +6,13 @@ import {
   CardHeader,
   CardTitle,
 } from "@solid-tech/ui/components/card";
+import { Chip } from "@solid-tech/ui/components/chip";
 import { FieldDescription, FieldError } from "@solid-tech/ui/components/field";
 import { PhotoTile } from "@solid-tech/ui/components/photo-tile";
+import { Select } from "@solid-tech/ui/components/select";
 import {
+  ArrowLeftIcon,
+  ArrowRightIcon,
   CropIcon,
   ImagePlusIcon,
   Loader2Icon,
@@ -50,11 +54,22 @@ export function ProductPhotosCard({ photos }: { photos: ProductPhotosState }) {
     preparingCount,
     problems,
     photoCount,
+    linkOptions,
+    followOption,
+    followValues,
+    targetsByKey,
+    missingPhotoNote,
+    isOpenLinked,
+    openLinkedPos,
+    linkedCount,
+    canMoveOpenLeft,
+    canMoveOpenRight,
   } = photos;
   const isFull = photoCount >= MAX_PRODUCT_PHOTOS;
   const openIndex = formPhotos.findIndex((photo) => photo.key === openKey);
   const open = formPhotos[openIndex];
   const isOpenThumbnail = open !== undefined && open.key === thumbnailKey;
+  const openTarget = open ? (targetsByKey[open.key] ?? []) : [];
 
   // Remove, Undo, "Use as thumbnail" and the arrow keys replace or move the control that was used,
   // so once the card has drawn again, focus goes to the control named here, or to Add photos.
@@ -69,12 +84,14 @@ export function ProductPhotosCard({ photos }: { photos: ProductPhotosState }) {
 
   const [adjustedPhoto, setAdjustedPhoto] = useState<FormPhoto>();
   const [isAdjusting, setIsAdjusting] = useState(false);
+  const draggingKey = useRef<string | null>(null);
+  const [dragOverKey, setDragOverKey] = useState<string | null>(null);
 
   const pickFiles = () => fileInput.current?.click();
 
   const dropHandlers = {
     onDragOver: (event: DragEvent) => {
-      if (!event.dataTransfer.types.includes("Files")) return;
+      if (draggingKey.current !== null || !event.dataTransfer.types.includes("Files")) return;
       event.preventDefault();
       setIsDropTarget(true);
     },
@@ -84,6 +101,7 @@ export function ProductPhotosCard({ photos }: { photos: ProductPhotosState }) {
       setIsDropTarget(false);
     },
     onDrop: (event: DragEvent) => {
+      if (draggingKey.current !== null) return;
       event.preventDefault();
       setIsDropTarget(false);
       void photos.addFiles([...event.dataTransfer.files]);
@@ -122,6 +140,26 @@ export function ProductPhotosCard({ photos }: { photos: ProductPhotosState }) {
         )}
       </CardHeader>
       <CardContent className="@container flex flex-col gap-3">
+        {linkOptions.length > 1 && followOption && (
+          <div className="flex items-center justify-between gap-3">
+            <label htmlFor="product-photos-follow" className="type-body-sm shrink-0 text-ink-muted">
+              Photos follow
+            </label>
+            <div className="min-w-0 max-w-60 flex-1">
+              <Select
+                id="product-photos-follow"
+                value={followOption}
+                onChange={(event) => photos.setFollowOption(event.target.value)}
+              >
+                {linkOptions.map((option) => (
+                  <option key={option.name} value={option.name}>
+                    {option.name}
+                  </option>
+                ))}
+              </Select>
+            </div>
+          </div>
+        )}
         <input
           ref={fileInput}
           type="file"
@@ -230,21 +268,93 @@ export function ProductPhotosCard({ photos }: { photos: ProductPhotosState }) {
                       Use as thumbnail
                     </Button>
                   )}
-                  <Button
-                    type="button"
-                    variant="secondary"
-                    size="icon-sm"
-                    aria-label={`Remove photo ${openIndex + 1}`}
-                    data-photo="remove"
-                    className="text-danger"
-                    onClick={() => {
-                      focusNext.current =
-                        open.savedId === undefined ? openTile : '[data-photo="undo"]';
-                      photos.removePhoto(open);
-                    }}
+                  <div className="flex shrink-0 items-center gap-2">
+                    {formPhotos.length > 1 && isOpenLinked && (
+                      <>
+                        <Button
+                          type="button"
+                          variant="secondary"
+                          size="icon-sm"
+                          aria-label="Move photo left"
+                          data-photo="move-left"
+                          disabled={!canMoveOpenLeft}
+                          onClick={() => {
+                            if (openLinkedPos === 1)
+                              focusNext.current = '[data-photo="move-right"]';
+                            photos.moveOpenPhoto(-1);
+                          }}
+                        >
+                          <ArrowLeftIcon strokeWidth={2} aria-hidden="true" />
+                        </Button>
+                        <Button
+                          type="button"
+                          variant="secondary"
+                          size="icon-sm"
+                          aria-label="Move photo right"
+                          data-photo="move-right"
+                          disabled={!canMoveOpenRight}
+                          onClick={() => {
+                            if (openLinkedPos === linkedCount - 2) {
+                              focusNext.current = '[data-photo="move-left"]';
+                            }
+                            photos.moveOpenPhoto(1);
+                          }}
+                        >
+                          <ArrowRightIcon strokeWidth={2} aria-hidden="true" />
+                        </Button>
+                      </>
+                    )}
+                    <Button
+                      type="button"
+                      variant="secondary"
+                      size="icon-sm"
+                      aria-label={`Remove photo ${openIndex + 1}`}
+                      data-photo="remove"
+                      className="text-danger"
+                      onClick={() => {
+                        focusNext.current =
+                          open.savedId === undefined ? openTile : '[data-photo="undo"]';
+                        photos.removePhoto(open);
+                      }}
+                    >
+                      <Trash2Icon strokeWidth={2} aria-hidden="true" />
+                    </Button>
+                  </div>
+                </div>
+              )}
+
+              {open && !open.isRemoved && followValues.length > 0 && (
+                <div className="flex flex-col gap-2">
+                  <p className="type-caption text-ink-muted">This photo shows for</p>
+                  <div
+                    role="group"
+                    aria-label="This photo shows for"
+                    className="flex flex-wrap gap-2"
                   >
-                    <Trash2Icon strokeWidth={2} aria-hidden="true" />
-                  </Button>
+                    <Chip
+                      pressed={openTarget === "all"}
+                      onPressedChange={() => photos.selectAllForPhoto(open)}
+                    >
+                      All
+                    </Chip>
+                    {followValues.map((value) => {
+                      const selected =
+                        Array.isArray(openTarget) &&
+                        openTarget.some(
+                          (picked) => picked.trim().toLowerCase() === value.trim().toLowerCase(),
+                        );
+                      return (
+                        <Chip
+                          key={value}
+                          pressed={selected}
+                          onPressedChange={() => photos.toggleValueForPhoto(open, value)}
+                          className="h-auto! min-h-control-sm max-w-full shrink py-1 text-left whitespace-normal wrap-anywhere"
+                        >
+                          {value}
+                        </Chip>
+                      );
+                    })}
+                  </div>
                 </div>
               )}
 
@@ -258,6 +368,8 @@ export function ProductPhotosCard({ photos }: { photos: ProductPhotosState }) {
                   {formPhotos.map((photo, index) => {
                     const isOpen = photo.key === openKey;
                     const isThumbnail = photo.key === thumbnailKey;
+                    const isLinked = photos.isPhotoLinked(photo);
+                    const isDragTarget = dragOverKey === photo.key;
                     return (
                       <button
                         key={photo.key}
@@ -266,14 +378,56 @@ export function ProductPhotosCard({ photos }: { photos: ProductPhotosState }) {
                         aria-checked={isOpen}
                         aria-label={photoName(photo, index, isThumbnail)}
                         tabIndex={isOpen ? 0 : -1}
+                        draggable={formPhotos.length > 1 && isLinked}
                         className="relative cursor-pointer rounded-sm"
                         onClick={() => photos.openPhoto(photo)}
+                        onDragStart={(event) => {
+                          if (!isLinked) return;
+                          draggingKey.current = photo.key;
+                          event.dataTransfer.effectAllowed = "move";
+                          event.dataTransfer.setData("text/plain", photo.key);
+                        }}
+                        onDragOver={(event) => {
+                          if (
+                            !isLinked ||
+                            !draggingKey.current ||
+                            draggingKey.current === photo.key
+                          ) {
+                            return;
+                          }
+                          event.preventDefault();
+                          event.stopPropagation();
+                          event.dataTransfer.dropEffect = "move";
+                          setDragOverKey(photo.key);
+                        }}
+                        onDragLeave={() => {
+                          if (dragOverKey === photo.key) setDragOverKey(null);
+                        }}
+                        onDrop={(event) => {
+                          if (!isLinked || !draggingKey.current) return;
+                          event.preventDefault();
+                          event.stopPropagation();
+                          const fromIndex = formPhotos.findIndex(
+                            (candidate) => candidate.key === draggingKey.current,
+                          );
+                          draggingKey.current = null;
+                          setDragOverKey(null);
+                          if (fromIndex !== -1 && fromIndex !== index) {
+                            photos.movePhoto(fromIndex, index);
+                          }
+                        }}
+                        onDragEnd={() => {
+                          draggingKey.current = null;
+                          setDragOverKey(null);
+                        }}
                       >
                         <PhotoTile
                           src={photo.src}
                           className={cn(
                             "w-full rounded-sm transition-opacity duration-150",
                             isOpen && "ring-2 ring-primary",
+                            isDragTarget &&
+                              "ring-2 ring-primary ring-offset-2 ring-offset-surface-raised",
                             photo.isRemoved && "opacity-40",
                           )}
                         />
@@ -310,6 +464,9 @@ export function ProductPhotosCard({ photos }: { photos: ProductPhotosState }) {
                   </button>
                 )}
               </div>
+              {missingPhotoNote && (
+                <p className="type-caption text-ink-muted">{missingPhotoNote}</p>
+              )}
             </div>
           </div>
         )}

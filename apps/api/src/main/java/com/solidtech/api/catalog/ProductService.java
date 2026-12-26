@@ -47,7 +47,8 @@ public class ProductService {
             BigDecimal price,
             int stockOnHand,
             boolean isActive,
-            List<VariantOptionSelectionView> optionValues) {}
+            List<VariantOptionSelectionView> optionValues,
+            List<Long> photoIds) {}
 
     public record ProductSummaryView(
             Long id,
@@ -742,7 +743,9 @@ public class ProductService {
         }
 
         record PendingVariantLinks(
-                ProductVariant variant, ProductVariantRules.NormalizedVariant planVariant) {}
+                ProductVariant variant,
+                ProductVariantRules.NormalizedVariant planVariant,
+                Long sourceVariantId) {}
 
         Set<Long> keptVariantIds = new HashSet<>();
         List<ProductVariant> variantsToSave = new ArrayList<>();
@@ -871,7 +874,12 @@ public class ProductService {
                         new ProductVariant(productId, normalizedVariant.price(), inheritedCost);
                 created.setActive(nextActive);
                 variantsToSave.add(created);
-                newVariants.add(new PendingVariantLinks(created, normalizedVariant));
+                Long sourceVariantId =
+                        sourceVariant != null
+                                ? sourceVariant.getId()
+                                : archivedBase != null ? archivedBase.getId() : null;
+                newVariants.add(
+                        new PendingVariantLinks(created, normalizedVariant, sourceVariantId));
             }
         }
 
@@ -895,6 +903,7 @@ public class ProductService {
                     new ArrayList<>(
                             promotedLinksToSave.size() + newVariants.size() * savedOptions.size());
             linksToSave.addAll(promotedLinksToSave);
+            Map<Long, List<Long>> copiedPhotoTargetsBySource = new HashMap<>();
             for (PendingVariantLinks pending : newVariants) {
                 Long variantId = pending.variant().getId();
                 for (int optIdx = 0; optIdx < savedOptions.size(); optIdx++) {
@@ -906,8 +915,15 @@ public class ProductService {
                     linksToSave.add(
                             new VariantOptionValue(variantId, option.getId(), value.getId()));
                 }
+                if (pending.sourceVariantId() != null) {
+                    copiedPhotoTargetsBySource
+                            .computeIfAbsent(
+                                    pending.sourceVariantId(), ignored -> new ArrayList<>())
+                            .add(variantId);
+                }
             }
             variantOptionValueRepository.saveAll(linksToSave);
+            photoService.copyVariantPhotos(copiedPhotoTargetsBySource);
         }
         variantRepository.flush();
     }
@@ -1008,12 +1024,23 @@ public class ProductService {
                                                         option.getId(), List.of()))))
                         .toList();
 
+        Map<Long, List<Long>> photoIdsByVariant = photoService.photoIdsByVariant(variantIds);
         List<ProductVariantView> activeViews =
                 buildSortedVariantViews(
-                        activeVariants, linksByVariant, optionById, optionOrderById, valueById);
+                        activeVariants,
+                        linksByVariant,
+                        photoIdsByVariant,
+                        optionById,
+                        optionOrderById,
+                        valueById);
         List<ProductVariantView> archivedViews =
                 buildSortedVariantViews(
-                        archivedVariants, linksByVariant, optionById, optionOrderById, valueById);
+                        archivedVariants,
+                        linksByVariant,
+                        photoIdsByVariant,
+                        optionById,
+                        optionOrderById,
+                        valueById);
 
         return new StaffOptionsAndVariants(optionViews, activeViews, archivedViews);
     }
@@ -1021,6 +1048,7 @@ public class ProductService {
     private List<ProductVariantView> buildSortedVariantViews(
             List<ProductVariant> variants,
             Map<Long, List<VariantOptionValue>> linksByVariant,
+            Map<Long, List<Long>> photoIdsByVariant,
             Map<Long, ProductOption> optionById,
             Map<Long, Integer> optionOrderById,
             Map<Long, OptionValue> valueById) {
@@ -1056,7 +1084,11 @@ public class ProductService {
             }
             sortable.add(
                     new SortableVariant(
-                            toVariantView(variant, List.copyOf(selections)), orderedValues));
+                            toVariantView(
+                                    variant,
+                                    List.copyOf(selections),
+                                    photoIdsByVariant.getOrDefault(variant.getId(), List.of())),
+                            orderedValues));
         }
 
         sortable.sort((a, b) -> {
@@ -1093,7 +1125,7 @@ public class ProductService {
         if (links.isEmpty()) {
             List<ProductVariantView> views =
                     activeVariants.stream()
-                            .map(variant -> toVariantView(variant, List.of()))
+                            .map(variant -> toVariantView(variant, List.of(), List.of()))
                             .toList();
             return new ActiveOptionsAndVariants(List.of(), views);
         }
@@ -1183,7 +1215,8 @@ public class ProductService {
             }
             sortable.add(
                     new SortableVariant(
-                            toVariantView(variant, List.copyOf(selections)), orderedValues));
+                            toVariantView(variant, List.copyOf(selections), List.of()),
+                            orderedValues));
         }
 
         sortable.sort((a, b) -> {
@@ -1524,13 +1557,16 @@ public class ProductService {
     }
 
     private static ProductVariantView toVariantView(
-            ProductVariant variant, List<VariantOptionSelectionView> optionValues) {
+            ProductVariant variant,
+            List<VariantOptionSelectionView> optionValues,
+            List<Long> photoIds) {
         return new ProductVariantView(
                 variant.getId(),
                 variant.getPrice(),
                 variant.getStockOnHand(),
                 variant.isActive(),
-                optionValues);
+                optionValues,
+                photoIds);
     }
 
     private ProductDetailView toDetailView(

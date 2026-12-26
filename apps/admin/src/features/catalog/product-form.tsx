@@ -72,10 +72,15 @@ import {
   type VariantRowDraft,
 } from "@/features/catalog/product-options-editor";
 import { ProductPhotosCard } from "@/features/catalog/product-photos-card";
-import { hasPhotoChanges, type PhotoChanges } from "@/features/catalog/save-photos";
+import {
+  hasPhotoChanges,
+  type PhotoChanges,
+  type SavedVariantForPhotos,
+} from "@/features/catalog/save-photos";
 import { savePhotosInBackground } from "@/features/catalog/save-photos-in-background";
 import { slugPreview } from "@/features/catalog/slug-preview";
 import { useProductPhotos } from "@/features/catalog/use-product-photos";
+import type { VariantPhotoSnapshot } from "@/features/catalog/variant-photo-links";
 import { useMediaQuery } from "@/lib/use-media-query";
 import { cn } from "@/lib/utils";
 
@@ -189,10 +194,11 @@ function useSavePhotos() {
   const queryClient = useQueryClient();
   const navigate = useNavigate();
 
-  return (productId: number, changes: PhotoChanges) =>
+  return (productId: number, changes: PhotoChanges, variants: SavedVariantForPhotos[]) =>
     void savePhotosInBackground({
       productId,
       changes,
+      variants,
       queryClient,
       openProduct: () =>
         void navigate({ to: "/products/$id/edit", params: { id: String(productId) } }),
@@ -258,7 +264,14 @@ export function CreateProductPage() {
               variants: payload.variants,
             },
           })
-          .then((created) => savePhotos(created.id, photoChanges), onError);
+          .then(
+            (created) =>
+              savePhotos(created.id, photoChanges, [
+                ...created.variants,
+                ...created.archivedVariants,
+              ]),
+            onError,
+          );
       }}
     />
   );
@@ -402,23 +415,60 @@ export function EditProductPage({
               variants: payload.variants,
             },
           })
-          .then(() => savePhotos(productId, photoChanges), onError);
+          .then(
+            (updated) =>
+              savePhotos(productId, photoChanges, [
+                ...updated.variants,
+                ...updated.archivedVariants,
+              ]),
+            onError,
+          );
       }}
     />
   );
 }
 
-type ProductPhotos = Pick<ProductDetail, "photos" | "thumbnailPhotoId">;
-type ProductDetails = Omit<ProductDetail, keyof ProductPhotos>;
+type ProductPhotos = Pick<ProductDetail, "photos" | "thumbnailPhotoId"> & {
+  variants: VariantPhotoSnapshot[];
+};
+type ProductDetailsVariant = Omit<ProductDetail["variants"][number], "photoIds">;
+type ProductDetails = Omit<
+  ProductDetail,
+  "photos" | "thumbnailPhotoId" | "variants" | "archivedVariants"
+> & {
+  variants: ProductDetailsVariant[];
+  archivedVariants: ProductDetailsVariant[];
+};
 
-const selectProductPhotos = ({ photos, thumbnailPhotoId }: ProductDetail): ProductPhotos => ({
+const selectProductPhotos = ({
   photos,
   thumbnailPhotoId,
+  variants,
+  archivedVariants,
+}: ProductDetail): ProductPhotos => ({
+  photos,
+  thumbnailPhotoId,
+  variants: [...variants, ...archivedVariants].map(({ id, isActive, optionValues, photoIds }) => ({
+    id,
+    isActive,
+    optionValues,
+    photoIds,
+  })),
 });
 
 function selectProductDetails(product: ProductDetail): ProductDetails {
-  const { photos: _photos, thumbnailPhotoId: _thumbnailPhotoId, ...details } = product;
-  return details;
+  const {
+    photos: _photos,
+    thumbnailPhotoId: _thumbnailPhotoId,
+    variants,
+    archivedVariants,
+    ...details
+  } = product;
+  return {
+    ...details,
+    variants: variants.map(({ photoIds: _photoIds, ...variant }) => variant),
+    archivedVariants: archivedVariants.map(({ photoIds: _photoIds, ...variant }) => variant),
+  };
 }
 
 interface ProductSubmitPayload {
@@ -549,12 +599,17 @@ function ProductFormLayout({
   const [summary, setSummary] = useState<{ items?: ErrorSummaryItem[]; notice?: ProblemNotice }>(
     {},
   );
-  const photos = useProductPhotos(savedPhotos?.photos ?? [], savedPhotos?.thumbnailPhotoId);
-  // A photo still being cropped isn't in the changes yet, so saving waits for it.
-  const isPreparingPhotos = photos.preparingCount > 0;
   const nextOptionId = useRef(1);
   const [options, setOptions] = useState<OptionDraft[]>(() => hydrateOptions(product));
   const [variantRows, setVariantRows] = useState<VariantRowDraft[]>(() => hydrateVariants(product));
+  const photos = useProductPhotos(
+    savedPhotos?.photos ?? [],
+    savedPhotos?.thumbnailPhotoId,
+    options,
+    savedPhotos?.variants ?? [],
+  );
+  // A photo still being cropped isn't in the changes yet, so saving waits for it.
+  const isPreparingPhotos = photos.preparingCount > 0;
   const lastVariantRowsRef = useRef<VariantRowDraft[]>(variantRows);
   const [optionsCardError, setOptionsCardError] = useState<string | undefined>(undefined);
   const [optionErrors, setOptionErrors] = useState<Record<number, string>>({});
@@ -663,6 +718,7 @@ function ProductFormLayout({
     () => draftKey(hydrateOptions(product), hydrateVariants(product)),
     [product],
   );
+  const savedOptionsKey = useMemo(() => optionsKey(hydrateOptions(product)), [product]);
   const hasChanges =
     form.formState.isDirty ||
     draftKey(options, variantRows) !== savedDraft ||
@@ -929,6 +985,20 @@ function ProductFormLayout({
 
     const trimmedDescription = values.description.trim();
     const trimmedFee = values.flatDeliveryFee.trim();
+    const optionsChanged = optionsKey(options) !== savedOptionsKey;
+    const hasSavedVariantPhotos = (savedPhotos?.variants ?? []).some(
+      (variant) => variant.photoIds.length > 0,
+    );
+    const hasLinkedPhotos =
+      photos.currentVariantLinks !== undefined &&
+      (hasSavedVariantPhotos ||
+        Object.values(photos.currentVariantLinks.targetsByKey).some(
+          (target) => target === "all" || (Array.isArray(target) && target.length > 0),
+        ));
+    const submittedPhotoChanges: PhotoChanges =
+      !photos.changes.variantLinks && optionsChanged && hasLinkedPhotos
+        ? { ...photos.changes, variantLinks: photos.currentVariantLinks }
+        : photos.changes;
     onSubmit(
       {
         name: values.name.trim(),
@@ -958,7 +1028,7 @@ function ProductFormLayout({
           ...(isEditing ? { archived: Boolean(row.isArchived) } : {}),
         })),
       },
-      photos.changes,
+      submittedPhotoChanges,
       handleSaveError,
     );
   });
@@ -1405,6 +1475,13 @@ function ProductLoadCallout({ title, description }: { title: string; description
         </CalloutActions>
       </Callout>
     </div>
+  );
+}
+
+/** What the options say, to tell whether option names or values changed (ignoring prices/archive). */
+function optionsKey(options: OptionDraft[]): string {
+  return JSON.stringify(
+    options.map((opt) => [opt.name.trim(), opt.values.map((val) => val.trim())]),
   );
 }
 
