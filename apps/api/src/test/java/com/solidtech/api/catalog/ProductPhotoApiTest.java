@@ -516,6 +516,16 @@ class ProductPhotoApiTest {
                 setVariantPhotos(productId, "{ \"variants\": [null] }"),
                 HttpStatus.BAD_REQUEST,
                 "VALIDATION_FAILED");
+
+        assertProblem(
+                setVariantPhotos(
+                        productId,
+                        """
+                        { "variants": [{ "variantId": %d, "photoIds": [null] }] }
+                        """
+                                .formatted(ownVariant)),
+                HttpStatus.BAD_REQUEST,
+                "VALIDATION_FAILED");
     }
 
     @Test

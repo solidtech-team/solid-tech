@@ -1262,6 +1262,346 @@ describe("photos in the product form", () => {
     expect(canSave()).toBe(false);
   });
 
+  test("pressing a value chip locks Photos follow when a Color option is added or renamed", async () => {
+    // Case 1: New product with Length (1m, 2m), press 1m, then add Color (Black).
+    createAnswer = () =>
+      Response.json(
+        {
+          ...savedProduct,
+          options: [
+            {
+              id: 1,
+              name: "Length",
+              position: 0,
+              values: [
+                { id: 101, value: "1m", position: 0 },
+                { id: 102, value: "2m", position: 1 },
+              ],
+            },
+            {
+              id: 2,
+              name: "Color",
+              position: 1,
+              values: [{ id: 201, value: "Black", position: 0 }],
+            },
+          ],
+          variants: [
+            {
+              id: 10,
+              price: "25.00",
+              stockOnHand: 0,
+              isActive: true,
+              optionValues: [
+                { optionId: 1, optionName: "Length", optionValueId: 101, value: "1m" },
+                { optionId: 2, optionName: "Color", optionValueId: 201, value: "Black" },
+              ],
+              photoIds: [],
+            },
+            {
+              id: 11,
+              price: "25.00",
+              stockOnHand: 0,
+              isActive: true,
+              optionValues: [
+                { optionId: 1, optionName: "Length", optionValueId: 102, value: "2m" },
+                { optionId: 2, optionName: "Color", optionValueId: 201, value: "Black" },
+              ],
+              photoIds: [],
+            },
+          ],
+        },
+        { status: 201 },
+      );
+
+    await openPage("/products/new");
+    await fill("product-name", "USB-C Cable");
+    await fill("product-category", "1");
+    await act(async () => button("Add option")!.click());
+    await fill("product-option-name-0", "Length");
+    await fill("product-option-value-0", "1m");
+    await act(async () => button("Add value")!.click());
+    await fill("product-option-value-0", "2m");
+    await act(async () => button("Add value")!.click());
+    await fill("product-variant-price-0", "25.00");
+    await fill("product-variant-price-1", "25.00");
+
+    await pickPhoto();
+    await act(async () => button("1m")!.click());
+    expect(button("1m")?.getAttribute("aria-pressed")).toBe("true");
+
+    // Add option Color with Black: Photos follow must stay Length and 1m must stay pressed.
+    await act(async () => button("Add option")!.click());
+    await fill("product-option-name-1", "Color");
+    const addValueButtons = () =>
+      [...document.querySelectorAll("button")].filter((el) => el.textContent === "Add value");
+    await fill("product-option-value-1", "Black");
+    await act(async () => addValueButtons()[1]!.click());
+    await fill("product-variant-price-0", "25.00");
+    await fill("product-variant-price-1", "25.00");
+
+    expect(document.querySelector<HTMLSelectElement>("#product-photos-follow")?.value).toBe(
+      "Length",
+    );
+    expect(button("1m")?.getAttribute("aria-pressed")).toBe("true");
+
+    await save();
+    await settled(() =>
+      expect(changes).toEqual([
+        "POST /products",
+        "POST /products/7/photos",
+        "PUT /products/7/thumbnail",
+        "PUT /products/7/variant-photos",
+      ]),
+    );
+    expect(variantPhotosBody).toEqual({
+      variants: [
+        { variantId: 10, photoIds: [51] },
+        { variantId: 11, photoIds: [] },
+      ],
+    });
+
+    // Case 2: Unsaved Length and Color, press Black, then rename Color to Finish.
+    unmount();
+    await openPage("/products/new");
+    await fill("product-name", "USB-C Cable 2");
+    await fill("product-category", "1");
+    await act(async () => button("Add option")!.click());
+    await fill("product-option-name-0", "Length");
+    await fill("product-option-value-0", "1m");
+    await act(async () => addValueButtons()[0]!.click());
+    await act(async () => button("Add option")!.click());
+    await fill("product-option-name-1", "Color");
+    await fill("product-option-value-1", "Black");
+    await act(async () => addValueButtons()[1]!.click());
+    await fill("product-option-value-1", "White");
+    await act(async () => addValueButtons()[1]!.click());
+
+    await pickPhoto();
+    expect(document.querySelector<HTMLSelectElement>("#product-photos-follow")?.value).toBe(
+      "Color",
+    );
+    await act(async () => button("Black")!.click());
+    expect(button("Black")?.getAttribute("aria-pressed")).toBe("true");
+
+    await fill("product-option-name-1", "Finish");
+    expect(document.querySelector<HTMLSelectElement>("#product-photos-follow")?.value).toBe(
+      "Finish",
+    );
+    expect(button("Black")?.getAttribute("aria-pressed")).toBe("true");
+  });
+
+  test("following a newly added option keeps the saved photo order", async () => {
+    product = {
+      ...savedProduct,
+      photos: [
+        { id: 7, url: "/media/7.webp", smallUrl: "/media/7-640.webp" },
+        { id: 8, url: "/media/8.webp", smallUrl: "/media/8-640.webp" },
+        { id: 9, url: "/media/9.webp", smallUrl: "/media/9-640.webp" },
+      ],
+      thumbnailPhotoId: 9,
+      options: [
+        {
+          id: 1,
+          name: "Color",
+          position: 0,
+          values: [
+            { id: 101, value: "Black", position: 0 },
+            { id: 102, value: "White", position: 1 },
+          ],
+        },
+      ],
+      variants: [
+        {
+          id: 10,
+          price: "25.00",
+          stockOnHand: 0,
+          isActive: true,
+          optionValues: [{ optionId: 1, optionName: "Color", optionValueId: 101, value: "Black" }],
+          photoIds: [9, 7, 8],
+        },
+        {
+          id: 11,
+          price: "25.00",
+          stockOnHand: 0,
+          isActive: true,
+          optionValues: [{ optionId: 1, optionName: "Color", optionValueId: 102, value: "White" }],
+          photoIds: [9, 7, 8],
+        },
+      ],
+      archivedVariants: [],
+    };
+    updateAnswer = () =>
+      Promise.resolve(
+        Response.json({
+          ...product,
+          options: [
+            ...product.options,
+            {
+              id: 2,
+              name: "Length",
+              position: 1,
+              values: [{ id: 201, value: "1m", position: 0 }],
+            },
+          ],
+          variants: [
+            {
+              id: 10,
+              price: "25.00",
+              stockOnHand: 0,
+              isActive: true,
+              optionValues: [
+                { optionId: 1, optionName: "Color", optionValueId: 101, value: "Black" },
+                { optionId: 2, optionName: "Length", optionValueId: 201, value: "1m" },
+              ],
+              photoIds: [9, 7, 8],
+            },
+            {
+              id: 11,
+              price: "25.00",
+              stockOnHand: 0,
+              isActive: true,
+              optionValues: [
+                { optionId: 1, optionName: "Color", optionValueId: 102, value: "White" },
+                { optionId: 2, optionName: "Length", optionValueId: 201, value: "1m" },
+              ],
+              photoIds: [9, 7, 8],
+            },
+          ],
+        }),
+      );
+
+    await openPage("/products/7/edit");
+    await act(async () => button("Add option")!.click());
+    await fill("product-option-name-1", "Length");
+    const addValueButtons = () =>
+      [...document.querySelectorAll("button")].filter((el) => el.textContent === "Add value");
+    await fill("product-option-value-1", "1m");
+    await act(async () => addValueButtons()[1]!.click());
+    await fill("product-variant-price-0", "25.00");
+    await fill("product-variant-price-1", "25.00");
+
+    // Switch Photos follow to the newly added Length option and save: order stays [9, 7, 8].
+    await fill("product-photos-follow", "Length");
+    await save();
+
+    await settled(() =>
+      expect(changes).toEqual(["PATCH /products/7", "PUT /products/7/variant-photos"]),
+    );
+    expect(variantPhotosBody).toEqual({
+      variants: [
+        { variantId: 10, photoIds: [9, 7, 8] },
+        { variantId: 11, photoIds: [9, 7, 8] },
+      ],
+    });
+  });
+
+  test("changing only a variant price sends PATCH and does not rewrite photo links", async () => {
+    product = {
+      ...savedProduct,
+      variants: [{ ...savedProduct.variants[0]!, photoIds: [50] }],
+      archivedVariants: [],
+    };
+
+    const router = await openPage("/products/7/edit");
+    await fill("product-variant-price-0", "29.00");
+    await save();
+
+    await settled(() => expect(router.state.location.pathname).toBe("/products"));
+    await act(() => new Promise((resolve) => setTimeout(resolve, 50)));
+    expect(changes).toEqual(["PATCH /products/7"]);
+    expect(variantPhotosBody).toBeUndefined();
+  });
+
+  test("adding back an archived color keeps an All photo on All and links both photos to that color", async () => {
+    const blackVariant = {
+      id: 10,
+      price: "25.00",
+      stockOnHand: 2,
+      isActive: true,
+      optionValues: [{ optionId: 1, optionName: "Color", optionValueId: 101, value: "Black" }],
+      photoIds: [50],
+    };
+    const whiteVariant = {
+      id: 11,
+      price: "25.00",
+      stockOnHand: 1,
+      isActive: true,
+      optionValues: [{ optionId: 1, optionName: "Color", optionValueId: 102, value: "White" }],
+      photoIds: [50],
+    };
+    const archivedRedVariant = {
+      id: 12,
+      price: "25.00",
+      stockOnHand: 0,
+      isActive: false,
+      optionValues: [{ optionId: 1, optionName: "Color", optionValueId: 103, value: "Red" }],
+      photoIds: [51],
+    };
+    product = {
+      ...savedProduct,
+      photos: [
+        { id: 50, url: "/media/50.webp", smallUrl: "/media/50-640.webp" },
+        { id: 51, url: "/media/51.webp", smallUrl: "/media/51-640.webp" },
+      ],
+      thumbnailPhotoId: 50,
+      options: [
+        {
+          id: 1,
+          name: "Color",
+          position: 0,
+          values: [
+            { id: 101, value: "Black", position: 0 },
+            { id: 102, value: "White", position: 1 },
+          ],
+        },
+      ],
+      variants: [blackVariant, whiteVariant],
+      archivedVariants: [archivedRedVariant],
+    };
+    updateAnswer = () =>
+      Promise.resolve(
+        Response.json({
+          ...product,
+          options: [
+            {
+              id: 1,
+              name: "Color",
+              position: 0,
+              values: [
+                { id: 101, value: "Black", position: 0 },
+                { id: 102, value: "White", position: 1 },
+                { id: 103, value: "Red", position: 2 },
+              ],
+            },
+          ],
+          variants: [blackVariant, whiteVariant, { ...archivedRedVariant, isActive: true }],
+          archivedVariants: [],
+        }),
+      );
+
+    await openPage("/products/7/edit");
+    expect(button("All")?.getAttribute("aria-pressed")).toBe("true");
+
+    await fill("product-option-value-0", "Red");
+    await act(async () => button("Add value")!.click());
+    await fill("product-variant-price-2", "25.00");
+
+    // Photo 50 stays All, and photo 51 is restored on Red.
+    expect(button("All")?.getAttribute("aria-pressed")).toBe("true");
+
+    await save();
+    await settled(() =>
+      expect(changes).toEqual(["PATCH /products/7", "PUT /products/7/variant-photos"]),
+    );
+    expect(variantPhotosBody).toEqual({
+      variants: [
+        { variantId: 10, photoIds: [50] },
+        { variantId: 11, photoIds: [50] },
+        { variantId: 12, photoIds: [50, 51] },
+      ],
+    });
+  });
+
   test("a photo picked for one product doesn't follow the admin to another", async () => {
     const router = await openPage("/products/7/edit");
     const open = async (id: string, name: string) => {

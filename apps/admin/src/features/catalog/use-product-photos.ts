@@ -124,8 +124,8 @@ export function useProductPhotos(
   );
 
   const orderedSavedPhotos = useMemo(
-    () => orderSavedPhotos(savedPhotos, savedVariants, linkOptions, followOption),
-    [savedPhotos, savedVariants, linkOptions, followOption],
+    () => orderSavedPhotos(savedPhotos, savedVariants, linkOptions, inferredFollowOption),
+    [savedPhotos, savedVariants, linkOptions, inferredFollowOption],
   );
 
   const basePhotos: FormPhoto[] = [
@@ -289,6 +289,7 @@ export function useProductPhotos(
   const toggleValueForPhoto = (photo: FormPhoto, value: string) => {
     const current = targetsByKey[photo.key] ?? [];
     const next = computeToggledValue(current, value, followValues);
+    setPickedFollowOptionKey(activeBucketKey);
     setPickedTargetsByOption((existing) => ({
       ...existing,
       [activeBucketKey]: { ...existing[activeBucketKey], [photo.key]: next },

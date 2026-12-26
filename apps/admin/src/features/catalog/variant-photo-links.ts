@@ -240,9 +240,10 @@ export function inferPhotoTargets(
       ? effectiveInFormVariants(variants, ready, option?.name)
       : sourceVariantsOf(variants);
 
+  const activeSource = sourceVariantsOf(source);
   const savedOptionValueKeys = new Set<string>();
   if (option) {
-    for (const variant of source) {
+    for (const variant of activeSource) {
       const value = variantValueFor(variant, option.name);
       if (value !== undefined) savedOptionValueKeys.add(keyOf(value));
     }
@@ -266,7 +267,10 @@ export function inferPhotoTargets(
         if (value !== undefined) linkedKeys.add(keyOf(value));
       }
       const matchedValues = option.values.filter((value) => linkedKeys.has(keyOf(value)));
-      if (savedOptionValueKeys.size >= 2 && linked.length === source.length) {
+      if (
+        savedOptionValueKeys.size >= 2 &&
+        activeSource.every((variant) => variant.photoIds.includes(photoId))
+      ) {
         result[photoId] = "all";
         continue;
       }

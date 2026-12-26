@@ -686,24 +686,33 @@ describe("linking photos to option values", () => {
   });
 
   test("switching 'Photos follow' to another option and back restores the original picks without dirtying Save", async () => {
-    await renderForm(savedPhotos(2), 1, colorAndLength, colorLengthVariants);
+    const variantsWithSharedAll: VariantPhotoSnapshot[] = colorLengthVariants.map((variant) => ({
+      ...variant,
+      photoIds: [...variant.photoIds, 3],
+    }));
+    await renderForm(savedPhotos(3), 1, colorAndLength, variantsWithSharedAll);
 
     const select = document.querySelector<HTMLSelectElement>("#product-photos-follow")!;
     expect(select.value).toBe("Color");
     expect(button("Black")?.getAttribute("aria-pressed")).toBe("true");
     expect(changes.variantLinks).toBeUndefined();
 
-    // Switch to Length and pick 1m for photo 1.
+    // Switch to Length: photo 1 (Black) clears, saved photo 3 (All) stays All.
     await act(async () => {
       select.value = "Length";
       select.dispatchEvent(new Event("change", { bubbles: true }));
     });
     expect(button("1m")?.getAttribute("aria-pressed")).toBe("false");
+    await click(tiles()[2]);
+    expect(button("All")?.getAttribute("aria-pressed")).toBe("true");
+
+    // Pick 1m for photo 1 under Length.
+    await click(tiles()[0]);
     await click(button("1m"));
     expect(button("1m")?.getAttribute("aria-pressed")).toBe("true");
     expect(changes.variantLinks?.followOption).toBe("Length");
 
-    // Switch back to Color: original Black/White picks return and Save turns back off.
+    // Switch back to Color: original Black/White/All picks return and Save turns back off.
     await act(async () => {
       select.value = "Color";
       select.dispatchEvent(new Event("change", { bubbles: true }));
@@ -718,5 +727,19 @@ describe("linking photos to option values", () => {
       select.dispatchEvent(new Event("change", { bubbles: true }));
     });
     expect(button("1m")?.getAttribute("aria-pressed")).toBe("true");
+
+    // A newly added photo narrowed under Length starts empty (unpicked) when switching to Color.
+    await pick("extra.jpg");
+    expect(button("All")?.getAttribute("aria-pressed")).toBe("true");
+    await click(button("2m"));
+    expect(button("2m")?.getAttribute("aria-pressed")).toBe("true");
+
+    await act(async () => {
+      select.value = "Color";
+      select.dispatchEvent(new Event("change", { bubbles: true }));
+    });
+    expect(button("All")?.getAttribute("aria-pressed")).toBe("false");
+    expect(button("Black")?.getAttribute("aria-pressed")).toBe("false");
+    expect(button("White")?.getAttribute("aria-pressed")).toBe("false");
   });
 });

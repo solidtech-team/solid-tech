@@ -718,6 +718,7 @@ function ProductFormLayout({
     () => draftKey(hydrateOptions(product), hydrateVariants(product)),
     [product],
   );
+  const savedOptionsKey = useMemo(() => optionsKey(hydrateOptions(product)), [product]);
   const hasChanges =
     form.formState.isDirty ||
     draftKey(options, variantRows) !== savedDraft ||
@@ -984,7 +985,7 @@ function ProductFormLayout({
 
     const trimmedDescription = values.description.trim();
     const trimmedFee = values.flatDeliveryFee.trim();
-    const optionsOrVariantsChanged = draftKey(options, variantRows) !== savedDraft;
+    const optionsChanged = optionsKey(options) !== savedOptionsKey;
     const hasSavedVariantPhotos = (savedPhotos?.variants ?? []).some(
       (variant) => variant.photoIds.length > 0,
     );
@@ -995,7 +996,7 @@ function ProductFormLayout({
           (target) => target === "all" || (Array.isArray(target) && target.length > 0),
         ));
     const submittedPhotoChanges: PhotoChanges =
-      !photos.changes.variantLinks && optionsOrVariantsChanged && hasLinkedPhotos
+      !photos.changes.variantLinks && optionsChanged && hasLinkedPhotos
         ? { ...photos.changes, variantLinks: photos.currentVariantLinks }
         : photos.changes;
     onSubmit(
@@ -1474,6 +1475,13 @@ function ProductLoadCallout({ title, description }: { title: string; description
         </CalloutActions>
       </Callout>
     </div>
+  );
+}
+
+/** What the options say, to tell whether option names or values changed (ignoring prices/archive). */
+function optionsKey(options: OptionDraft[]): string {
+  return JSON.stringify(
+    options.map((opt) => [opt.name.trim(), opt.values.map((val) => val.trim())]),
   );
 }
 

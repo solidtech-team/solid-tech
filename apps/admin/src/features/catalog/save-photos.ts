@@ -5,6 +5,7 @@ import {
   removeProductPhoto,
   setProductThumbnail,
   setProductVariantPhotos,
+  type VariantPhotoLinksInput,
 } from "@solid-tech/api-client";
 import type { FormPhoto } from "@/features/catalog/use-product-photos";
 import {
@@ -23,6 +24,8 @@ export interface PendingVariantPhotoLinks {
   followOption?: string;
   /** The form's option combinations, so variants outside the form keep their existing links. */
   formOptions: PhotoLinkOption[];
+  /** Set once the other photos' links are sent: a retry only adds these photos. */
+  keysToAdd?: string[];
 }
 
 export interface SavedVariantForPhotos {
@@ -141,6 +144,9 @@ export async function savePhotos(
       const target = left.variantLinks?.targetsByKey[entry.key];
       return target === "all" || (Array.isArray(target) && target.length > 0);
     });
+    const keysWithoutId = left.variantLinks.orderedPhotos
+      .filter((entry) => entry.savedId === undefined)
+      .map((entry) => entry.key);
     const hasAnySavedPhoto = left.variantLinks.orderedPhotos.some(
       (entry) => entry.savedId !== undefined,
     );
@@ -153,10 +159,13 @@ export async function savePhotos(
           savedVariants,
           left.variantLinks!.formOptions,
         );
-        await setProductVariantPhotos(productId, { variants });
-        if (!missingUpload) {
-          left.variantLinks = undefined;
-        }
+        await setProductVariantPhotos(productId, {
+          variants: left.variantLinks!.keysToAdd
+            ? await addToCurrentLinks(productId, variants, left.variantLinks!)
+            : variants,
+        });
+        if (missingUpload) left.variantLinks!.keysToAdd = keysWithoutId;
+        else left.variantLinks = undefined;
       };
       try {
         await sendVariantLinks();
@@ -183,6 +192,8 @@ export async function savePhotos(
           lastError = error;
         }
       }
+    } else {
+      left.variantLinks.keysToAdd = keysWithoutId;
     }
   }
 
@@ -211,4 +222,33 @@ async function isSameFile(one: Blob, other: Blob): Promise<boolean> {
   if (one.size !== other.size) return false;
   const otherBytes = new Uint8Array(await other.arrayBuffer());
   return new Uint8Array(await one.arrayBuffer()).every((byte, index) => byte === otherBytes[index]);
+}
+
+/**
+ * Adds the photos that were still missing to the variants' links as they are now, in the place
+ * they were given.
+ */
+async function addToCurrentLinks(
+  productId: number,
+  picked: VariantPhotoLinksInput[],
+  { orderedPhotos, keysToAdd }: PendingVariantPhotoLinks,
+): Promise<VariantPhotoLinksInput[]> {
+  const product = await getStaffProduct(productId);
+  const current = new Map(
+    [...product.variants, ...product.archivedVariants].map(({ id, photoIds }) => [id, photoIds]),
+  );
+  const order = orderedPhotos.map((photo) => photo.savedId);
+  const idsToAdd = new Set(
+    orderedPhotos.filter((photo) => keysToAdd?.includes(photo.key)).map((photo) => photo.savedId),
+  );
+  return picked.map(({ variantId, photoIds }) => {
+    const result = [...(current.get(variantId) ?? [])];
+    photoIds.forEach((photoId) => {
+      if (!idsToAdd.has(photoId) || result.includes(photoId)) return;
+      const after = new Set(order.slice(order.indexOf(photoId) + 1));
+      const place = result.findIndex((id) => after.has(id));
+      result.splice(place === -1 ? result.length : place, 0, photoId);
+    });
+    return { variantId, photoIds: result };
+  });
 }

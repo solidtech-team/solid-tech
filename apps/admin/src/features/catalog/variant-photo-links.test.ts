@@ -252,6 +252,37 @@ describe("variant-photo-links", () => {
         "Color",
       ),
     ).toEqual({ 50: ["Black"], 51: ["White"] });
+
+    // When an archived color (Red) with its own photo comes back alongside two active colors that
+    // share an All photo, the All photo stays "all" and Red's own photo stays on Red.
+    const archivedRedReturns: VariantPhotoSnapshot[] = [
+      {
+        id: 10,
+        isActive: true,
+        optionValues: [{ optionName: "Color", value: "Black" }],
+        photoIds: [50],
+      },
+      {
+        id: 11,
+        isActive: true,
+        optionValues: [{ optionName: "Color", value: "White" }],
+        photoIds: [50],
+      },
+      {
+        id: 12,
+        isActive: false,
+        optionValues: [{ optionName: "Color", value: "Red" }],
+        photoIds: [51],
+      },
+    ];
+    expect(
+      inferPhotoTargets(
+        [50, 51],
+        [{ name: "Color", values: ["Black", "White", "Red"] }],
+        archivedRedReturns,
+        "Color",
+      ),
+    ).toEqual({ 50: "all", 51: ["Red"] });
   });
 
   test("buildVariantPhotoPayload omits variants outside the form's options or values", () => {
@@ -401,6 +432,35 @@ describe("variant-photo-links", () => {
       "Color",
     ).map((p) => p.id);
     expect(conflictOrdered.indexOf(7)).toBeLessThan(conflictOrdered.indexOf(8));
+
+    // Active [5, 1, 2] and [2, 3] vs archived [2, 1]: active order 5 -> 1 -> 2 -> 3 wins without a
+    // cycle from the archived edge 2 -> 1.
+    const cycleGuardedOrder = orderSavedPhotos(
+      [{ id: 1 }, { id: 2 }, { id: 3 }, { id: 5 }],
+      [
+        {
+          id: 10,
+          isActive: true,
+          optionValues: [{ optionName: "Color", value: "Black" }],
+          photoIds: [5, 1, 2],
+        },
+        {
+          id: 11,
+          isActive: true,
+          optionValues: [{ optionName: "Color", value: "White" }],
+          photoIds: [2, 3],
+        },
+        {
+          id: 12,
+          isActive: false,
+          optionValues: [{ optionName: "Color", value: "Red" }],
+          photoIds: [2, 1],
+        },
+      ],
+      [{ name: "Color", values: ["Black", "White", "Red"] }],
+      "Color",
+    ).map((p) => p.id);
+    expect(cycleGuardedOrder).toEqual([5, 1, 2, 3]);
   });
 
   test("inferFollowOption only picks an option that explains the saved links", () => {
