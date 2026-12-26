@@ -1,4 +1,8 @@
-import type { ChinaOrderDetail, ChinaOrderPreviewResponse } from "@solid-tech/api-client";
+import {
+  getGetChinaOrderQueryKey,
+  type ChinaOrderDetail,
+  type ChinaOrderPreviewResponse,
+} from "@solid-tech/api-client";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import {
   createMemoryHistory,
@@ -66,8 +70,10 @@ async function flushUi() {
   }
 }
 
-function renderDetail(orderId = 7) {
-  const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+function renderDetail(
+  orderId = 7,
+  queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } }),
+) {
   const rootRoute = createRootRoute();
   const listRoute = createRoute({
     getParentRoute: () => rootRoute,
@@ -160,6 +166,59 @@ describe("ChinaOrderDetailPage and edit flow", () => {
     expect(view.container.textContent).not.toContain("Edit order");
     expect(view.container.textContent).toContain("Locked");
 
+    view.unmount();
+  });
+
+  test("reads the order again when opened, because another order may have locked its total", async () => {
+    const queryClient = new QueryClient({
+      defaultOptions: { queries: { retry: false, staleTime: 30_000 } },
+    });
+    queryClient.setQueryData(getGetChinaOrderQueryKey(7), editableOrder);
+    globalThis.fetch = vi.fn(async () =>
+      jsonResponse({ ...editableOrder, totalIncreaseLocked: true }),
+    ) as typeof fetch;
+
+    const view = renderDetail(7, queryClient);
+    await flushUi();
+
+    expect(view.container.textContent).toContain("edits can't raise its total");
+    view.unmount();
+  });
+
+  test("a cancelled order doesn't say when its lines will lock", async () => {
+    globalThis.fetch = vi.fn(async () =>
+      jsonResponse({
+        ...editableOrder,
+        status: "cancelled",
+        editable: false,
+        cancellable: false,
+      } satisfies ChinaOrderDetail),
+    ) as typeof fetch;
+
+    const view = renderDetail();
+    await flushUi();
+
+    expect(view.container.textContent).toContain("Smallwolf Mouse");
+    expect(view.container.textContent).not.toContain("costed batch");
+    view.unmount();
+  });
+
+  test("the first Save on an empty tracking number shows what is missing", async () => {
+    globalThis.fetch = vi.fn(async () => jsonResponse(editableOrder)) as typeof fetch;
+    const view = renderDetail();
+    await flushUi();
+
+    const openButton = Array.from(view.container.querySelectorAll("button")).find((button) =>
+      button.textContent?.includes("Add tracking"),
+    );
+    act(() => openButton!.click());
+    await flushUi();
+    act(() => document.querySelector<HTMLButtonElement>('form button[type="submit"]')!.click());
+    await flushUi();
+
+    expect(document.querySelector('[data-slot="error-summary"] a')?.getAttribute("href")).toBe(
+      "#china-tracking-no",
+    );
     view.unmount();
   });
 

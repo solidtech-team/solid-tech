@@ -20,6 +20,8 @@ import java.util.Map;
 import java.util.Optional;
 import java.util.concurrent.atomic.AtomicBoolean;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 import org.springframework.http.HttpStatus;
 
 /**
@@ -353,6 +355,44 @@ class ChinaOrderServiceTest {
                     assertThat(api.getCode()).isEqualTo("CHINA_ORDER_IN_BATCH");
                 });
         assertThat(locked.get()).isTrue();
+    }
+
+    // ¥686.00 at the order's rate of 6.860000 is worth exactly $100.00.
+    @ParameterizedTest
+    @CsvSource({"100.00, false", "100.10, false", "99.90, false", "100.11, true", "99.89, true"})
+    void totalIsLockedOnlyWhenTheBalanceIsMoreThanTenCentsOffTheOrdersRate(
+            BigDecimal balanceUsd, boolean locked) throws Exception {
+        ChinaOrderRepository orderRepo = mock(ChinaOrderRepository.class);
+        CnyBalanceService balanceService = mock(CnyBalanceService.class);
+        ChinaOrder order =
+                new ChinaOrder(
+                        ChinaPlatform.taobao,
+                        "TB-RATE-1",
+                        LocalDate.of(2026, 12, 20),
+                        new BigDecimal("6.860000"),
+                        null,
+                        null,
+                        1L);
+        setField(order, "id", 58L);
+        when(orderRepo.findById(58L)).thenReturn(Optional.of(order));
+        when(balanceService.currentBalance())
+                .thenReturn(
+                        new CnyBalanceService.CnyBalanceView(
+                                new BigDecimal("686.00"), balanceUsd, null));
+        ChinaOrderService service =
+                new ChinaOrderService(
+                        orderRepo,
+                        mock(ChinaOrderItemRepository.class),
+                        mock(ChinaTrackingNumberRepository.class),
+                        mock(ProductLinkRepository.class),
+                        mock(CnyTopupRepository.class),
+                        balanceService,
+                        mock(ChinaOrderBatchLookup.class),
+                        mock(ProductService.class),
+                        mock(StaffService.class),
+                        mock(EntityManager.class));
+
+        assertThat(service.preview(58L, null, List.of()).totalIncreaseLocked()).isEqualTo(locked);
     }
 
     private static void setField(Object target, String name, Object value) throws Exception {

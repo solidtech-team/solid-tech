@@ -12,6 +12,7 @@ import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.concurrent.Future;
 import java.util.concurrent.TimeUnit;
+import java.util.stream.IntStream;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -1460,6 +1461,49 @@ class ChinaOrderApiTest {
     }
 
     @Test
+    void searchFindsAnOrderAmongMoreThan200MatchingVariants() throws Exception {
+        String[] colors =
+                IntStream.rangeClosed(1, 41).mapToObj(i -> "C" + i).toArray(String[]::new);
+        Long categoryId = createCategory("Cables");
+        Long lastVariantId = null;
+        for (int product = 1; product <= 5; product++) {
+            JsonNode variants =
+                    createProductWithColors(categoryId, "Braided Cable " + product, "5.00", colors)
+                            .get("variants");
+            lastVariantId = variants.get(variants.size() - 1).get("id").asLong();
+        }
+        createTopup("2026-12-20", "500.00", "3280.00");
+        Long orderId = createSimpleOrder("taobao", "TB-MANY-1", "100.00");
+        jdbc.sql("update china_order_items set variant_id = :variantId")
+                .param("variantId", lastVariantId)
+                .update();
+
+        assertThat(mvc.get().uri(ORDERS + "?q={q}", "braided").cookie(adminSession))
+                .hasStatusOk()
+                .bodyJson()
+                .extractingPath("$.items[0].id")
+                .isEqualTo(orderId.intValue());
+    }
+
+    @Test
+    void nulCharacterReturns400ValidationFailed() throws Exception {
+        createTopup("2026-12-20", "500.00", "3280.00");
+        Long orderId = createSimpleOrder("taobao", "TB-NUL", "100.00");
+        String nul = "a\\u0000b";
+
+        assertThat(patchOrder(orderId, "TB-NUL", "100.00", nul))
+                .hasStatus(HttpStatus.BAD_REQUEST)
+                .bodyJson()
+                .extractingPath("$.code")
+                .isEqualTo("VALIDATION_FAILED");
+        assertThat(patchOrder(orderId, nul, "100.00", "Note")).hasStatus(HttpStatus.BAD_REQUEST);
+        assertThat(postTrackingStatus(orderId, "ZTO", nul)).isEqualTo(400);
+        assertThat(postTrackingStatus(orderId, nul, "79166443178899")).isEqualTo(400);
+        assertThat(mvc.get().uri(ORDERS + "?q={q}", "\u0000").cookie(adminSession))
+                .hasStatus(HttpStatus.BAD_REQUEST);
+    }
+
+    @Test
     void concurrentDuplicateTrackingNumberAddSerializesTo201And409() throws Exception {
         createTopup("2026-12-20", "500.00", "3280.00");
         Long orderId = createSimpleOrder("taobao", "TB-TRACK-CONC", "100.00");
@@ -1682,10 +1726,12 @@ class ChinaOrderApiTest {
     }
 
     @Test
-    void concurrentRaisesOfSameOrderSerializeUnderBalanceLock() throws Exception {
+    void concurrentRaisesOfTwoOrdersCannotOverdrawBalance() throws Exception {
         createTopup("2026-12-20", "100.00", "600.00");
-        Long orderId = createSimpleOrder("taobao", "TB-CONC-RAISE", "200.00");
+        Long orderA = createSimpleOrder("taobao", "TB-RAISE-A", "100.00");
+        Long orderB = createSimpleOrder("taobao", "TB-RAISE-B", "100.00");
 
+        // ¥400 is left, and each raise needs ¥300: either one fits, both don't.
         CountDownLatch ready = new CountDownLatch(2);
         CountDownLatch start = new CountDownLatch(1);
         ExecutorService pool = Executors.newFixedThreadPool(2);
@@ -1694,7 +1740,7 @@ class ChinaOrderApiTest {
                     pool.submit(() -> {
                         ready.countDown();
                         start.await(5, TimeUnit.SECONDS);
-                        return patchOrder(orderId, "TB-CONC-RAISE", "600.00", "Raise to 600")
+                        return patchOrder(orderA, "TB-RAISE-A", "400.00", "Raise")
                                 .getResponse()
                                 .getStatus();
                     });
@@ -1702,7 +1748,7 @@ class ChinaOrderApiTest {
                     pool.submit(() -> {
                         ready.countDown();
                         start.await(5, TimeUnit.SECONDS);
-                        return patchOrder(orderId, "TB-CONC-RAISE", "700.00", "Raise to 700")
+                        return patchOrder(orderB, "TB-RAISE-B", "400.00", "Raise")
                                 .getResponse()
                                 .getStatus();
                     });
@@ -1720,7 +1766,7 @@ class ChinaOrderApiTest {
                 .hasStatusOk()
                 .bodyJson()
                 .extractingPath("$.balance.cnyBalance")
-                .isEqualTo("0.00");
+                .isEqualTo("100.00");
     }
 
     private MvcTestResult patchOrder(

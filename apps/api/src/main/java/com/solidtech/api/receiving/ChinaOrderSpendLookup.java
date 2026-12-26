@@ -48,10 +48,6 @@ class ChinaOrderSpendLookup implements CnyOrderSpendLookup {
     }
 
     private static BigDecimal normalizeMoney(BigDecimal value) {
-        if (value == null) {
-            return BigDecimal.ZERO.setScale(
-                    CnyBalanceService.MONEY_SCALE, RoundingMode.UNNECESSARY);
-        }
         return value.stripTrailingZeros()
                 .setScale(CnyBalanceService.MONEY_SCALE, RoundingMode.UNNECESSARY);
     }

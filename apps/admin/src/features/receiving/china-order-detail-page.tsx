@@ -44,7 +44,8 @@ import { cn } from "@/lib/utils";
 export function ChinaOrderDetailPage({ orderId }: { orderId: number }) {
   const isValidOrderId = Number.isInteger(orderId) && orderId > 0;
   const orderQuery = useGetChinaOrder(orderId, {
-    query: { enabled: isValidOrderId },
+    // Another order or a top-up can lock this one's total, so the cached copy isn't enough.
+    query: { enabled: isValidOrderId, refetchOnMount: "always" },
   });
   const order = orderQuery.data;
 
@@ -214,7 +215,7 @@ function ChinaOrderDetailContent({ order }: { order: ChinaOrderDetail }) {
             <TableBody>
               {order.items.map((line) => (
                 <TableRow key={line.id}>
-                  <TableCell className="whitespace-normal">
+                  <TableCell className="whitespace-normal wrap-anywhere">
                     <span className="block type-label text-ink">{line.productName}</span>
                     <span className="block type-caption text-ink-muted">{line.variantLabel}</span>
                   </TableCell>
@@ -258,7 +259,7 @@ function ChinaOrderDetailContent({ order }: { order: ChinaOrderDetail }) {
           {order.items.map((line) => (
             <li key={line.id} className="flex flex-col gap-2 p-4">
               <div className="flex items-start justify-between gap-3">
-                <div className="min-w-0">
+                <div className="min-w-0 wrap-anywhere">
                   <p className="type-label text-ink">{line.productName}</p>
                   <p className="type-caption text-ink-muted">{line.variantLabel}</p>
                 </div>
@@ -290,13 +291,15 @@ function ChinaOrderDetailContent({ order }: { order: ChinaOrderDetail }) {
           ))}
         </ul>
 
-        <CardFooter className="justify-start">
-          <p className="type-body-sm text-pretty text-ink-muted">
-            {order.totalIncreaseLocked && order.editable
-              ? "A top-up or another order changed the CNY balance after this order, so edits can't raise its total. Lines and shipping lock once this order is in a costed batch."
-              : "Lines and China shipping lock once this order is in a costed batch."}
-          </p>
-        </CardFooter>
+        {order.editable && (
+          <CardFooter className="justify-start">
+            <p className="type-body-sm text-pretty text-ink-muted">
+              {order.totalIncreaseLocked
+                ? "A top-up or another order changed the CNY balance after this order, so edits can't raise its total. Lines and shipping lock once this order is in a costed batch."
+                : "Lines and China shipping lock once this order is in a costed batch."}
+            </p>
+          </CardFooter>
+        )}
       </Card>
 
       <ChinaTrackingSection order={order} />

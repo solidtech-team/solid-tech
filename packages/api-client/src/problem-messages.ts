@@ -222,7 +222,7 @@ export const problemMessages: Record<string, Message> = {
   },
   VARIANT_NOT_FOUND: {
     title: "That variant doesn't exist.",
-    description: "Refresh the page and pick another variant.",
+    description: "Pick another variant, then save again.",
   },
   CHINA_ORDER_TOTAL_LOCKED: {
     title: "This order's total can't go up.",

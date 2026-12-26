@@ -130,7 +130,7 @@ class CnyTopupServiceTest {
                 new CnyOrderSpendLookup() {
                     @Override
                     public OrderSpend totalNonCancelledSpend() {
-                        return OrderSpend.ZERO;
+                        return new OrderSpend(new BigDecimal("0.00"), new BigDecimal("0.00"));
                     }
 
                     @Override

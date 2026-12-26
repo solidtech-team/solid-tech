@@ -990,9 +990,6 @@ public class ChinaOrderService {
     }
 
     private static BigDecimal normalizeMoney(BigDecimal value) {
-        if (value == null) {
-            return ZERO_MONEY;
-        }
         return value.stripTrailingZeros()
                 .setScale(CnyBalanceService.MONEY_SCALE, RoundingMode.UNNECESSARY);
     }

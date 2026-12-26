@@ -1,11 +1,11 @@
 import type {
-  AdminVariantSearchPage,
   ChinaOrderDetail,
   ChinaOrderPreviewResponse,
   CnyTopupListResponse,
   ProductLinkList,
+  VariantSearchPage,
 } from "@solid-tech/api-client";
-import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import { onlineManager, QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import {
   createMemoryHistory,
   createRootRoute,
@@ -24,7 +24,7 @@ import {
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
-const variantsPage: AdminVariantSearchPage = {
+const variantsPage: VariantSearchPage = {
   items: [
     {
       variantId: 10,
@@ -32,9 +32,7 @@ const variantsPage: AdminVariantSearchPage = {
       productName: "Smallwolf Mouse",
       variantLabel: "Black",
       price: "25.00",
-      avgCost: "10.00",
       availableStock: 5,
-      isActive: true,
     },
   ],
   page: 0,
@@ -89,6 +87,97 @@ function setInputValue(input: HTMLInputElement | HTMLSelectElement, value: strin
     input.dispatchEvent(new Event("input", { bubbles: true }));
     input.dispatchEvent(new Event("change", { bubbles: true }));
   });
+}
+
+const savedOrder: ChinaOrderDetail = {
+  id: 7,
+  platform: "pinduoduo",
+  platformOrderNo: "PDD-777",
+  status: "ordered",
+  orderedOn: "2026-12-20",
+  cnyPerUsd: "6.857710",
+  subtotalCny: "1000.00",
+  chinaShippingCny: null,
+  totalCny: "1000.00",
+  totalUsd: "145.82",
+  note: null,
+  editable: true,
+  cancellable: true,
+  totalIncreaseLocked: false,
+  items: [
+    {
+      id: 1,
+      variantId: 10,
+      productId: 1,
+      productName: "Smallwolf Mouse",
+      variantLabel: "Black",
+      productLinkId: null,
+      productLinkUrl: null,
+      quantity: 10,
+      unitPriceCny: "100.00",
+      lineTotalCny: "1000.00",
+    },
+  ],
+  trackingNumbers: [],
+  createdBy: 1,
+  createdByName: "Chanthy Admin",
+  createdAt: "2026-12-20T08:00:00Z",
+};
+
+/** Answers every request the form makes. `saves` lists the methods of the save requests. */
+function stubOrderApi() {
+  const saves: string[] = [];
+  let previewGate: Promise<void> = Promise.resolve();
+  globalThis.fetch = vi.fn(async (input, init) => {
+    const url = typeof input === "string" ? input : input instanceof URL ? input.href : input.url;
+    if (url.includes("/api/v1/staff/cny-topups")) {
+      return jsonResponse({
+        balance: { cnyBalance: "2000.00", usdValue: "291.64", averageRate: "6.857710" },
+        items: [],
+      });
+    }
+    if (url.includes("/api/v1/staff/products/1/links")) return jsonResponse({ items: [] });
+    if (url.includes("/api/v1/staff/variants/search")) return jsonResponse(variantsPage);
+    if (url.includes("/api/v1/staff/china-orders/preview")) {
+      await previewGate;
+      return jsonResponse({
+        subtotalCny: "1000.00",
+        chinaShippingCny: "0.00",
+        totalCny: "1000.00",
+        rate: "6.857710",
+        totalUsd: "145.82",
+        currentCnyBalance: "2000.00",
+        remainingCnyBalance: "2000.00",
+        shortfallCny: null,
+        hasEnoughBalance: true,
+        totalIncreaseLocked: false,
+      } satisfies ChinaOrderPreviewResponse);
+    }
+    if (url.includes("/api/v1/staff/china-orders") && init?.method !== "GET") {
+      saves.push(init?.method ?? "");
+      return jsonResponse(savedOrder);
+    }
+    return jsonResponse({ status: 404, code: "NOT_FOUND" }, 404);
+  }) as typeof fetch;
+  return {
+    saves,
+    /** The next previews wait until the returned function is called. */
+    holdPreview: () => {
+      let release = () => {};
+      previewGate = new Promise((resolve) => {
+        release = resolve;
+      });
+      return release;
+    },
+  };
+}
+
+async function clickButton(container: Element, label: string) {
+  const button = Array.from(container.querySelectorAll("button")).find(
+    (candidate) => candidate.textContent?.trim() === label,
+  );
+  act(() => button!.click());
+  await flushUi();
 }
 
 function renderOrderForm({
@@ -203,7 +292,7 @@ describe("ChinaOrderForm", () => {
           201,
         );
       }
-      if (url.includes("/api/v1/staff/admin/variants/search")) {
+      if (url.includes("/api/v1/staff/variants/search")) {
         return jsonResponse(variantsPage);
       }
       if (url.includes("/api/v1/staff/products/1/links")) {
@@ -350,7 +439,7 @@ describe("ChinaOrderForm", () => {
           items: [],
         });
       }
-      if (url.includes("/api/v1/staff/admin/variants/search")) {
+      if (url.includes("/api/v1/staff/variants/search")) {
         return jsonResponse({ status: 500, code: "INTERNAL_ERROR" }, 500);
       }
       return jsonResponse({ status: 404, code: "NOT_FOUND" }, 404);
@@ -452,7 +541,7 @@ describe("ChinaOrderForm", () => {
       if (url.includes("/api/v1/staff/products/1/links")) {
         return linksPromise;
       }
-      if (url.includes("/api/v1/staff/admin/variants/search")) {
+      if (url.includes("/api/v1/staff/variants/search")) {
         return jsonResponse(variantsPage);
       }
       if (url.includes("/api/v1/staff/china-orders/preview") && method === "POST") {
@@ -517,88 +606,14 @@ describe("ChinaOrderForm", () => {
     view.unmount();
   });
 
-  test("pressing Enter in variant search does not submit the order on New or Edit", async () => {
-    const saveRequests: string[] = [];
-    const editOrder: ChinaOrderDetail = {
-      id: 7,
-      platform: "pinduoduo",
-      platformOrderNo: "PDD-777",
-      status: "ordered",
-      orderedOn: "2026-12-20",
-      cnyPerUsd: "6.857710",
-      subtotalCny: "1000.00",
-      chinaShippingCny: null,
-      totalCny: "1000.00",
-      totalUsd: "145.82",
-      note: null,
-      editable: true,
-      cancellable: true,
-      totalIncreaseLocked: false,
-      items: [
-        {
-          id: 1,
-          variantId: 10,
-          productId: 1,
-          productName: "Smallwolf Mouse",
-          variantLabel: "Black",
-          productLinkId: null,
-          productLinkUrl: null,
-          quantity: 10,
-          unitPriceCny: "100.00",
-          lineTotalCny: "1000.00",
-        },
-      ],
-      trackingNumbers: [],
-      createdBy: 1,
-      createdByName: "Chanthy Admin",
-      createdAt: "2026-12-20T08:00:00Z",
-    };
-
-    globalThis.fetch = vi.fn(async (input, init) => {
-      const url = typeof input === "string" ? input : input instanceof URL ? input.href : input.url;
-      const method = init?.method ?? "GET";
-      if (url.includes("/api/v1/staff/cny-topups")) {
-        return jsonResponse({
-          balance: { cnyBalance: "2000.00", usdValue: "291.64", averageRate: "6.857710" },
-          items: [],
-        });
-      }
-      if (url.includes("/api/v1/staff/products/1/links")) {
-        return jsonResponse({ items: [] });
-      }
-      if (url.includes("/api/v1/staff/admin/variants/search")) {
-        return jsonResponse(variantsPage);
-      }
-      if (url.includes("/api/v1/staff/china-orders/preview") && method === "POST") {
-        return jsonResponse({
-          subtotalCny: "1000.00",
-          chinaShippingCny: "0.00",
-          totalCny: "1000.00",
-          rate: "6.857710",
-          totalUsd: "145.82",
-          currentCnyBalance: "2000.00",
-          remainingCnyBalance: "2000.00",
-          shortfallCny: null,
-          hasEnoughBalance: true,
-          totalIncreaseLocked: false,
-        } satisfies ChinaOrderPreviewResponse);
-      }
-      if (url.includes("/api/v1/staff/china-orders") && (method === "POST" || method === "PATCH")) {
-        saveRequests.push(`${method} ${url}`);
-        return jsonResponse(editOrder);
-      }
-      return jsonResponse({ status: 404, code: "NOT_FOUND" }, 404);
-    }) as typeof fetch;
-
-    const onSaved = vi.fn();
-    const view = renderOrderForm({ order: editOrder, onSaved });
+  test.each([
+    { page: "New", order: undefined },
+    { page: "Edit", order: savedOrder },
+  ])("pressing Enter in the variant search doesn't save the order on $page", async ({ order }) => {
+    const { saves } = stubOrderApi();
+    const view = renderOrderForm({ order });
     await flushUi();
-
-    const changeBtn = Array.from(view.container.querySelectorAll("button")).find(
-      (b) => b.textContent?.trim() === "Change",
-    );
-    act(() => changeBtn!.click());
-    await flushUi();
+    if (order) await clickButton(view.container, "Change");
 
     const searchInput = view.container.querySelector<HTMLInputElement>(
       "#china-order-items-0-variantId",
@@ -614,10 +629,94 @@ describe("ChinaOrderForm", () => {
     });
     await flushUi();
 
+    // The browser submits a form on Enter unless the key's default is prevented.
     expect(enterEvent.defaultPrevented).toBe(true);
-    expect(saveRequests).toEqual([]);
-    expect(onSaved).not.toHaveBeenCalled();
+    expect(saves).toEqual([]);
 
+    view.unmount();
+  });
+
+  test("Save waits while a line's variant search is open, until a pick or Cancel", async () => {
+    const { saves } = stubOrderApi();
+    const view = renderOrderForm({ order: savedOrder });
+    await flushUi();
+
+    await clickButton(view.container, "Change");
+    await clickButton(view.container, "Save changes");
+    expect(saves).toEqual([]);
+    expect(view.container.querySelector('[data-slot="error-summary"]')?.textContent).toContain(
+      "Line 1: Pick a variant, or press Cancel to keep the old one.",
+    );
+
+    // The form's own Cancel is first; the line's is the one next to its search.
+    const search = view.container.querySelector("#china-order-items-0-variantId")!;
+    await clickButton(search.closest('[data-slot="field"]')!, "Cancel");
+    expect(view.container.textContent).toContain("Smallwolf Mouse");
+    await clickButton(view.container, "Save changes");
+    expect(saves).toEqual(["PATCH"]);
+
+    view.unmount();
+  });
+
+  test("offline, the total shows a dash instead of the old amount", async () => {
+    stubOrderApi();
+    const view = renderOrderForm({ order: savedOrder });
+    await flushUi(8, 35);
+    expect(view.container.textContent).toContain("Total ¥1,000.00");
+
+    onlineManager.setOnline(false);
+    try {
+      setInputValue(
+        view.container.querySelector<HTMLInputElement>("#china-order-items-0-quantity")!,
+        "999",
+      );
+      await flushUi(8, 35);
+
+      expect(view.container.textContent).toContain("Total —");
+      expect(view.container.textContent).toContain("Couldn't update the total.");
+      expect(view.container.textContent).not.toContain("Check it matches");
+    } finally {
+      onlineManager.setOnline(true);
+    }
+    view.unmount();
+  });
+
+  test("the total is dimmed while a new one loads", async () => {
+    const { holdPreview } = stubOrderApi();
+    const view = renderOrderForm({ order: savedOrder });
+    await flushUi(8, 35);
+    const total = view.container.querySelector('[data-slot="pinned-actions"] [aria-busy]')!;
+    expect(total.getAttribute("aria-busy")).toBe("false");
+
+    const release = holdPreview();
+    setInputValue(
+      view.container.querySelector<HTMLInputElement>("#china-order-items-0-quantity")!,
+      "12",
+    );
+    await flushUi(8, 35);
+    expect(total.getAttribute("aria-busy")).toBe("true");
+
+    release();
+    await flushUi();
+    expect(total.getAttribute("aria-busy")).toBe("false");
+    view.unmount();
+  });
+
+  test("a wrong China shipping amount is named as the reason the total isn't complete", async () => {
+    stubOrderApi();
+    const view = renderOrderForm({ order: savedOrder });
+    await flushUi();
+
+    setInputValue(
+      view.container.querySelector<HTMLInputElement>("#china-order-chinaShippingCny")!,
+      "12,5",
+    );
+    await flushUi(8, 35);
+
+    expect(view.container.textContent).toContain(
+      "Total isn't complete. Check the China shipping amount.",
+    );
+    expect(view.container.textContent).not.toContain("Check each quantity and price.");
     view.unmount();
   });
 
@@ -732,7 +831,7 @@ describe("ChinaOrderForm", () => {
           items: [],
         });
       }
-      if (url.includes("/api/v1/staff/admin/variants/search")) {
+      if (url.includes("/api/v1/staff/variants/search")) {
         return jsonResponse(variantsPage);
       }
       if (url.includes("/api/v1/staff/products/1/links")) {
@@ -870,7 +969,7 @@ describe("ChinaOrderForm", () => {
       if (url.includes("/api/v1/staff/products/1/links")) {
         return jsonResponse({ items: [] });
       }
-      if (url.includes("/api/v1/staff/admin/variants/search")) {
+      if (url.includes("/api/v1/staff/variants/search")) {
         return jsonResponse(variantsPage);
       }
       if (url.includes("/api/v1/staff/china-orders/preview")) {

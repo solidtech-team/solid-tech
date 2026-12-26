@@ -10,15 +10,15 @@ import {
   useCreateChinaOrder,
   useListCnyTopups,
   useListProductLinks,
-  useSearchAdminVariants,
+  useSearchStaffVariants,
   useUpdateChinaOrder,
-  type AdminVariantSearchItem,
   type ChinaOrderDetail,
   type ChinaOrderPreviewResponse,
   type ChinaPlatform,
   type FormFieldError,
   type PreviewChinaOrderItemRequest,
   type ProblemNotice,
+  type VariantSearchItem,
 } from "@solid-tech/api-client";
 import { CreateChinaOrderRequest } from "@solid-tech/api-client/zod";
 import { Button } from "@solid-tech/ui/components/button";
@@ -90,6 +90,10 @@ const VARIANT_SEARCH_DEBOUNCE_MS = 250;
 
 const lineFormSchema = z.object({
   variantId: z.number().int().min(1, "Pick a product variant."),
+  /** The search is open on a line that already has a variant. Save waits for a pick or Cancel. */
+  isChangingVariant: z
+    .boolean()
+    .refine((value) => !value, "Pick a variant, or press Cancel to keep the old one."),
   productId: z.number().int().min(0),
   productName: z.string(),
   variantLabel: z.string(),
@@ -136,6 +140,7 @@ const toSummary = (errors: FormFieldError[]): ErrorSummaryItem[] =>
 function emptyLine(): ChinaOrderFormValues["items"][number] {
   return {
     variantId: 0,
+    isChangingVariant: false,
     productId: 0,
     productName: "",
     variantLabel: "",
@@ -238,6 +243,7 @@ export function ChinaOrderForm({
           note: order.note ?? "",
           items: order.items.map((line) => ({
             variantId: line.variantId,
+            isChangingVariant: false,
             productId: line.productId,
             productName: line.productName,
             variantLabel: line.variantLabel,
@@ -311,14 +317,15 @@ export function ChinaOrderForm({
     retry: false,
   });
 
-  const previewFailed = debouncedPreview.hasContent && previewQuery.isError;
+  // Offline, the request waits ("paused") instead of failing.
+  const previewFailed =
+    debouncedPreview.hasContent && (previewQuery.isError || previewQuery.fetchStatus === "paused");
   const preview = debouncedPreview.hasContent && !previewFailed ? previewQuery.data : undefined;
   const isPreviewStale =
     !previewFailed &&
     (previewPayloadKey !== debouncedPreviewKey ||
       (debouncedPreview.hasContent && previewQuery.isFetching));
-  const isTotalIncomplete =
-    previewInput.hasInvalidShipping ||
+  const hasIncompleteLine =
     previewInput.hasInvalidLineInput ||
     (previewInput.hasContent && previewInput.skippedLineCount > 0);
 
@@ -390,7 +397,13 @@ export function ChinaOrderForm({
   });
 
   const isSubmitting = createMutation.isPending || updateMutation.isPending;
-  const platformLabel = formatChinaPlatform(selectedPlatform);
+  const totalHint = previewFailed
+    ? "Couldn't update the total."
+    : previewInput.hasInvalidShipping
+      ? "Total isn't complete. Check the China shipping amount."
+      : hasIncompleteLine
+        ? "Total isn't complete. Check each quantity and price."
+        : `Check it matches ${formatChinaPlatform(selectedPlatform)}.`;
 
   const handlePlatformChange = (next: ChinaPlatform) => {
     if (isEditing) return;
@@ -463,10 +476,11 @@ export function ChinaOrderForm({
     if (Array.isArray(errors.items)) {
       errors.items.forEach((rowErr, index) => {
         if (!rowErr) return;
-        if (rowErr.variantId?.message) {
+        const variantError = rowErr.variantId ?? rowErr.isChangingVariant;
+        if (variantError?.message) {
           items.push({
             id: fieldId(`items.${index}.variantId`),
-            message: `Line ${index + 1}: ${String(rowErr.variantId.message)}`,
+            message: `Line ${index + 1}: ${String(variantError.message)}`,
           });
         }
         if (rowErr.quantity?.message) {
@@ -664,11 +678,7 @@ export function ChinaOrderForm({
               </div>
             </dl>
 
-            <p className="type-caption text-ink-muted">
-              {isTotalIncomplete
-                ? "Total isn't complete — fix invalid or empty lines to include them."
-                : `Check it matches ${platformLabel}.`}
-            </p>
+            <p className="type-caption text-ink-muted">{totalHint}</p>
 
             <dl className="flex flex-col gap-2 border-t border-line pt-4 type-body-sm tabular-nums">
               <div className="flex items-baseline justify-between gap-4">
@@ -819,11 +829,7 @@ export function ChinaOrderForm({
                     {displayedTotalCny ? `Total ${formatCny(displayedTotalCny)}` : "Total —"}
                   </p>
                 </RefetchDim>
-                <p className="type-caption text-ink-muted">
-                  {isTotalIncomplete
-                    ? "Total isn't complete — fix invalid lines."
-                    : `Check it matches ${platformLabel}.`}
-                </p>
+                <p className="type-caption text-ink-muted">{totalHint}</p>
               </div>
               <Button
                 type="button"
@@ -936,9 +942,13 @@ function OrderLineEditor({
 
   const [variantQuery, setVariantQuery] = useState("");
   const debouncedVariantQuery = useDebouncedValue(variantQuery.trim(), VARIANT_SEARCH_DEBOUNCE_MS);
-  const [pickingVariant, setPickingVariant] = useState(variantId <= 0);
+  const isChangingVariant = useWatch({
+    control: form.control,
+    name: `items.${index}.isChangingVariant`,
+  });
+  const pickingVariant = variantId <= 0 || isChangingVariant;
 
-  const searchQuery = useSearchAdminVariants(
+  const searchQuery = useSearchStaffVariants(
     { q: debouncedVariantQuery || undefined, page: 0, size: 12 },
     { query: { enabled: pickingVariant } },
   );
@@ -962,8 +972,15 @@ function OrderLineEditor({
   );
 
   const rowErrors = form.formState.errors.items?.[index];
+  const variantError = rowErrors?.variantId ?? rowErrors?.isChangingVariant;
 
-  const selectVariant = (choice: AdminVariantSearchItem) => {
+  const setChangingVariant = (isChanging: boolean) => {
+    form.setValue(`items.${index}.isChangingVariant`, isChanging);
+    form.clearErrors(`items.${index}.isChangingVariant`);
+    setVariantQuery("");
+  };
+
+  const selectVariant = (choice: VariantSearchItem) => {
     const isSameVariant = choice.variantId === variantId;
     form.setValue(`items.${index}.variantId`, choice.variantId, {
       shouldValidate: true,
@@ -980,8 +997,7 @@ function OrderLineEditor({
       form.setValue(`items.${index}.productLinkId`, "", { shouldDirty: true });
       form.setValue(`items.${index}.productLinkUrl`, "", { shouldDirty: true });
     }
-    setPickingVariant(false);
-    setVariantQuery("");
+    setChangingVariant(false);
   };
 
   return (
@@ -1003,9 +1019,9 @@ function OrderLineEditor({
         )}
       </div>
 
-      <Field data-invalid={rowErrors?.variantId ? "true" : undefined}>
+      <Field data-invalid={variantError ? "true" : undefined}>
         <FieldLabel htmlFor={fieldId(`items.${index}.variantId`)}>Variant</FieldLabel>
-        {variantId > 0 && !pickingVariant ? (
+        {!pickingVariant ? (
           <div className="flex items-center justify-between gap-3 rounded-md border border-line bg-surface-raised px-3 py-2">
             <div className="min-w-0 flex-1">
               <p className="type-label wrap-anywhere text-ink">{productName}</p>
@@ -1016,7 +1032,7 @@ function OrderLineEditor({
               variant="secondary"
               size="sm"
               disabled={disabled}
-              onClick={() => setPickingVariant(true)}
+              onClick={() => setChangingVariant(true)}
               className="shrink-0"
             >
               Change
@@ -1051,10 +1067,7 @@ function OrderLineEditor({
                   variant="secondary"
                   size="sm"
                   disabled={disabled}
-                  onClick={() => {
-                    setPickingVariant(false);
-                    setVariantQuery("");
-                  }}
+                  onClick={() => setChangingVariant(false)}
                 >
                   Cancel
                 </Button>
@@ -1090,7 +1103,6 @@ function OrderLineEditor({
                           <span className="block type-label text-ink">{choice.productName}</span>
                           <span className="block type-caption text-ink-muted">
                             {choice.variantLabel}
-                            {!choice.isActive ? " · Archived" : ""}
                           </span>
                         </span>
                         <span className="shrink-0 type-caption text-ink-muted tabular-nums">
@@ -1104,7 +1116,7 @@ function OrderLineEditor({
             </div>
           </div>
         )}
-        <FieldError>{rowErrors?.variantId?.message}</FieldError>
+        <FieldError>{variantError?.message}</FieldError>
       </Field>
 
       <div className="grid grid-cols-1 gap-4 md:grid-cols-3">

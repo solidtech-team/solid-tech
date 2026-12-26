@@ -304,7 +304,7 @@ describe("problemNotice", () => {
     expect(problemNotice(problem("VARIANT_NOT_FOUND", 404))).toEqual({
       kind: "problem",
       title: "That variant doesn't exist.",
-      description: "Refresh the page and pick another variant.",
+      description: "Pick another variant, then save again.",
     });
     expect(problemNotice(problem("CHINA_ORDER_TOTAL_LOCKED", 409))).toEqual({
       kind: "problem",

@@ -7,10 +7,7 @@ import java.util.Optional;
 /** Seam inside {@code receiving} for non-cancelled China order spend and edit-lock checks. */
 interface CnyOrderSpendLookup {
 
-    record OrderSpend(BigDecimal cnySpent, BigDecimal usdSpent) {
-        static final OrderSpend ZERO =
-                new OrderSpend(new BigDecimal("0.00"), new BigDecimal("0.00"));
-    }
+    record OrderSpend(BigDecimal cnySpent, BigDecimal usdSpent) {}
 
     /** Total CNY and rounded USD spent across all non-cancelled China orders. */
     OrderSpend totalNonCancelledSpend();
