@@ -4,7 +4,6 @@ import {
   useGetPublicProduct,
   type PublicProductDetail,
 } from "@solid-tech/api-client";
-import { Badge } from "@solid-tech/ui/components/badge";
 import { Button, buttonVariants } from "@solid-tech/ui/components/button";
 import {
   Callout,
@@ -15,12 +14,16 @@ import {
   noticeTone,
 } from "@solid-tech/ui/components/callout";
 import { Price } from "@solid-tech/ui/components/price";
-import { Separator } from "@solid-tech/ui/components/separator";
 import { Skeleton } from "@solid-tech/ui/components/skeleton";
-import { toast } from "@solid-tech/ui/components/sonner";
-import { Link, useNavigate } from "@tanstack/react-router";
-import { ChevronLeftIcon, ShieldCheckIcon, TruckIcon } from "lucide-react";
-import { useState } from "react";
+import { Link } from "@tanstack/react-router";
+import {
+  CheckIcon,
+  ChevronLeftIcon,
+  ShieldCheckIcon,
+  ShoppingBagIcon,
+  TruckIcon,
+} from "lucide-react";
+import { useEffect, useRef, useState } from "react";
 import { ProductGallery } from "@/features/catalog/product-gallery";
 import { VariantPicker } from "@/features/catalog/variant-picker";
 import {
@@ -30,7 +33,15 @@ import {
   selectionFromVariant,
   type SelectedOptionValues,
 } from "@/features/catalog/variant-selection";
-import { formatUsd, formatWarranty, stockBadgeState } from "@/lib/format";
+import { formatProductStockLine, formatUsd, formatWarranty } from "@/lib/format";
+
+const ADDED_FEEDBACK_MS = 2000;
+
+const STOCK_TONE_CLASS = {
+  success: "text-success",
+  warning: "text-warning",
+  danger: "text-danger",
+} as const;
 
 export interface ProductCartResult {
   added: boolean;
@@ -66,7 +77,7 @@ export function ProductPage({
     }
     const notice = problemNotice(query.error);
     return (
-      <div className="mx-auto max-w-content-max px-4 py-8 md:px-8">
+      <div className="mx-auto max-w-page-max px-4 py-8 md:px-8">
         <Callout tone={noticeTone(notice.kind)}>
           <NoticeIcon kind={notice.kind} />
           <CalloutTitle>{notice.title}</CalloutTitle>
@@ -100,10 +111,17 @@ function ProductDetailContent({
   onAddToCart: (variantId: number, maxAvailable: number) => ProductCartResult;
   getCartQuantity: (variantId: number) => number;
 }) {
-  const navigate = useNavigate();
   const [selectedVariantId, setSelectedVariantId] = useState<number | null>(
     () => pickInitialVariant(product.variants)?.id ?? null,
   );
+  const [addedVariantId, setAddedVariantId] = useState<number | null>(null);
+  const addedTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+
+  useEffect(() => {
+    return () => {
+      if (addedTimerRef.current) clearTimeout(addedTimerRef.current);
+    };
+  }, []);
 
   const activeVariant =
     product.variants.find((variant) => variant.id === selectedVariantId) ??
@@ -113,8 +131,18 @@ function ProductDetailContent({
   const isOutOfStock = !activeVariant || availableStock <= 0;
   const quantityInCart = activeVariant ? getCartQuantity(activeVariant.id) : 0;
   const atStockLimit = !isOutOfStock && quantityInCart >= availableStock;
-  const stock = stockBadgeState(availableStock);
   const variantLabel = formatVariantLabel(activeVariant);
+  const pickerVariantLabel = product.variants.length > 1 ? variantLabel : null;
+  const stock = formatProductStockLine(availableStock, pickerVariantLabel);
+  const isJustAdded = activeVariant != null && addedVariantId === activeVariant.id;
+
+  function clearAddedFeedback() {
+    if (addedTimerRef.current) {
+      clearTimeout(addedTimerRef.current);
+      addedTimerRef.current = null;
+    }
+    setAddedVariantId(null);
+  }
 
   function handleSelectOptionValue(optionId: number, optionValueId: number) {
     const nextVariant = resolveVariantForPick(
@@ -124,6 +152,7 @@ function ProductDetailContent({
       optionValueId,
     );
     if (nextVariant) {
+      clearAddedFeedback();
       setSelectedVariantId(nextVariant.id);
     }
   }
@@ -132,37 +161,35 @@ function ProductDetailContent({
     if (!activeVariant || isOutOfStock || atStockLimit) return;
     const result = onAddToCart(activeVariant.id, activeVariant.availableStock);
     if (result.added) {
-      const description = variantLabel ? `${product.name} / ${variantLabel}` : product.name;
-      toast.success("Added to cart", {
-        description,
-        action: {
-          label: "View cart",
-          onClick: () => void navigate({ to: "/cart" }),
-        },
-      });
+      if (addedTimerRef.current) clearTimeout(addedTimerRef.current);
+      setAddedVariantId(activeVariant.id);
+      addedTimerRef.current = setTimeout(() => {
+        setAddedVariantId(null);
+        addedTimerRef.current = null;
+      }, ADDED_FEEDBACK_MS);
     }
   }
 
-  const buttonLabel = isOutOfStock
-    ? "Out of stock"
-    : atStockLimit
-      ? "All available in cart"
-      : "Add to cart";
+  const buttonDisabled = isOutOfStock || (atStockLimit && !isJustAdded);
+  const buttonContent = isJustAdded ? (
+    <>
+      <CheckIcon aria-hidden="true" data-slot="added-check" />
+      <span>Added</span>
+    </>
+  ) : isOutOfStock ? (
+    <span>Out of stock</span>
+  ) : atStockLimit ? (
+    <span>All available in cart</span>
+  ) : (
+    <>
+      <ShoppingBagIcon aria-hidden="true" />
+      <span>Add to cart</span>
+    </>
+  );
 
   return (
-    <div className="mx-auto max-w-content-max px-4 py-4 max-md:pb-tabbar md:px-8 md:py-8">
-      <nav aria-label="Breadcrumb" className="mb-4">
-        <Link
-          to="/c/$categorySlug"
-          params={{ categorySlug: product.category.slug }}
-          className="inline-flex min-h-tap-target items-center gap-1 type-label text-primary hover:underline"
-        >
-          <ChevronLeftIcon aria-hidden="true" className="size-4" />
-          {product.category.name}
-        </Link>
-      </nav>
-
-      <div className="grid grid-cols-1 gap-6 md:grid-cols-2 md:gap-8 lg:gap-12">
+    <div className="mx-auto max-w-page-max max-md:pb-tabbar md:px-8 md:py-6">
+      <div className="flex flex-col gap-6 md:gap-8 lg:flex-row lg:items-start lg:gap-12 2xl:gap-16">
         <ProductGallery
           key={product.id}
           productName={product.name}
@@ -170,24 +197,28 @@ function ProductDetailContent({
           thumbnailPhotoId={product.thumbnailPhotoId}
         />
 
-        <div className="flex flex-col gap-6">
-          <div className="flex flex-col gap-3">
+        <div className="product-details-col flex flex-col gap-6 px-4 md:px-0">
+          <div className="flex flex-col gap-2">
+            <nav aria-label="Breadcrumb">
+              <Link
+                to="/c/$categorySlug"
+                params={{ categorySlug: product.category.slug }}
+                className="inline-flex min-h-tap-target items-center gap-1 type-label text-primary hover:underline"
+              >
+                <ChevronLeftIcon aria-hidden="true" className="size-4" />
+                {product.category.name}
+              </Link>
+            </nav>
+
             <h1 className="type-headline text-ink">{product.name}</h1>
 
             {activeVariant ? (
-              <div className="flex flex-wrap items-center gap-3" aria-live="polite">
+              <div aria-live="polite">
                 <span data-testid="variant-price" className="text-ink">
                   <Price size="large" amount={formatUsd(activeVariant.price)} />
                 </span>
-                <Badge data-testid="variant-stock" tone={stock.tone}>
-                  {stock.label}
-                </Badge>
               </div>
-            ) : (
-              <Badge data-testid="variant-stock" tone="danger">
-                Out of stock
-              </Badge>
-            )}
+            ) : null}
           </div>
 
           <VariantPicker
@@ -197,21 +228,30 @@ function ProductDetailContent({
             onSelectValue={handleSelectOptionValue}
           />
 
-          <div className="hidden flex-col gap-2 md:flex">
+          <div className="hidden flex-col gap-3 md:flex">
+            <p
+              data-testid="variant-stock"
+              aria-live="polite"
+              className={`inline-flex items-center gap-2 type-label ${STOCK_TONE_CLASS[stock.tone]}`}
+            >
+              <span aria-hidden="true" className="size-1.5 shrink-0 rounded-full bg-current" />
+              <span>{stock.label}</span>
+            </p>
+
             <Button
               type="button"
               size="lg"
               variant="primary"
-              disabled={isOutOfStock || atStockLimit}
+              disabled={buttonDisabled}
               onClick={handleAddToCart}
-              className="w-full"
+              className="w-full active:not-disabled:scale-98"
             >
-              {buttonLabel}
+              {buttonContent}
             </Button>
 
             {isOutOfStock ? (
               <p className="type-body-sm text-ink-muted">
-                Out of stock. Message us and we&apos;ll tell you when it&apos;s back.
+                Message us and we&apos;ll tell you when it&apos;s back.
               </p>
             ) : quantityInCart > 0 ? (
               <p className="type-body-sm text-ink-muted tabular-nums">
@@ -222,30 +262,30 @@ function ProductDetailContent({
 
           {isOutOfStock ? (
             <p className="type-body-sm text-ink-muted md:hidden">
-              Out of stock. Message us and we&apos;ll tell you when it&apos;s back.
+              Message us and we&apos;ll tell you when it&apos;s back.
             </p>
           ) : null}
 
-          <Separator />
-
-          <section aria-label="Product details" className="flex flex-col gap-4 max-md:pb-6">
-            <ul className="flex flex-col gap-3">
-              <li className="flex items-start gap-3 type-body-sm text-ink">
+          <section aria-label="Product details" className="flex flex-col gap-6 max-md:pb-6">
+            <ul className="divide-y divide-line border-y border-line">
+              <li className="flex items-start gap-3 py-3 type-body-sm text-ink">
                 <ShieldCheckIcon aria-hidden="true" className="size-5 shrink-0 text-ink-muted" />
                 <span>{formatWarranty(product.warrantyDays)}</span>
               </li>
 
-              {product.flatDeliveryFee ? (
-                <li className="flex items-start gap-3 type-body-sm text-ink">
-                  <TruckIcon aria-hidden="true" className="size-5 shrink-0 text-ink-muted" />
-                  <span>Flat delivery fee {formatUsd(product.flatDeliveryFee)} anywhere</span>
-                </li>
-              ) : null}
+              <li className="flex items-start gap-3 py-3 type-body-sm text-ink">
+                <TruckIcon aria-hidden="true" className="size-5 shrink-0 text-ink-muted" />
+                <span>
+                  {product.flatDeliveryFee
+                    ? `Flat delivery fee ${formatUsd(product.flatDeliveryFee)} anywhere`
+                    : "Delivery in Phnom Penh and provinces, or pick up"}
+                </span>
+              </li>
             </ul>
 
             {product.description ? (
               <div className="flex flex-col gap-2">
-                <h2 className="type-title text-ink">Details</h2>
+                <h2 className="type-title text-ink">About it</h2>
                 <p className="max-w-prose type-body whitespace-pre-line text-ink-muted">
                   {product.description}
                 </p>
@@ -259,30 +299,48 @@ function ProductDetailContent({
       <div className="fixed inset-x-0 bottom-0 z-20 border-t border-line bg-surface-raised px-4 pt-3 pb-safe shadow-sheet md:hidden">
         <div className="flex items-center gap-4 pb-3">
           {activeVariant ? (
-            <div className="flex flex-col">
+            <div className="flex flex-col gap-1" aria-live="polite">
               <Price size="card" amount={formatUsd(activeVariant.price)} className="text-ink" />
-              <span className="type-caption text-ink-muted">{stock.label}</span>
+              <span
+                data-testid="phone-variant-stock"
+                className={`inline-flex items-center gap-1 type-caption ${STOCK_TONE_CLASS[stock.tone]}`}
+              >
+                <span aria-hidden="true" className="size-1.5 shrink-0 rounded-full bg-current" />
+                <span>{stock.shortLabel}</span>
+              </span>
             </div>
-          ) : null}
+          ) : (
+            <span
+              data-testid="phone-variant-stock"
+              className="inline-flex items-center gap-1 type-caption text-danger"
+            >
+              <span aria-hidden="true" className="size-1.5 shrink-0 rounded-full bg-current" />
+              <span>Out of stock</span>
+            </span>
+          )}
           <Button
             type="button"
             size="lg"
             variant="primary"
-            disabled={isOutOfStock || atStockLimit}
+            disabled={buttonDisabled}
             onClick={handleAddToCart}
-            className="flex-1"
+            className="flex-1 active:not-disabled:scale-98"
           >
-            {buttonLabel}
+            {buttonContent}
           </Button>
         </div>
       </div>
+
+      <span className="sr-only" aria-live="polite" aria-atomic="true">
+        {isJustAdded ? "Added to cart" : ""}
+      </span>
     </div>
   );
 }
 
 export function ProductNotFound() {
   return (
-    <div className="mx-auto flex max-w-content-max flex-col items-start gap-4 px-4 py-12 md:px-8">
+    <div className="mx-auto flex max-w-page-max flex-col items-start gap-4 px-4 py-12 md:px-8">
       <h1 className="type-headline text-ink">Product not found</h1>
       <p className="max-w-prose type-body text-ink-muted">
         This product may have been archived or the link may be out of date.
@@ -296,16 +354,11 @@ export function ProductNotFound() {
 
 function ProductPageSkeleton() {
   return (
-    <div
-      className="mx-auto max-w-content-max px-4 py-4 md:px-8 md:py-8"
-      role="status"
-      aria-busy="true"
-    >
+    <div className="mx-auto max-w-page-max md:px-8 md:py-6" role="status" aria-busy="true">
       <span className="sr-only">Loading product</span>
-      <Skeleton className="mb-4 h-6 w-32" />
-      <div className="grid grid-cols-1 gap-6 md:grid-cols-2 md:gap-8 lg:gap-12">
-        <Skeleton className="aspect-square w-full" />
-        <div className="flex flex-col gap-4">
+      <div className="flex flex-col gap-6 md:gap-8 lg:flex-row lg:items-start lg:gap-12 2xl:gap-16">
+        <Skeleton className="product-gallery-stage aspect-square rounded-none md:rounded-md" />
+        <div className="product-details-col flex flex-col gap-4 px-4 md:px-0">
           <Skeleton className="h-8 w-3/4" />
           <Skeleton className="h-8 w-32" />
           <Skeleton className="h-24 w-full" />

@@ -1,1 +1,27 @@
 @import "@solid-tech/ui/styles.css";
+
+/* Product page responsive geometry (docs/design/storefront-pos-redesign.md "Product /p/$productSlug").
+   Kept as utilities here so TSX uses zero arbitrary values and passes pnpm lint:tokens. */
+@utility product-gallery-stage {
+  width: 100%;
+  @media (min-width: 64rem) {
+    width: min(calc(100dvh - 112px), 880px);
+    max-width: 100%;
+  }
+}
+
+@utility product-details-col {
+  width: 100%;
+  @media (min-width: 64rem) {
+    flex: 1 1 400px;
+    min-width: 400px;
+    max-width: 640px;
+  }
+}
+
+@utility no-scrollbar {
+  scrollbar-width: none;
+  &::-webkit-scrollbar {
+    display: none;
+  }
+}
