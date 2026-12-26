@@ -49,8 +49,7 @@ const unknownAnswers = new Set()
 const server = createServer((request, response) => {
   const url = new URL(request.url, "http://localhost")
   if (url.pathname.startsWith("/api/")) {
-    const found =
-      request.method === "GET" ? answer(url.pathname, request.headers["x-design-check-as"]) : undefined
+    const found = answer(url.pathname, request.headers["x-design-check-as"], request.method)
     if (!found) unknownAnswers.add(`${request.method} ${url.pathname}`)
     const { status, body, problem } = found ?? { status: 404, problem: { status: 404, code: "NOT_FOUND" } }
     response.writeHead(status, {

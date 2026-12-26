@@ -1,6 +1,7 @@
 import { zodResolver } from "@hookform/resolvers/zod";
 import {
   applyFieldErrors,
+  getListChinaOrdersQueryKey,
   getListCnyTopupsQueryKey,
   problemNotice,
   problemOf,
@@ -25,8 +26,9 @@ import { Input } from "@solid-tech/ui/components/input";
 import { Textarea } from "@solid-tech/ui/components/textarea";
 import { useQueryClient } from "@tanstack/react-query";
 import { useEffect, useState } from "react";
-import { useForm } from "react-hook-form";
+import { useForm, type FieldErrors } from "react-hook-form";
 import * as z from "zod";
+import { todayLocalIso } from "@/lib/local-date";
 
 const USD_PATTERN = /^\d{1,8}(\.\d{1,2})?$/;
 const CNY_PATTERN = /^\d{1,10}(\.\d{1,2})?$/;
@@ -34,14 +36,6 @@ const DATE_PATTERN = /^\d{4}-\d{2}-\d{2}$/;
 
 function isPositiveDecimal(value: string): boolean {
   return /[1-9]/.test(value);
-}
-
-function todayLocalIso(): string {
-  const now = new Date();
-  const year = now.getFullYear();
-  const month = String(now.getMonth() + 1).padStart(2, "0");
-  const day = String(now.getDate()).padStart(2, "0");
-  return `${year}-${month}-${day}`;
 }
 
 const cnyTopupFormSchema = CreateCnyTopupRequest.pick({ note: true }).extend({
@@ -77,10 +71,12 @@ export function CnyTopupDialog({
   open,
   onOpenChange,
   topup,
+  onSaved,
 }: {
   open: boolean;
   onOpenChange: (open: boolean) => void;
   topup?: CnyTopup | null;
+  onSaved?: () => void;
 }) {
   const isEditing = Boolean(topup);
   const queryClient = useQueryClient();
@@ -124,6 +120,8 @@ export function CnyTopupDialog({
     mutation: {
       onSuccess: () => {
         void queryClient.invalidateQueries({ queryKey: getListCnyTopupsQueryKey() });
+        void queryClient.invalidateQueries({ queryKey: getListChinaOrdersQueryKey() });
+        onSaved?.();
         onOpenChange(false);
       },
       onError: handleMutationError,
@@ -134,6 +132,8 @@ export function CnyTopupDialog({
     mutation: {
       onSuccess: () => {
         void queryClient.invalidateQueries({ queryKey: getListCnyTopupsQueryKey() });
+        void queryClient.invalidateQueries({ queryKey: getListChinaOrdersQueryKey() });
+        onSaved?.();
         onOpenChange(false);
       },
       onError: handleMutationError,
@@ -163,9 +163,9 @@ export function CnyTopupDialog({
     }
   };
 
-  const onInvalid = () => {
+  const onInvalid = (errors: FieldErrors<CnyTopupFormValues>) => {
     const items: ErrorSummaryItem[] = [];
-    for (const [name, err] of Object.entries(form.formState.errors)) {
+    for (const [name, err] of Object.entries(errors)) {
       if (err?.message) {
         items.push({ id: inputIds[name], message: String(err.message) });
       }

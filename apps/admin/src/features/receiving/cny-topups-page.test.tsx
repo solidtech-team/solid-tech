@@ -302,6 +302,32 @@ describe("CnyTopupsPage", () => {
     expect(text).toContain("6.560000");
   });
 
+  test("the first Save on an empty top-up shows what is missing", async () => {
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async () => jsonResponse(emptySummary)),
+    );
+    mounted = renderTopupsPage();
+    await mounted.mount();
+
+    const addButton = Array.from(mounted.container.querySelectorAll("button")).find((button) =>
+      button.textContent?.includes("Add top-up"),
+    );
+    await act(async () => addButton!.click());
+    await flushUi();
+    const saveButton = Array.from(document.querySelectorAll("button")).find((button) =>
+      button.textContent?.includes("Save top-up"),
+    );
+    await act(async () => saveButton!.click());
+    await flushUi();
+
+    const links = Array.from(document.querySelectorAll('[data-slot="error-summary"] a'));
+    expect(links.map((link) => link.getAttribute("href"))).toEqual([
+      "#cny-topup-usd",
+      "#cny-topup-cny",
+    ]);
+  });
+
   test("edits an editable top-up, hides Edit on locked rows, and surfaces 409 CNY_TOPUP_LOCKED", async () => {
     let summary: CnyTopupListResponse = {
       balance: {

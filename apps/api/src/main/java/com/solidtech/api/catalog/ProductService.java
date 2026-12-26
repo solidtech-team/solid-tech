@@ -1298,6 +1298,15 @@ public class ProductService {
     }
 
     /**
+     * Returns every variant id (active and archived) whose product name or option values match the
+     * search text, without a page cap.
+     */
+    @Transactional(readOnly = true)
+    public List<Long> matchingVariantIds(String query) {
+        return variantSearchQuery.findMatchingIds(query, true);
+    }
+
+    /**
      * Searches variants with their stock on hand, reserved and available (business-flow, Stock
      * ledger). Archived variants come last, and only when asked for. Never exposes cost or price.
      */
