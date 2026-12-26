@@ -256,6 +256,56 @@ describe("problemNotice", () => {
       title: "This top-up can't be edited anymore.",
       description: "A China order was already saved after it, so its rate is locked.",
     });
+    expect(problemNotice(problem("INSUFFICIENT_CNY_BALANCE", 409))).toEqual({
+      kind: "problem",
+      title: "Not enough CNY balance.",
+      description: "Add a CNY top-up, then save the order again.",
+    });
+    expect(problemNotice(problem("CHINA_ORDER_DUPLICATE_NO", 409))).toEqual({
+      kind: "problem",
+      title: "This order number is already recorded.",
+      description: "Check the platform order number, or open the existing order.",
+    });
+    expect(problemNotice(problem("CHINA_ORDER_DUPLICATE_VARIANT", 400))).toEqual({
+      kind: "problem",
+      title: "The same variant appears more than once.",
+      description: "Combine duplicate lines into one row, then try again.",
+    });
+    expect(problemNotice(problem("CHINA_ORDER_LINK_MISMATCH", 400))).toEqual({
+      kind: "problem",
+      title: "That product link doesn't match this line.",
+      description: "Pick a link for the same product, variant and platform, or leave it blank.",
+    });
+    expect(problemNotice(problem("CHINA_ORDER_IN_COSTED_BATCH", 409))).toEqual({
+      kind: "problem",
+      title: "This order is in a costed batch.",
+      description: "Its lines and shipping can't be changed once costing is done.",
+    });
+    expect(problemNotice(problem("CHINA_ORDER_NOT_EDITABLE", 409))).toEqual({
+      kind: "problem",
+      title: "This order can't be edited anymore.",
+      description: "Only orders that are still ordered can be changed.",
+    });
+    expect(problemNotice(problem("CHINA_TRACKING_NUMBER_EXISTS", 409))).toEqual({
+      kind: "problem",
+      title: "That tracking number is already on this order.",
+      description: "Check the tracking number, or enter the other package's number.",
+    });
+    expect(problemNotice(problem("CHINA_ORDER_IN_BATCH", 409))).toEqual({
+      kind: "problem",
+      title: "This order is already in a batch.",
+      description: "Remove it from the batch before cancelling it.",
+    });
+    expect(problemNotice(problem("CHINA_ORDER_NOT_CANCELLABLE", 409))).toEqual({
+      kind: "problem",
+      title: "This order can't be cancelled.",
+      description: "Only orders that are still ordered can be cancelled.",
+    });
+    expect(problemNotice(problem("CHINA_ORDER_TOTAL_LOCKED", 409))).toEqual({
+      kind: "problem",
+      title: "This order's total can't go up.",
+      description: "You topped up after this order. Cancel it and enter it again.",
+    });
   });
 
   it("never shows the server's detail", () => {

@@ -34,6 +34,8 @@ tags:
     description: China sourcing links, CNY top-ups, China orders, forwarder batches and receiving (admin only except box receiving)
   - name: cnyTopups
     description: CNY Alipay top-ups, balance and weighted average CNY/USD rate (admin only)
+  - name: chinaOrders
+    description: China orders on Pinduoduo, Taobao and 1688, their lines, locked CNY/USD rate and tracking numbers (admin only)
   - name: stock
     description: Stock on hand, reserved and available for each variant (never cost or price)
 paths:
@@ -1169,6 +1171,434 @@ paths:
             application/problem+json:
               schema:
                 $ref: "#/components/schemas/ProblemDetail"
+  /api/v1/staff/china-orders:
+    get:
+      tags: [chinaOrders]
+      operationId: listChinaOrders
+      summary: List China orders with the current CNY balance (admin only)
+      description: |
+        Lists China orders newest first (ordered_on desc, id desc), optionally filtered by status
+        and platform, together with the current CNY balance summary. Employees receive 403
+        FORBIDDEN.
+      parameters:
+        - name: q
+          in: query
+          required: false
+          description: Search text matching platform order number, tracking number, courier, or product/variant name.
+          schema:
+            type: string
+            maxLength: 100
+        - name: status
+          in: query
+          required: false
+          description: Filter by China order status. Leave out for all statuses.
+          schema:
+            $ref: "#/components/schemas/ChinaOrderStatus"
+        - name: platform
+          in: query
+          required: false
+          description: Filter by China platform. Leave out for all platforms.
+          schema:
+            $ref: "#/components/schemas/ChinaPlatform"
+        - name: page
+          in: query
+          required: false
+          schema:
+            type: integer
+            format: int32
+            minimum: 0
+            default: 0
+        - name: size
+          in: query
+          required: false
+          schema:
+            type: integer
+            format: int32
+            minimum: 1
+            maximum: 100
+            default: 20
+      responses:
+        "200":
+          description: Current CNY balance summary and a page of China orders.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ChinaOrderPageResponse"
+        "400":
+          description: Invalid query parameter.
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+        "401":
+          description: Not signed in.
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+        "403":
+          description: Signed in, but not an admin.
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+    post:
+      tags: [chinaOrders]
+      operationId: createChinaOrder
+      summary: Enter a China order (admin only)
+      description: |
+        Saves a new China order as ordered under the CNY balance lock, capturing the current
+        weighted average CNY/USD rate (6 decimals). Refuses orders that exceed the CNY balance
+        (409 INSUFFICIENT_CNY_BALANCE), duplicate platform order numbers (409
+        CHINA_ORDER_DUPLICATE_NO), duplicate variants in the same order (400
+        CHINA_ORDER_DUPLICATE_VARIANT), or a product link that does not match the line's product,
+        variant scope and platform (400 CHINA_ORDER_LINK_MISMATCH).
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/CreateChinaOrderRequest"
+      responses:
+        "201":
+          description: China order created.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ChinaOrderDetail"
+        "400":
+          description: Invalid fields, duplicate variant, unknown variant, or mismatched product link.
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+        "401":
+          description: Not signed in.
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+        "403":
+          description: Signed in, but not an admin.
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+        "409":
+          description: Insufficient CNY balance (INSUFFICIENT_CNY_BALANCE) or duplicate order number for this platform (CHINA_ORDER_DUPLICATE_NO).
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+  /api/v1/staff/china-orders/preview:
+    post:
+      tags: [chinaOrders]
+      operationId: previewChinaOrder
+      summary: Calculate China order totals and remaining CNY balance on the server (admin only)
+      description: |
+        Server-calculated preview for the China order form: items subtotal, China shipping, order
+        total in CNY, USD cost at the active rate (or the order's locked rate when editing), current
+        CNY balance, and remaining CNY balance after saving. Employees receive 403 FORBIDDEN.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/PreviewChinaOrderRequest"
+      responses:
+        "200":
+          description: Calculated China order totals and CNY balance impact.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ChinaOrderPreviewResponse"
+        "400":
+          description: Invalid preview fields.
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+        "401":
+          description: Not signed in.
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+        "403":
+          description: Signed in, but not an admin.
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+        "404":
+          description: Referenced orderId not found.
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+  /api/v1/staff/china-orders/{id}:
+    get:
+      tags: [chinaOrders]
+      operationId: getChinaOrder
+      summary: Get one China order with its lines, locked rate and tracking numbers (admin only)
+      description: |
+        Returns full details of one China order including server-computed CNY and USD totals,
+        variant labels, linked URLs, tracking numbers, and editable/cancellable flags. Employees
+        receive 403 FORBIDDEN.
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: integer
+            format: int64
+            minimum: 1
+      responses:
+        "200":
+          description: China order details.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ChinaOrderDetail"
+        "401":
+          description: Not signed in.
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+        "403":
+          description: Signed in, but not an admin.
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+        "404":
+          description: China order not found.
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+    patch:
+      tags: [chinaOrders]
+      operationId: updateChinaOrder
+      summary: Edit a China order before it is in a costed batch (admin only)
+      description: |
+        Updates an ordered China order's platform order number, date, China shipping, note and
+        lines under the CNY balance lock. Keeps platform and cny_per_usd unchanged. Refused with
+        409 once the order is in a costed batch (CHINA_ORDER_IN_COSTED_BATCH), no longer ordered
+        (CHINA_ORDER_NOT_EDITABLE), exceeds the remaining CNY balance (INSUFFICIENT_CNY_BALANCE),
+        or clashes with another order number on the same platform (CHINA_ORDER_DUPLICATE_NO).
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: integer
+            format: int64
+            minimum: 1
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/UpdateChinaOrderRequest"
+      responses:
+        "200":
+          description: Updated China order.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ChinaOrderDetail"
+        "400":
+          description: Invalid fields, duplicate variant, unknown variant, or mismatched product link.
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+        "401":
+          description: Not signed in.
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+        "403":
+          description: Signed in, but not an admin.
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+        "404":
+          description: China order not found.
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+        "409":
+          description: Order locked in a costed batch, not editable, insufficient CNY balance, or duplicate order number.
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+  /api/v1/staff/china-orders/{id}/tracking-numbers:
+    post:
+      tags: [chinaOrders]
+      operationId: addChinaTrackingNumber
+      summary: Add a China courier tracking number to a China order (admin only)
+      description: |
+        Records a China tracking number (and optional courier, e.g. ZTO Express) when the store
+        ships. Multiple tracking numbers are supported for split packages. Refused with 409 if the
+        same tracking number is already on this order (CHINA_TRACKING_NUMBER_EXISTS), or once the
+        order is no longer ordered or is in a costed batch.
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: integer
+            format: int64
+            minimum: 1
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/AddChinaTrackingNumberRequest"
+      responses:
+        "201":
+          description: Tracking number added.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ChinaOrderTrackingNumber"
+        "400":
+          description: Invalid tracking number fields.
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+        "401":
+          description: Not signed in.
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+        "403":
+          description: Signed in, but not an admin.
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+        "404":
+          description: China order not found.
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+        "409":
+          description: Duplicate tracking number on this order, or order is locked / not editable.
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+  /api/v1/staff/china-orders/{id}/tracking-numbers/{trackingId}:
+    delete:
+      tags: [chinaOrders]
+      operationId: removeChinaTrackingNumber
+      summary: Remove a China tracking number from a China order (admin only)
+      description: |
+        Removes a tracking number while the China order is still ordered and not in a costed batch.
+        Employees receive 403 FORBIDDEN.
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: integer
+            format: int64
+            minimum: 1
+        - name: trackingId
+          in: path
+          required: true
+          schema:
+            type: integer
+            format: int64
+            minimum: 1
+      responses:
+        "204":
+          description: Tracking number removed.
+        "401":
+          description: Not signed in.
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+        "403":
+          description: Signed in, but not an admin.
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+        "404":
+          description: China order or tracking number not found.
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+        "409":
+          description: Order is locked in a costed batch or no longer ordered.
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+  /api/v1/staff/china-orders/{id}/cancel:
+    post:
+      tags: [chinaOrders]
+      operationId: cancelChinaOrder
+      summary: Cancel a China order and return its CNY to the balance (admin only)
+      description: |
+        Marks an ordered China order as cancelled under the CNY balance lock, returning its CNY
+        (and rounded USD value) to the Alipay balance. Refused with 409 if the order is already
+        in any batch (CHINA_ORDER_IN_BATCH) or is no longer ordered (CHINA_ORDER_NOT_CANCELLABLE).
+        Employees receive 403 FORBIDDEN.
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: integer
+            format: int64
+            minimum: 1
+      responses:
+        "200":
+          description: Cancelled China order.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ChinaOrderDetail"
+        "401":
+          description: Not signed in.
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+        "403":
+          description: Signed in, but not an admin.
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+        "404":
+          description: China order not found.
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+        "409":
+          description: Order is in a batch (CHINA_ORDER_IN_BATCH) or already arrived/cancelled (CHINA_ORDER_NOT_CANCELLABLE).
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
   /api/v1/staff/stock:
     get:
       tags: [stock]
@@ -2042,6 +2472,427 @@ components:
           type: [string, "null"]
           maxLength: 1000
           examples: ["Alipay top-up via ABA"]
+    ChinaOrderStatus:
+      type: string
+      enum: [ordered, arrived, cancelled]
+      description: Lifecycle status of a China order.
+    ChinaOrderLine:
+      type: object
+      required:
+        - id
+        - variantId
+        - productId
+        - productName
+        - variantLabel
+        - productLinkId
+        - productLinkUrl
+        - quantity
+        - unitPriceCny
+        - lineTotalCny
+      properties:
+        id:
+          type: integer
+          format: int64
+        variantId:
+          type: integer
+          format: int64
+        productId:
+          type: integer
+          format: int64
+        productName:
+          type: string
+          examples: [Smallwolf Mouse]
+        variantLabel:
+          type: string
+          examples: [Black]
+        productLinkId:
+          type: [integer, "null"]
+          format: int64
+        productLinkUrl:
+          type: [string, "null"]
+          examples: ["https://item.taobao.com/item.htm?id=741234567890"]
+        quantity:
+          type: integer
+          format: int32
+          minimum: 1
+          maximum: 9999
+        unitPriceCny:
+          $ref: "#/components/schemas/Money"
+        lineTotalCny:
+          $ref: "#/components/schemas/CnyMoney"
+    ChinaOrderTrackingNumber:
+      type: object
+      required: [id, carrier, trackingNo, createdAt]
+      properties:
+        id:
+          type: integer
+          format: int64
+        carrier:
+          type: [string, "null"]
+          examples: [ZTO Express]
+        trackingNo:
+          type: string
+          examples: ["79166443178815"]
+        createdAt:
+          type: string
+          format: date-time
+    ChinaOrderSummaryItem:
+      type: object
+      required: [productName, variantLabel, quantity]
+      properties:
+        productName:
+          type: string
+          examples: [Smallwolf Mouse]
+        variantLabel:
+          type: string
+          examples: [Black]
+        quantity:
+          type: integer
+          format: int32
+          minimum: 1
+    ChinaOrderTrackingSummary:
+      type: object
+      required: [carrier, trackingNo]
+      properties:
+        carrier:
+          type: [string, "null"]
+          examples: [ZTO Express]
+        trackingNo:
+          type: string
+          examples: ["79166443178815"]
+    ChinaOrderSummary:
+      type: object
+      required:
+        - id
+        - platform
+        - platformOrderNo
+        - status
+        - orderedOn
+        - cnyPerUsd
+        - subtotalCny
+        - chinaShippingCny
+        - totalCny
+        - totalUsd
+        - itemCount
+        - totalQuantity
+        - trackingCount
+        - items
+        - trackingNumbers
+        - createdBy
+        - createdByName
+        - createdAt
+      properties:
+        id:
+          type: integer
+          format: int64
+        platform:
+          $ref: "#/components/schemas/ChinaPlatform"
+        platformOrderNo:
+          type: string
+          examples: ["261206-520733376911082"]
+        status:
+          $ref: "#/components/schemas/ChinaOrderStatus"
+        orderedOn:
+          type: string
+          format: date
+          examples: ["2026-12-23"]
+        cnyPerUsd:
+          $ref: "#/components/schemas/CnyRate"
+        subtotalCny:
+          $ref: "#/components/schemas/CnyMoney"
+        chinaShippingCny:
+          type: [string, "null"]
+          pattern: "^\\d{1,8}(\\.\\d{1,2})?$"
+          examples: ["15.00"]
+        totalCny:
+          $ref: "#/components/schemas/CnyMoney"
+        totalUsd:
+          $ref: "#/components/schemas/Money"
+        itemCount:
+          type: integer
+          format: int32
+          minimum: 1
+        totalQuantity:
+          type: integer
+          format: int32
+          minimum: 1
+        trackingCount:
+          type: integer
+          format: int32
+          minimum: 0
+        items:
+          type: array
+          items:
+            $ref: "#/components/schemas/ChinaOrderSummaryItem"
+        trackingNumbers:
+          type: array
+          items:
+            $ref: "#/components/schemas/ChinaOrderTrackingSummary"
+        createdBy:
+          type: integer
+          format: int64
+        createdByName:
+          type: string
+          examples: [Sothcheat]
+        createdAt:
+          type: string
+          format: date-time
+    ChinaOrderDetail:
+      type: object
+      required:
+        - id
+        - platform
+        - platformOrderNo
+        - status
+        - orderedOn
+        - cnyPerUsd
+        - subtotalCny
+        - chinaShippingCny
+        - totalCny
+        - totalUsd
+        - note
+        - editable
+        - cancellable
+        - totalIncreaseLocked
+        - items
+        - trackingNumbers
+        - createdBy
+        - createdByName
+        - createdAt
+      properties:
+        id:
+          type: integer
+          format: int64
+        platform:
+          $ref: "#/components/schemas/ChinaPlatform"
+        platformOrderNo:
+          type: string
+          examples: ["261206-520733376911082"]
+        status:
+          $ref: "#/components/schemas/ChinaOrderStatus"
+        orderedOn:
+          type: string
+          format: date
+          examples: ["2026-12-23"]
+        cnyPerUsd:
+          $ref: "#/components/schemas/CnyRate"
+        subtotalCny:
+          $ref: "#/components/schemas/CnyMoney"
+        chinaShippingCny:
+          type: [string, "null"]
+          pattern: "^\\d{1,8}(\\.\\d{1,2})?$"
+          examples: ["15.00"]
+        totalCny:
+          $ref: "#/components/schemas/CnyMoney"
+        totalUsd:
+          $ref: "#/components/schemas/Money"
+        note:
+          type: [string, "null"]
+          examples: ["Split into two parcels"]
+        editable:
+          type: boolean
+          description: True while ordered and not yet in a costed batch.
+        cancellable:
+          type: boolean
+          description: True while ordered and not yet in any batch.
+        totalIncreaseLocked:
+          type: boolean
+          description: True when a CNY top-up was saved after this order, so edits cannot raise its total.
+        items:
+          type: array
+          items:
+            $ref: "#/components/schemas/ChinaOrderLine"
+        trackingNumbers:
+          type: array
+          items:
+            $ref: "#/components/schemas/ChinaOrderTrackingNumber"
+        createdBy:
+          type: integer
+          format: int64
+        createdByName:
+          type: string
+          examples: [Sothcheat]
+        createdAt:
+          type: string
+          format: date-time
+    ChinaOrderPageResponse:
+      type: object
+      required: [balance, items, page, size, totalItems, totalPages]
+      properties:
+        balance:
+          $ref: "#/components/schemas/CnyBalance"
+        items:
+          type: array
+          items:
+            $ref: "#/components/schemas/ChinaOrderSummary"
+        page:
+          type: integer
+          format: int32
+        size:
+          type: integer
+          format: int32
+        totalItems:
+          type: integer
+          format: int64
+        totalPages:
+          type: integer
+          format: int32
+    CreateChinaOrderItemRequest:
+      type: object
+      required: [variantId, quantity, unitPriceCny]
+      properties:
+        variantId:
+          type: integer
+          format: int64
+          minimum: 1
+        productLinkId:
+          type: [integer, "null"]
+          format: int64
+          minimum: 1
+        quantity:
+          type: integer
+          format: int32
+          minimum: 1
+          maximum: 9999
+        unitPriceCny:
+          $ref: "#/components/schemas/Money"
+    CreateChinaOrderRequest:
+      type: object
+      required: [platform, platformOrderNo, orderedOn, items]
+      properties:
+        platform:
+          $ref: "#/components/schemas/ChinaPlatform"
+        platformOrderNo:
+          type: string
+          minLength: 1
+          maxLength: 64
+          examples: ["261206-520733376911082"]
+        orderedOn:
+          type: string
+          format: date
+          examples: ["2026-12-23"]
+        chinaShippingCny:
+          type: [string, "null"]
+          pattern: "^\\d{1,8}(\\.\\d{1,2})?$"
+          examples: ["15.00"]
+        note:
+          type: [string, "null"]
+          maxLength: 1000
+          examples: ["Free shipping from store"]
+        items:
+          type: array
+          minItems: 1
+          items:
+            $ref: "#/components/schemas/CreateChinaOrderItemRequest"
+    UpdateChinaOrderRequest:
+      type: object
+      required: [platformOrderNo, orderedOn, items]
+      properties:
+        platformOrderNo:
+          type: string
+          minLength: 1
+          maxLength: 64
+          examples: ["261206-520733376911082"]
+        orderedOn:
+          type: string
+          format: date
+          examples: ["2026-12-23"]
+        chinaShippingCny:
+          type: [string, "null"]
+          pattern: "^\\d{1,8}(\\.\\d{1,2})?$"
+          examples: ["15.00"]
+        note:
+          type: [string, "null"]
+          maxLength: 1000
+          examples: ["Free shipping from store"]
+        items:
+          type: array
+          minItems: 1
+          items:
+            $ref: "#/components/schemas/CreateChinaOrderItemRequest"
+    AddChinaTrackingNumberRequest:
+      type: object
+      required: [trackingNo]
+      properties:
+        carrier:
+          type: [string, "null"]
+          maxLength: 50
+          examples: [ZTO Express]
+        trackingNo:
+          type: string
+          minLength: 1
+          maxLength: 64
+          examples: ["79166443178815"]
+    PreviewChinaOrderItemRequest:
+      type: object
+      required: [quantity, unitPriceCny]
+      properties:
+        quantity:
+          type: integer
+          format: int32
+          minimum: 1
+          maximum: 9999
+        unitPriceCny:
+          $ref: "#/components/schemas/Money"
+    PreviewChinaOrderRequest:
+      type: object
+      required: [items]
+      properties:
+        orderId:
+          type: [integer, "null"]
+          format: int64
+          minimum: 1
+          description: Existing order id when previewing an edit; null for a new order.
+        chinaShippingCny:
+          type: [string, "null"]
+          pattern: "^\\d{1,8}(\\.\\d{1,2})?$"
+          examples: ["15.00"]
+        items:
+          type: array
+          items:
+            $ref: "#/components/schemas/PreviewChinaOrderItemRequest"
+    ChinaOrderPreviewResponse:
+      type: object
+      required:
+        - subtotalCny
+        - chinaShippingCny
+        - totalCny
+        - rate
+        - totalUsd
+        - currentCnyBalance
+        - remainingCnyBalance
+        - shortfallCny
+        - hasEnoughBalance
+        - totalIncreaseLocked
+      properties:
+        subtotalCny:
+          $ref: "#/components/schemas/CnyMoney"
+        chinaShippingCny:
+          $ref: "#/components/schemas/CnyMoney"
+        totalCny:
+          $ref: "#/components/schemas/CnyMoney"
+        rate:
+          type: [string, "null"]
+          pattern: "^\\d+\\.\\d{6}$"
+          examples: ["6.857710"]
+        totalUsd:
+          type: [string, "null"]
+          pattern: "^\\d{1,8}(\\.\\d{1,2})?$"
+          examples: ["145.82"]
+        currentCnyBalance:
+          $ref: "#/components/schemas/CnyMoney"
+        remainingCnyBalance:
+          type: string
+          pattern: "^-?\\d{1,10}(\\.\\d{1,2})?$"
+          examples: ["1350.00"]
+        shortfallCny:
+          type: [string, "null"]
+          pattern: "^\\d{1,10}(\\.\\d{1,2})?$"
+          examples: ["350.00"]
+        hasEnoughBalance:
+          type: boolean
+        totalIncreaseLocked:
+          type: boolean
     ProductOptionValue:
       type: object
       required: [id, value, position]

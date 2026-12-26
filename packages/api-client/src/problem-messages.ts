@@ -184,6 +184,46 @@ export const problemMessages: Record<string, Message> = {
     title: "This top-up can't be edited anymore.",
     description: "A China order was already saved after it, so its rate is locked.",
   },
+  INSUFFICIENT_CNY_BALANCE: {
+    title: "Not enough CNY balance.",
+    description: "Add a CNY top-up, then save the order again.",
+  },
+  CHINA_ORDER_DUPLICATE_NO: {
+    title: "This order number is already recorded.",
+    description: "Check the platform order number, or open the existing order.",
+  },
+  CHINA_ORDER_DUPLICATE_VARIANT: {
+    title: "The same variant appears more than once.",
+    description: "Combine duplicate lines into one row, then try again.",
+  },
+  CHINA_ORDER_LINK_MISMATCH: {
+    title: "That product link doesn't match this line.",
+    description: "Pick a link for the same product, variant and platform, or leave it blank.",
+  },
+  CHINA_ORDER_IN_COSTED_BATCH: {
+    title: "This order is in a costed batch.",
+    description: "Its lines and shipping can't be changed once costing is done.",
+  },
+  CHINA_ORDER_NOT_EDITABLE: {
+    title: "This order can't be edited anymore.",
+    description: "Only orders that are still ordered can be changed.",
+  },
+  CHINA_TRACKING_NUMBER_EXISTS: {
+    title: "That tracking number is already on this order.",
+    description: "Check the tracking number, or enter the other package's number.",
+  },
+  CHINA_ORDER_IN_BATCH: {
+    title: "This order is already in a batch.",
+    description: "Remove it from the batch before cancelling it.",
+  },
+  CHINA_ORDER_NOT_CANCELLABLE: {
+    title: "This order can't be cancelled.",
+    description: "Only orders that are still ordered can be cancelled.",
+  },
+  CHINA_ORDER_TOTAL_LOCKED: {
+    title: "This order's total can't go up.",
+    description: "You topped up after this order. Cancel it and enter it again.",
+  },
   INTERNAL_ERROR: unexpected,
 };
 

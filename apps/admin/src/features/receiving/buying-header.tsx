@@ -1,17 +1,17 @@
-import { Link } from "@tanstack/react-router";
 import type { ReactNode, Ref } from "react";
-import { formatCount } from "@/lib/format";
-import { cn } from "@/lib/utils";
+import { PageTab } from "@/components/page-tab";
 
 // Shared Buying header + underline page tabs (DESIGN.md "Screen patterns > Tabs").
-// China orders (RCV-5) and Batches (RCV-6) plug into this tab bar next.
+// Batches (RCV-6) plug into this tab bar next.
 export function BuyingHeader({
   titleRef,
+  ordersCount,
   topupsCount,
   actions,
 }: {
   /** For moving the focus here when what had it goes away. */
   titleRef?: Ref<HTMLHeadingElement>;
+  ordersCount?: number;
   topupsCount?: number;
   actions?: ReactNode;
 }) {
@@ -33,31 +33,9 @@ export function BuyingHeader({
         aria-label="Buying pages"
         className="flex gap-1 overflow-x-auto overflow-y-hidden border-b border-line"
       >
-        <BuyingTab to="/buying/top-ups" label="CNY top-ups" count={topupsCount} />
+        <PageTab to="/buying/orders" label="China orders" count={ordersCount} />
+        <PageTab to="/buying/top-ups" label="CNY top-ups" count={topupsCount} />
       </nav>
     </header>
-  );
-}
-
-function BuyingTab({ to, label, count }: { to: "/buying/top-ups"; label: string; count?: number }) {
-  return (
-    <Link
-      to={to}
-      className={cn(
-        "relative inline-flex h-tap-target shrink-0 items-center gap-1 px-3 type-label whitespace-nowrap no-underline transition-control",
-        "after:absolute after:inset-x-0 after:bottom-0 after:h-0.5 after:rounded-full after:bg-primary after:transition-opacity",
-      )}
-      activeProps={{
-        className: "text-ink after:opacity-100",
-      }}
-      inactiveProps={{
-        className: "text-ink-muted hover:text-ink after:opacity-0",
-      }}
-    >
-      <span>{label}</span>
-      {count !== undefined && (
-        <span className="font-medium text-ink-muted tabular-nums">{formatCount(count)}</span>
-      )}
-    </Link>
   );
 }

@@ -55,8 +55,19 @@ class CnyBalanceServiceTest {
     @Test
     void emptyBalanceHasZeroAmountsAndNullAverageRate() {
         CnyTopupRepository topupRepo = stubTotals(BigDecimal.ZERO, BigDecimal.ZERO);
-        CnyBalanceService service =
-                new CnyBalanceService(topupRepo, null, new NoOpCnyOrderSpendLookup());
+        CnyOrderSpendLookup emptySpend =
+                new CnyOrderSpendLookup() {
+                    @Override
+                    public OrderSpend totalNonCancelledSpend() {
+                        return OrderSpend.ZERO;
+                    }
+
+                    @Override
+                    public Optional<Instant> latestOrderCreatedAt() {
+                        return Optional.empty();
+                    }
+                };
+        CnyBalanceService service = new CnyBalanceService(topupRepo, null, emptySpend);
 
         CnyBalanceService.CnyBalanceView balance = service.currentBalance();
 
