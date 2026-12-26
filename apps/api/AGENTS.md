@@ -38,6 +38,8 @@ methods belong to `settings`, order delivery belongs to `orders`.
   delivery method's fee; it never touches `settings`' repository, entity or table.
 - Controllers live in their module, are package-private, and stay thin: validate, call the
   service, map to the generated model.
+- **No cycles.** Modules never depend on each other in a cycle; `platform`'s four packages
+  (`security`, `web`, `storage`, `time`) each count as a module. `ArchitectureTest` checks it.
 
 ## Contract first
 
@@ -75,8 +77,10 @@ methods belong to `settings`, order delivery belongs to `orders`.
   including its CHECK constraints by the names written there. A change the DBML doesn't have
   needs Sothcheat's OK and a DBML update in the same PR. Never edit a migration that has been
   merged; add a new one.
-- Before writing SQL, read `../../.agents/skills/supabase-postgres-best-practices/` and the project
-  notes in `../../.agents/skills/README.md`.
+- **Before changing the DBML or writing a migration, load the `database-design` skill**
+  (`../../.agents/skills/database-design/SKILL.md`). For a query or an index, read
+  `../../.agents/skills/supabase-postgres-best-practices/` and the project notes in
+  `../../.agents/skills/README.md`.
 - Types (V1 set these; keep them):
 
   | Kind | PostgreSQL | Oracle | Java |
@@ -95,7 +99,8 @@ methods belong to `settings`, order delivery belongs to `orders`.
 - Names: lowercase snake_case; constraints `<table>_pkey`, `<table>_<col>_key` (unique),
   `<table>_<col>_fkey`, `<table>_<col>_check` (a CHECK over several columns: `<table>_<topic>_check`,
   e.g. `orders_money_check`); indexes `<table>_<cols>_idx`, at most 63
-  characters (Postgres limit). Every foreign key column gets an index.
+  characters (Postgres limit). Every foreign key column gets an index, unless a key or
+  index already starts with it.
 - JPQL only; any native SQL sits behind one interface with an Oracle and a Postgres
   implementation.
 - Money is `BigDecimal` in Java (never `double`), a decimal string in JSON. Only the server
@@ -122,6 +127,7 @@ parent manages everything without its own `<version>`; the rest are properties a
 | Flyway | 12 | Database support is a separate module (`flyway-database-oracle`, `-postgresql`). |
 | JUnit | 6 | Jupiter API as before; tests use `MockMvcTester` (AssertJ) like the existing ones, not `MockMvc` + `perform()`. |
 | Testcontainers | 2 | Modules are `testcontainers-<name>` (`testcontainers-postgresql`); see `TestDatabase`. |
+| ArchUnit | 1 | Use `archunit-junit6`, not `archunit-junit5`: we run JUnit 6. Rules are `@ArchTest` fields in `ArchitectureTest`. |
 | springdoc-openapi, openapi-generator | `pom.xml` properties | Swagger UI shows the contract file; an API change goes in `contracts/openapi.yaml`, not in controller annotations. |
 
 Official docs: [Spring Boot](https://docs.spring.io/spring-boot/),

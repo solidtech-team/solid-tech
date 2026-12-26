@@ -1,11 +1,16 @@
 import type { ProductPhoto } from "@solid-tech/api-client";
 import { PhotoTile } from "@solid-tech/ui/components/photo-tile";
-import { useState } from "react";
+import { ChevronLeftIcon, ChevronRightIcon } from "lucide-react";
+import { useEffect, useRef, useState, type KeyboardEvent } from "react";
 
 /**
- * Product photo gallery (DESIGN.md "Storefront > Product page" and "Photo tiles").
- * Starts on the product's thumbnail photo when set, otherwise the oldest photo; shows the box
- * outline on shelf when the product has no photos yet.
+ * Product photo carousel (DESIGN.md "Components > Photo carousel" and
+ * docs/design/storefront-pos-redesign.md "Product /p/$productSlug").
+ *
+ * - 0 photos: box outline on shelf.
+ * - 1 photo: single square photo with no strip, arrows or dots.
+ * - 2+ photos: CSS scroll-snap carousel; thumbnails on the left from lg (1024px),
+ *   under the photo from md (768px), swipe + dots and arrows below md.
  */
 export function ProductGallery({
   productName,
@@ -16,74 +21,311 @@ export function ProductGallery({
   photos: ProductPhoto[];
   thumbnailPhotoId?: number | null;
 }) {
-  const [selectedPhotoId, setSelectedPhotoId] = useState<number | null>(() =>
-    resolveInitialPhotoId(photos, thumbnailPhotoId),
-  );
+  const initialIndex = resolveInitialPhotoIndex(photos, thumbnailPhotoId);
+  const [activeIndex, setActiveIndex] = useState<number>(initialIndex);
+  const trackRef = useRef<HTMLDivElement | null>(null);
+  const stripRef = useRef<HTMLUListElement | null>(null);
+  const thumbRefs = useRef<Array<HTMLButtonElement | null>>([]);
+  const programmaticTargetRef = useRef<number | null>(null);
+  const programmaticResetRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const hasMountedRef = useRef(false);
 
-  const activePhoto =
-    photos.find((photo) => photo.id === selectedPhotoId) ??
-    photos.find((photo) => photo.id === thumbnailPhotoId) ??
-    photos[0] ??
-    null;
+  const safeIndex = photos.length > 0 ? Math.min(activeIndex, photos.length - 1) : 0;
+  const hasMultiple = photos.length > 1;
+
+  // Position the scroll-snap track on the initial photo (e.g. thumbnailPhotoId) without animation.
+  useEffect(() => {
+    const track = trackRef.current;
+    if (!track || photos.length <= 1) return;
+    if (track.clientWidth > 0) {
+      track.scrollTo?.({ left: initialIndex * track.clientWidth, behavior: "instant" });
+    }
+  }, [initialIndex, photos.length]);
+
+  // Keep the current thumbnail in view by scrolling the strip only, never the page.
+  useEffect(() => {
+    const strip = stripRef.current;
+    const thumb = thumbRefs.current[safeIndex];
+    const smooth = hasMountedRef.current && !prefersReducedMotion();
+    hasMountedRef.current = true;
+    if (!strip || !thumb) return;
+    const box = strip.getBoundingClientRect();
+    const item = thumb.getBoundingClientRect();
+    const edge = 4; // room for the 2px ring and its 2px gap
+    strip.scrollBy?.({
+      left: Math.min(0, item.left - edge - box.left) + Math.max(0, item.right + edge - box.right),
+      top: Math.min(0, item.top - edge - box.top) + Math.max(0, item.bottom + edge - box.bottom),
+      behavior: smooth ? "smooth" : "instant",
+    });
+  }, [safeIndex]);
+
+  useEffect(() => {
+    return () => {
+      if (programmaticResetRef.current) clearTimeout(programmaticResetRef.current);
+    };
+  }, []);
+
+  function goToIndex(nextIndex: number, behavior: ScrollBehavior) {
+    if (photos.length <= 1) return;
+    const clamped = Math.max(0, Math.min(photos.length - 1, nextIndex));
+    setActiveIndex(clamped);
+
+    const track = trackRef.current;
+    if (track && track.clientWidth > 0) {
+      const targetLeft = clamped * track.clientWidth;
+      programmaticTargetRef.current = clamped;
+      waitForSlideToEnd();
+
+      track.scrollTo?.({
+        left: targetLeft,
+        behavior: prefersReducedMotion() ? "instant" : behavior,
+      });
+    }
+  }
+
+  // A slide has ended when no scroll event came for 150ms. Then the photo on screen is the truth,
+  // also when a swipe interrupted the slide.
+  function waitForSlideToEnd() {
+    if (programmaticResetRef.current) clearTimeout(programmaticResetRef.current);
+    programmaticResetRef.current = setTimeout(() => {
+      programmaticTargetRef.current = null;
+      handleTrackScroll();
+    }, 150);
+  }
+
+  function handleTrackScroll() {
+    const track = trackRef.current;
+    if (!track || track.clientWidth <= 0) return;
+    const nextIndex = Math.round(track.scrollLeft / track.clientWidth);
+    const clamped = Math.max(0, Math.min(photos.length - 1, nextIndex));
+
+    if (programmaticTargetRef.current !== null) {
+      waitForSlideToEnd();
+      return;
+    }
+
+    setActiveIndex(clamped);
+  }
+
+  function handleCarouselKeyDown(event: KeyboardEvent<HTMLDivElement>) {
+    if (!hasMultiple) return;
+    if (event.key === "ArrowLeft") {
+      event.preventDefault();
+      goToIndex(safeIndex - 1, "instant");
+    } else if (event.key === "ArrowRight") {
+      event.preventDefault();
+      goToIndex(safeIndex + 1, "instant");
+    }
+  }
+
+  // 0 photos: box outline on shelf.
+  if (photos.length === 0) {
+    return (
+      <div className="min-w-0 lg:shrink lg:grow-0">
+        <PhotoTile src={null} alt="" className="product-gallery-stage rounded-none md:rounded-md" />
+      </div>
+    );
+  }
+
+  // 1 photo: single square photo with no strip, no arrows and no dots.
+  if (!hasMultiple) {
+    const onlyPhoto = photos[0];
+    return (
+      <div className="min-w-0 lg:shrink lg:grow-0">
+        <div
+          data-slot="photo-tile"
+          className="product-gallery-stage relative aspect-square overflow-hidden bg-shelf md:rounded-md"
+        >
+          <img
+            src={onlyPhoto.url}
+            alt={productName}
+            loading="eager"
+            decoding="async"
+            draggable={false}
+            className="size-full object-cover"
+          />
+          <span
+            aria-hidden="true"
+            className="pointer-events-none absolute inset-0 border border-photo-edge md:rounded-md"
+          />
+        </div>
+      </div>
+    );
+  }
+
+  const isFirst = safeIndex === 0;
+  const isLast = safeIndex === photos.length - 1;
 
   return (
-    <div className="flex flex-col gap-3">
-      <PhotoTile
-        src={activePhoto?.url ?? null}
-        alt={activePhoto ? productName : ""}
-        className="w-full"
-      />
-
-      {photos.length > 1 ? (
-        <div
-          role="list"
+    <div
+      role="region"
+      aria-roledescription="carousel"
+      aria-label={`${productName} photos`}
+      className="flex min-w-0 flex-col gap-3 lg:shrink lg:grow-0 lg:flex-row lg:items-start"
+    >
+      {/* Thumbnail strip: left of the photo from lg (1024px), under the photo from md (768px). */}
+      <div className="hidden md:order-2 md:block lg:relative lg:order-1 lg:w-20 lg:shrink-0 lg:self-stretch">
+        <ul
+          ref={stripRef}
           aria-label="Product photos"
-          className="-m-1 flex gap-2 overflow-x-auto p-1"
+          className="no-scrollbar -m-1 flex flex-row gap-3 overflow-x-auto p-1 lg:absolute lg:-inset-1 lg:m-0 lg:flex-col lg:overflow-x-hidden lg:overflow-y-auto lg:p-1"
         >
           {photos.map((photo, index) => {
-            const isSelected = activePhoto?.id === photo.id;
+            const isSelected = index === safeIndex;
             return (
-              <button
+              <li key={photo.id} className="shrink-0">
+                <button
+                  ref={(node) => {
+                    thumbRefs.current[index] = node;
+                  }}
+                  type="button"
+                  aria-label={`Photo ${index + 1} of ${photos.length}`}
+                  aria-pressed={isSelected}
+                  onClick={() => goToIndex(index, "smooth")}
+                  className={
+                    isSelected
+                      ? "relative block size-20 cursor-pointer overflow-hidden rounded-md bg-shelf ring-2 ring-primary ring-offset-2 ring-offset-surface transition-control active:scale-96"
+                      : "relative block size-20 cursor-pointer overflow-hidden rounded-md bg-shelf transition-control hover:ring-1 hover:ring-line-strong active:scale-96"
+                  }
+                >
+                  <img
+                    src={photo.smallUrl}
+                    alt=""
+                    loading="lazy"
+                    decoding="async"
+                    draggable={false}
+                    className="size-full object-cover"
+                  />
+                  <span
+                    aria-hidden="true"
+                    className="pointer-events-none absolute inset-0 rounded-md border border-photo-edge"
+                  />
+                </button>
+              </li>
+            );
+          })}
+        </ul>
+      </div>
+
+      {/* Main square stage: CSS scroll-snap track + overlay arrows (md+) + phone controls (< md). */}
+      <div className="min-w-0 md:order-1 lg:order-2 lg:shrink lg:grow-0">
+        <div className="product-gallery-stage relative">
+          <div
+            ref={trackRef}
+            role="group"
+            tabIndex={0}
+            aria-label={`Photo ${safeIndex + 1} of ${photos.length}`}
+            onKeyDown={handleCarouselKeyDown}
+            onScroll={handleTrackScroll}
+            data-slot="photo-carousel-track"
+            className="no-scrollbar flex aspect-square w-full snap-x snap-mandatory overflow-x-auto bg-shelf focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus-ring md:rounded-md"
+          >
+            {photos.map((photo, index) => (
+              <div
                 key={photo.id}
-                type="button"
-                role="listitem"
-                aria-label={`Photo ${index + 1} of ${photos.length}`}
-                aria-pressed={isSelected}
-                onClick={() => setSelectedPhotoId(photo.id)}
-                className={
-                  isSelected
-                    ? "relative size-16 shrink-0 cursor-pointer overflow-hidden rounded-md border-2 border-primary bg-shelf transition-control active:scale-96"
-                    : "relative size-16 shrink-0 cursor-pointer overflow-hidden rounded-md border border-line bg-shelf transition-control hover:border-line-strong active:scale-96"
-                }
+                data-slot="photo-tile"
+                data-active={index === safeIndex ? "" : undefined}
+                className="relative aspect-square w-full shrink-0 snap-start snap-always bg-shelf"
               >
                 <img
-                  src={photo.smallUrl}
-                  alt=""
-                  loading="lazy"
+                  src={photo.url}
+                  alt={`${productName}, photo ${index + 1} of ${photos.length}`}
+                  loading={index === initialIndex || index === 0 ? "eager" : "lazy"}
                   decoding="async"
                   draggable={false}
                   className="size-full object-cover"
                 />
-                <span
-                  aria-hidden="true"
-                  className="pointer-events-none absolute inset-0 rounded-md border border-photo-edge"
-                />
-              </button>
-            );
-          })}
+              </div>
+            ))}
+          </div>
+
+          <span
+            aria-hidden="true"
+            className="pointer-events-none absolute inset-0 border border-photo-edge md:rounded-md"
+          />
+
+          {/* Overlay previous / next buttons from md (768px) up: 44px, 12px inside the edges. */}
+          <button
+            type="button"
+            aria-label="Previous photo"
+            disabled={isFirst}
+            onClick={() => goToIndex(safeIndex - 1, "smooth")}
+            className="absolute top-1/2 left-3 hidden size-tap-target -translate-y-1/2 cursor-pointer place-items-center rounded-md bg-surface-raised text-ink shadow-pop transition-control hover:bg-shelf active:not-disabled:scale-96 disabled:cursor-not-allowed disabled:opacity-40 md:inline-grid"
+          >
+            <ChevronLeftIcon aria-hidden="true" className="size-5" />
+          </button>
+
+          <button
+            type="button"
+            aria-label="Next photo"
+            disabled={isLast}
+            onClick={() => goToIndex(safeIndex + 1, "smooth")}
+            className="absolute top-1/2 right-3 hidden size-tap-target -translate-y-1/2 cursor-pointer place-items-center rounded-md bg-surface-raised text-ink shadow-pop transition-control hover:bg-shelf active:not-disabled:scale-96 disabled:cursor-not-allowed disabled:opacity-40 md:inline-grid"
+          >
+            <ChevronRightIcon aria-hidden="true" className="size-5" />
+          </button>
         </div>
-      ) : null}
+
+        {/* Phone controls (< 768px): previous, one dot per photo (active = 20px primary bar), next. */}
+        <div className="flex items-center justify-between px-4 pt-2 md:hidden">
+          <button
+            type="button"
+            aria-label="Previous photo"
+            disabled={isFirst}
+            onClick={() => goToIndex(safeIndex - 1, "smooth")}
+            className="inline-grid size-tap-target cursor-pointer place-items-center rounded-md text-ink transition-control hover:bg-shelf active:not-disabled:scale-96 disabled:cursor-not-allowed disabled:text-ink-faint"
+          >
+            <ChevronLeftIcon aria-hidden="true" className="size-5" />
+          </button>
+
+          <div data-slot="carousel-dots" aria-hidden="true" className="flex items-center gap-2">
+            {photos.map((photo, index) => (
+              <span
+                key={photo.id}
+                className={
+                  index === safeIndex
+                    ? "block h-1.5 w-5 rounded-full bg-primary transition-control"
+                    : "block size-1.5 rounded-full bg-line-strong transition-control"
+                }
+              />
+            ))}
+          </div>
+
+          <button
+            type="button"
+            aria-label="Next photo"
+            disabled={isLast}
+            onClick={() => goToIndex(safeIndex + 1, "smooth")}
+            className="inline-grid size-tap-target cursor-pointer place-items-center rounded-md text-ink transition-control hover:bg-shelf active:not-disabled:scale-96 disabled:cursor-not-allowed disabled:text-ink-faint"
+          >
+            <ChevronRightIcon aria-hidden="true" className="size-5" />
+          </button>
+        </div>
+
+        <p className="sr-only" aria-live="polite" aria-atomic="true">
+          {`Photo ${safeIndex + 1} of ${photos.length}`}
+        </p>
+      </div>
     </div>
   );
 }
 
-function resolveInitialPhotoId(
+function resolveInitialPhotoIndex(
   photos: ProductPhoto[],
   thumbnailPhotoId?: number | null,
-): number | null {
-  if (photos.length === 0) return null;
-  if (thumbnailPhotoId != null && photos.some((photo) => photo.id === thumbnailPhotoId)) {
-    return thumbnailPhotoId;
+): number {
+  if (photos.length === 0) return 0;
+  if (thumbnailPhotoId != null) {
+    const found = photos.findIndex((photo) => photo.id === thumbnailPhotoId);
+    if (found >= 0) return found;
   }
-  return photos[0]?.id ?? null;
+  return 0;
+}
+
+function prefersReducedMotion(): boolean {
+  return (
+    typeof window !== "undefined" &&
+    typeof window.matchMedia === "function" &&
+    window.matchMedia("(prefers-reduced-motion: reduce)").matches
+  );
 }

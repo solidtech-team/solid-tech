@@ -1,7 +1,8 @@
 # Money, time, stock, transactions and queries
 
-Schema, types and naming are in `apps/api/AGENTS.md` ("Data and money"); SQL craft in the
-`supabase-postgres-best-practices` skill with the project notes in `.agents/skills/README.md`.
+Types and naming are in `apps/api/AGENTS.md` ("Data and money"); designing a table and writing its
+migrations in the `database-design` skill; SQL craft in the `supabase-postgres-best-practices` skill
+with the project notes in `.agents/skills/README.md`.
 This file is about the Java side.
 
 ## Money
