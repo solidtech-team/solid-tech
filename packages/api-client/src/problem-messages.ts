@@ -229,6 +229,10 @@ export const problemMessages: Record<string, Message> = {
     description:
       "A top-up or another order changed the CNY balance after this order. Cancel it and enter it again.",
   },
+  INVALID_SETTING_VALUE: {
+    title: "That value isn't valid for this setting.",
+    description: "Check the allowed format and range, then save again.",
+  },
   INTERNAL_ERROR: unexpected,
 };
 
