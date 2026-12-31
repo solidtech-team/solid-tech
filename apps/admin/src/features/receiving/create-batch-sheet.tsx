@@ -149,8 +149,16 @@ export function CreateBatchSheet({
     });
   });
 
+  const handleOpenChange = (nextOpen: boolean, eventDetails?: { cancel: () => void }) => {
+    if (!nextOpen && createMutation.isPending) {
+      eventDetails?.cancel();
+      return;
+    }
+    onOpenChange(nextOpen);
+  };
+
   return (
-    <Sheet open={open} onOpenChange={onOpenChange}>
+    <Sheet open={open} onOpenChange={handleOpenChange}>
       <SheetContent side="right">
         <SheetHeader>
           <SheetTitle>New batch</SheetTitle>

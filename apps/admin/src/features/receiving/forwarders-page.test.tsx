@@ -38,8 +38,7 @@ function setInputValue(input: HTMLInputElement | HTMLTextAreaElement, value: str
     input instanceof HTMLTextAreaElement
       ? HTMLTextAreaElement.prototype
       : HTMLInputElement.prototype;
-  const setter = Object.getOwnPropertyDescriptor(proto, "value")?.set;
-  setter?.call(input, value);
+  Reflect.set(proto, "value", value, input);
   input.dispatchEvent(new Event("input", { bubbles: true }));
   input.dispatchEvent(new Event("change", { bubbles: true }));
 }

@@ -115,8 +115,16 @@ export function AddParcelSheet({
 
   const orders = ordersQuery.data?.items ?? [];
 
+  const handleOpenChange = (nextOpen: boolean, eventDetails?: { cancel: () => void }) => {
+    if (!nextOpen && addMutation.isPending) {
+      eventDetails?.cancel();
+      return;
+    }
+    onOpenChange(nextOpen);
+  };
+
   return (
-    <Sheet open={open} onOpenChange={onOpenChange}>
+    <Sheet open={open} onOpenChange={handleOpenChange}>
       <SheetContent side="right">
         <SheetHeader>
           <SheetTitle>Add China order parcel</SheetTitle>

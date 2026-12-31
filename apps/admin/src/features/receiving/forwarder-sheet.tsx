@@ -147,6 +147,25 @@ export function ForwarderSheet({
 
   const isPending =
     createMutation.isPending || updateMutation.isPending || archiveMutation.isPending;
+
+  const handleSheetOpenChange = (nextOpen: boolean, eventDetails?: { cancel: () => void }) => {
+    if (!nextOpen && isPending) {
+      eventDetails?.cancel();
+      return;
+    }
+    onOpenChange(nextOpen);
+  };
+
+  const handleArchiveDialogOpenChange = (
+    nextOpen: boolean,
+    eventDetails?: { cancel: () => void },
+  ) => {
+    if (!nextOpen && archiveMutation.isPending) {
+      eventDetails?.cancel();
+      return;
+    }
+    setConfirmArchiveOpen(nextOpen);
+  };
   const { errors } = form.formState;
 
   const submitForm = form.handleSubmit((values) => {
@@ -166,7 +185,7 @@ export function ForwarderSheet({
 
   return (
     <>
-      <Sheet open={open} onOpenChange={onOpenChange}>
+      <Sheet open={open} onOpenChange={handleSheetOpenChange}>
         <SheetContent side="right">
           <SheetHeader>
             <SheetTitle>{isEditing ? `Edit ${editingForwarder.name}` : "Add forwarder"}</SheetTitle>
@@ -288,7 +307,7 @@ export function ForwarderSheet({
       </Sheet>
 
       {editingForwarder && (
-        <Dialog open={confirmArchiveOpen} onOpenChange={setConfirmArchiveOpen}>
+        <Dialog open={confirmArchiveOpen} onOpenChange={handleArchiveDialogOpenChange}>
           <DialogContent role="alertdialog">
             <DialogHeader>
               <DialogTitle>Archive {editingForwarder.name}?</DialogTitle>
@@ -299,7 +318,11 @@ export function ForwarderSheet({
               <li>You can unarchive it later from this list.</li>
             </ul>
             <DialogFooter>
-              <DialogClose render={<Button type="button" variant="secondary" />}>
+              <DialogClose
+                render={
+                  <Button type="button" variant="secondary" disabled={archiveMutation.isPending} />
+                }
+              >
                 Cancel
               </DialogClose>
               <Button

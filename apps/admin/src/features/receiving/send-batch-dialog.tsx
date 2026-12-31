@@ -70,8 +70,16 @@ export function SendBatchDialog({
     sendMutation.mutate({ id: batch.id, data: { sentOn } });
   };
 
+  const handleOpenChange = (nextOpen: boolean, eventDetails?: { cancel: () => void }) => {
+    if (!nextOpen && sendMutation.isPending) {
+      eventDetails?.cancel();
+      return;
+    }
+    onOpenChange(nextOpen);
+  };
+
   return (
-    <Dialog open={open} onOpenChange={onOpenChange}>
+    <Dialog open={open} onOpenChange={handleOpenChange}>
       <DialogContent>
         <DialogHeader>
           <DialogTitle>Mark {batch.batchCode} as sent?</DialogTitle>
@@ -105,7 +113,11 @@ export function SendBatchDialog({
         </div>
 
         <DialogFooter>
-          <DialogClose render={<Button type="button" variant="secondary" />}>Cancel</DialogClose>
+          <DialogClose
+            render={<Button type="button" variant="secondary" disabled={sendMutation.isPending} />}
+          >
+            Cancel
+          </DialogClose>
           <Button
             type="button"
             disabled={sendMutation.isPending}
