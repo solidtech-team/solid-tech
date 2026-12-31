@@ -1,0 +1,227 @@
+import type { BatchPageResponse, Forwarder } from "@solid-tech/api-client";
+import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import {
+  createMemoryHistory,
+  createRootRoute,
+  createRoute,
+  createRouter,
+  RouterProvider,
+} from "@tanstack/react-router";
+import { act } from "react";
+import { createRoot } from "react-dom/client";
+import { afterEach, describe, expect, test, vi } from "vite-plus/test";
+import { batchStatusTone, formatBatchStatus } from "@/features/receiving/batch-labels";
+import { BatchesPage } from "@/features/receiving/batches-page";
+import { StaffSessionContext } from "@/lib/staff-session";
+
+(globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
+
+const forwarders: Forwarder[] = [
+  { id: 1, name: "LODA", feeBasis: "weight", isActive: true, note: null },
+  { id: 2, name: "CTT", feeBasis: "volume", isActive: true, note: null },
+];
+
+const batchesPage: BatchPageResponse = {
+  items: [
+    {
+      id: 1,
+      batchCode: "B-261221-01",
+      forwarderId: 1,
+      forwarderName: "LODA",
+      feeBasis: "weight",
+      forwarderTracking: "LD-8899",
+      status: "collecting",
+      feeUsd: null,
+      totalWeightKg: "4.250",
+      sentOn: null,
+      arrivedOn: null,
+      parcelCount: 2,
+      createdBy: 1,
+      createdByName: "Chanthy Admin",
+      createdAt: "2026-12-21T08:00:00Z",
+    },
+    {
+      id: 2,
+      batchCode: "B-261219-01",
+      forwarderId: 2,
+      forwarderName: "CTT",
+      feeBasis: "volume",
+      forwarderTracking: null,
+      status: "receiving",
+      feeUsd: null,
+      totalWeightKg: null,
+      sentOn: "2026-12-19",
+      arrivedOn: "2026-12-21",
+      parcelCount: 5,
+      createdBy: 1,
+      createdByName: "Chanthy Admin",
+      createdAt: "2026-12-19T08:00:00Z",
+    },
+  ],
+  page: 0,
+  size: 20,
+  totalItems: 2,
+  totalPages: 1,
+};
+
+function json(body: unknown, status = 200) {
+  return new Response(JSON.stringify(body), {
+    status,
+    headers: { "Content-Type": "application/json" },
+  });
+}
+
+async function renderBatches() {
+  const calls: Array<{ method: string; url: string; body?: unknown }> = [];
+  const fetchSpy = vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
+    const url = input instanceof Request ? input.url : String(input);
+    const method = (
+      init?.method ?? (input instanceof Request ? input.method : "GET")
+    ).toUpperCase();
+    const rawBody = typeof init?.body === "string" ? init.body : undefined;
+    const body = rawBody ? JSON.parse(rawBody) : undefined;
+    calls.push({ method, url, body });
+
+    if (url.includes("/api/v1/staff/batches") && method === "GET") return json(batchesPage);
+    if (url.includes("/api/v1/staff/forwarders") && method === "GET") return json(forwarders);
+    if (url.endsWith("/api/v1/staff/batches") && method === "POST") {
+      return json(
+        {
+          ...batchesPage.items[0],
+          id: 99,
+          batchCode: "B-261222-01",
+          forwarderId: body.forwarderId,
+          forwarderName: body.forwarderId === 2 ? "CTT" : "LODA",
+          feeBasis: body.feeBasis ?? "weight",
+          editable: true,
+          canSend: false,
+          parcels: [],
+        },
+        201,
+      );
+    }
+    return json({ status: 404, code: "NOT_FOUND" }, 404);
+  });
+  vi.stubGlobal("fetch", fetchSpy);
+
+  const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+  const rootRoute = createRootRoute();
+  const ordersRoute = createRoute({
+    getParentRoute: () => rootRoute,
+    path: "/buying/orders",
+    component: () => <div>Orders</div>,
+  });
+  const topupsRoute = createRoute({
+    getParentRoute: () => rootRoute,
+    path: "/buying/top-ups",
+    component: () => <div>Top-ups</div>,
+  });
+  const forwardersRoute = createRoute({
+    getParentRoute: () => rootRoute,
+    path: "/forwarders",
+    component: () => <div>Forwarders</div>,
+  });
+  const batchesRoute = createRoute({
+    getParentRoute: () => rootRoute,
+    path: "/buying/batches",
+    component: () => <BatchesPage page={0} size={20} />,
+  });
+  const batchDetailRoute = createRoute({
+    getParentRoute: () => rootRoute,
+    path: "/buying/batches/$batchId",
+    component: () => <div>Batch detail route</div>,
+  });
+  const router = createRouter({
+    routeTree: rootRoute.addChildren([
+      ordersRoute,
+      topupsRoute,
+      forwardersRoute,
+      batchesRoute,
+      batchDetailRoute,
+    ]),
+    history: createMemoryHistory({ initialEntries: ["/buying/batches"] }),
+  });
+  await router.load();
+
+  const container = document.body.appendChild(document.createElement("div"));
+  const root = createRoot(container);
+  await act(async () => {
+    root.render(
+      <QueryClientProvider client={queryClient}>
+        <StaffSessionContext.Provider
+          value={{
+            id: 1,
+            fullName: "Chanthy Admin",
+            username: "chanthy",
+            role: "admin",
+            mustChangePassword: false,
+          }}
+        >
+          <RouterProvider router={router} />
+        </StaffSessionContext.Provider>
+      </QueryClientProvider>,
+    );
+  });
+  await act(() => vi.waitFor(() => expect(container.textContent).toContain("B-261221-01")));
+  return { container, calls, unmount: () => act(async () => root.unmount()) };
+}
+
+afterEach(() => {
+  vi.unstubAllGlobals();
+  document.body.innerHTML = "";
+});
+
+describe("BatchesPage", () => {
+  test("maps batch statuses to DESIGN.md tones and labels", () => {
+    expect(formatBatchStatus("collecting")).toBe("Collecting");
+    expect(batchStatusTone("collecting")).toBe("neutral");
+    expect(formatBatchStatus("sent")).toBe("Sent");
+    expect(batchStatusTone("sent")).toBe("brand");
+    expect(formatBatchStatus("receiving")).toBe("Needs costs");
+    expect(batchStatusTone("receiving")).toBe("warning");
+    expect(formatBatchStatus("costed")).toBe("Costed");
+    expect(batchStatusTone("costed")).toBe("success");
+  });
+
+  test("renders batches list with status badges and link to manage forwarders", async () => {
+    const { container, unmount } = await renderBatches();
+    expect(container.textContent).toContain("B-261221-01");
+    expect(container.textContent).toContain("Collecting");
+    expect(container.textContent).toContain("Needs costs");
+    expect(container.textContent).toContain("Manage forwarders");
+    await unmount();
+  });
+
+  test("opens New batch sheet, updates fee basis when forwarder changes, and creates batch", async () => {
+    const { container, calls, unmount } = await renderBatches();
+    const newBtn = [...container.querySelectorAll("button")].find((btn) =>
+      btn.textContent?.includes("New batch"),
+    );
+    await act(async () => newBtn?.click());
+    await act(() =>
+      vi.waitFor(() =>
+        expect(document.querySelector('[role="dialog"]')?.textContent).toContain("New batch"),
+      ),
+    );
+
+    const select = document.querySelector<HTMLSelectElement>("#batch-forwarder")!;
+    await act(async () => {
+      select.value = "2";
+      select.dispatchEvent(new Event("change", { bubbles: true }));
+    });
+
+    const submit = [...document.querySelectorAll<HTMLButtonElement>('[role="dialog"] button')].find(
+      (btn) => btn.getAttribute("type") === "submit",
+    );
+    await act(async () => submit?.click());
+
+    await act(() =>
+      vi.waitFor(() =>
+        expect(calls.some((c) => c.method === "POST" && c.url.endsWith("/batches"))).toBe(true),
+      ),
+    );
+    const createdCall = calls.find((c) => c.method === "POST" && c.url.endsWith("/batches"));
+    expect(createdCall?.body).toMatchObject({ forwarderId: 2, feeBasis: "volume" });
+    await unmount();
+  });
+});

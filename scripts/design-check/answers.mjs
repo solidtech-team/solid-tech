@@ -337,6 +337,147 @@ const chinaOrderPreview = {
   totalIncreaseLocked: false,
 }
 
+const forwarders = [
+  {
+    id: 1,
+    name: "LODA",
+    feeBasis: "weight",
+    isActive: true,
+    note: "Small orders charged by kg, Guangzhou warehouse",
+  },
+  {
+    id: 2,
+    name: "CTT",
+    feeBasis: "volume",
+    isActive: true,
+    note: "Big monitor arm and desk shipments charged by box volume",
+  },
+  {
+    id: 3,
+    name: "Phnom Penh Express Cargo Consolidation",
+    feeBasis: "weight",
+    isActive: false,
+    note: null,
+  },
+]
+
+const batches = {
+  items: [
+    {
+      id: 1,
+      batchCode: "B-261221-01",
+      forwarderId: 1,
+      forwarderName: "LODA",
+      feeBasis: "weight",
+      forwarderTracking: "LD-20261221-8899001122",
+      status: "collecting",
+      feeUsd: null,
+      totalWeightKg: "12.450",
+      sentOn: null,
+      arrivedOn: null,
+      parcelCount: 3,
+      createdBy: 1,
+      createdByName: "Chanthy Admin",
+      createdAt: at,
+    },
+    {
+      id: 2,
+      batchCode: "B-261219-02",
+      forwarderId: 2,
+      forwarderName: "CTT",
+      feeBasis: "volume",
+      forwarderTracking: "CTT-998811",
+      status: "sent",
+      feeUsd: null,
+      totalWeightKg: "48.000",
+      sentOn: "2026-12-19",
+      arrivedOn: null,
+      parcelCount: 12,
+      createdBy: 1,
+      createdByName: "Chanthy Admin",
+      createdAt: at,
+    },
+    {
+      id: 3,
+      batchCode: "B-261215-01",
+      forwarderId: 1,
+      forwarderName: "LODA",
+      feeBasis: "weight",
+      forwarderTracking: null,
+      status: "receiving",
+      feeUsd: null,
+      totalWeightKg: "8.250",
+      sentOn: "2026-12-15",
+      arrivedOn: "2026-12-18",
+      parcelCount: 4,
+      createdBy: 1,
+      createdByName: "Chanthy Admin",
+      createdAt: at,
+    },
+    {
+      id: 4,
+      batchCode: "B-261210-01",
+      forwarderId: 2,
+      forwarderName: "CTT",
+      feeBasis: "volume",
+      forwarderTracking: "CTT-441100",
+      status: "costed",
+      feeUsd: "1245.50",
+      totalWeightKg: "124.500",
+      sentOn: "2026-12-10",
+      arrivedOn: "2026-12-14",
+      parcelCount: 1234,
+      createdBy: 1,
+      createdByName: "Chanthy Admin",
+      createdAt: at,
+    },
+  ],
+  page: 0,
+  size: 20,
+  totalItems: 4,
+  totalPages: 1,
+}
+
+const batchDetail = {
+  ...batches.items[0],
+  costedBy: null,
+  costedByName: null,
+  costedAt: null,
+  note: "December keyboard and charger restock batch at LODA warehouse.",
+  editable: true,
+  canSend: true,
+  parcels: [
+    {
+      id: 1,
+      batchId: 1,
+      chinaOrderId: 2,
+      platform: "pinduoduo",
+      platformOrderNo: "261221-5207333769110829941",
+      orderedOn: "2026-12-21",
+      chinaOrderStatus: "ordered",
+      itemCount: 2,
+      totalQuantity: 120,
+      totalCny: "12475.00",
+      totalUsd: "1819.12",
+      itemsSummary: [
+        {
+          productName: long,
+          variantLabel: "Ice Blue, Reaper edition",
+          quantity: 100,
+        },
+        {
+          productName: "Smallwolf Mouse",
+          variantLabel: "Black",
+          quantity: 20,
+        },
+      ],
+      trackingNumbers: [{ carrier: "ZTO Express", trackingNo: "79166443178815" }],
+      weightKg: "4.250",
+      feeShareUsd: null,
+    },
+  ],
+}
+
 /**
  * The answer to a request, as `{ status, body }` or `{ status, problem }`, or undefined when the
  * check has none yet. `as` is who is signed in.
@@ -369,6 +510,9 @@ export function answer(path, as, method = "GET") {
     [/^\/api\/v1\/staff\/cny-topups$/, () => cnyTopups],
     [/^\/api\/v1\/staff\/china-orders$/, () => chinaOrders],
     [/^\/api\/v1\/staff\/china-orders\/\d+$/, () => chinaOrderDetail],
+    [/^\/api\/v1\/staff\/forwarders$/, () => forwarders],
+    [/^\/api\/v1\/staff\/batches$/, () => batches],
+    [/^\/api\/v1\/staff\/batches\/\d+$/, () => batchDetail],
   ]
   const body = routes.find(([pattern]) => pattern.test(path))?.[1]()
   return body?.problem ? body : body && { status: 200, body }

@@ -1,13 +1,15 @@
 import type { ReactNode, Ref } from "react";
 import { PageTab } from "@/components/page-tab";
 
-// Shared Settings / Staff header + underline page tabs (DESIGN.md "Screen patterns > Tabs").
+// Shared Settings / Staff / Forwarders header + underline page tabs (DESIGN.md "Screen patterns > Tabs").
 export function SettingsHeader({
   staffCount,
+  forwardersCount,
   actions,
   titleRef,
 }: {
   staffCount?: number;
+  forwardersCount?: number;
   actions?: ReactNode;
   /** For moving the focus to the title when the control that had it goes away. */
   titleRef?: Ref<HTMLHeadingElement>;
@@ -32,6 +34,7 @@ export function SettingsHeader({
       >
         <PageTab to="/settings" label="Store rules" exact />
         <PageTab to="/staff" label="Staff" count={staffCount} />
+        <PageTab to="/forwarders" label="Forwarders" count={forwardersCount} />
       </nav>
     </header>
   );
