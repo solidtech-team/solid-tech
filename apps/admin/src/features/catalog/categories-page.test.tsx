@@ -267,4 +267,142 @@ describe("CategoriesPage Part 3 rules", () => {
     expect(sheet.textContent).toContain("Archive category");
     await inUse.unmount();
   });
+
+  test("keeps the category sheet and archive confirm dialog open while saving, and shows a failed save with typed values", async () => {
+    const categories: Category[] = [
+      { id: 1, parentId: null, name: "Mice", slug: "mice", isActive: true, activeProductCount: 0 },
+    ];
+    let resolveUpdate!: (response: Response) => void;
+    let resolveArchive!: (response: Response) => void;
+
+    vi.stubGlobal(
+      "fetch",
+      vi.fn((input: RequestInfo | URL, init?: RequestInit) => {
+        const url =
+          typeof input === "string" ? input : input instanceof URL ? input.href : input.url;
+        if (url.endsWith("/api/v1/staff/session"))
+          return Promise.resolve(jsonResponse(adminSession));
+        if (url.endsWith("/api/v1/staff/categories/1/archive") && init?.method === "POST") {
+          return new Promise<Response>((resolve) => {
+            resolveArchive = resolve;
+          });
+        }
+        if (url.endsWith("/api/v1/staff/categories/1") && init?.method === "PATCH") {
+          return new Promise<Response>((resolve) => {
+            resolveUpdate = resolve;
+          });
+        }
+        if (url.endsWith("/api/v1/staff/categories"))
+          return Promise.resolve(jsonResponse(categories));
+        return Promise.resolve(jsonResponse({ code: "NOT_FOUND" }, 404));
+      }),
+    );
+
+    const view = await mountRoute("/products/categories");
+    const editMice = await waitFor(() =>
+      view.container.querySelector<HTMLButtonElement>('button[aria-label="Edit Mice"]'),
+    );
+    await act(async () => {
+      editMice.click();
+    });
+
+    const nameInput = await waitFor(() =>
+      document.querySelector<HTMLInputElement>("#category-name"),
+    );
+    await act(async () => {
+      Reflect.set(HTMLInputElement.prototype, "value", "Gaming Mice", nameInput);
+      nameInput.dispatchEvent(new Event("input", { bubbles: true }));
+      nameInput.dispatchEvent(new Event("change", { bubbles: true }));
+    });
+
+    const submitButton = document.querySelector<HTMLButtonElement>(
+      '[data-slot="sheet-content"] button[type="submit"]',
+    );
+    await act(async () => {
+      submitButton?.click();
+    });
+    await waitFor(() => submitButton?.textContent?.trim() === "Saving…");
+
+    const cancelButton = [
+      ...document.querySelectorAll<HTMLButtonElement>('[data-slot="sheet-content"] button'),
+    ].find((btn) => btn.textContent?.trim() === "Cancel");
+    expect(cancelButton?.disabled).toBe(true);
+
+    // Attempt Cancel, X, Escape, and outside click while saving.
+    await act(async () => {
+      cancelButton?.click();
+      document.querySelector<HTMLButtonElement>('[data-slot="sheet-close"]')?.click();
+      document.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true }));
+      const overlay = document.querySelector<HTMLElement>('[data-slot="sheet-overlay"]');
+      overlay?.dispatchEvent(new PointerEvent("pointerdown", { bubbles: true }));
+      overlay?.click();
+    });
+
+    expect(document.querySelector('[data-slot="sheet-content"]')).not.toBeNull();
+
+    // Save fails -> sheet stays open with the error and typed value.
+    await act(async () => {
+      resolveUpdate(
+        jsonResponse(
+          { type: "about:blank", title: "Internal error", status: 500, code: "INTERNAL_ERROR" },
+          500,
+        ),
+      );
+    });
+
+    await waitFor(() =>
+      document
+        .querySelector('[data-slot="sheet-content"]')
+        ?.textContent?.includes("Something went wrong"),
+    );
+    expect(document.querySelector<HTMLInputElement>("#category-name")?.value).toBe("Gaming Mice");
+
+    // Archive confirm dialog also stays open while archiving.
+    const archiveTrigger = [
+      ...document.querySelectorAll<HTMLButtonElement>('[data-slot="sheet-content"] button'),
+    ].find((btn) => btn.textContent?.trim() === "Archive category");
+    await act(async () => {
+      archiveTrigger?.click();
+    });
+
+    const alertDialog = await waitFor(() => document.querySelector('[role="alertdialog"]'));
+    const confirmArchive = [...alertDialog.querySelectorAll<HTMLButtonElement>("button")].find(
+      (btn) => btn.textContent?.trim() === "Archive category",
+    );
+    await act(async () => {
+      confirmArchive?.click();
+    });
+    await waitFor(() => confirmArchive?.textContent?.trim() === "Archiving…");
+
+    const keepButton = [...alertDialog.querySelectorAll<HTMLButtonElement>("button")].find(
+      (btn) => btn.textContent?.trim() === "Keep category",
+    );
+    expect(keepButton?.disabled).toBe(true);
+
+    await act(async () => {
+      keepButton?.click();
+      alertDialog.querySelector<HTMLButtonElement>('[data-slot="dialog-close"]')?.click();
+      document.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true }));
+    });
+    expect(document.querySelector('[role="alertdialog"]')).not.toBeNull();
+
+    // Finish archive with failure -> confirm dialog closes and toast runs, sheet still closable.
+    await act(async () => {
+      resolveArchive(
+        jsonResponse(
+          { type: "about:blank", title: "Internal error", status: 500, code: "INTERNAL_ERROR" },
+          500,
+        ),
+      );
+    });
+    await waitFor(() => document.querySelector('[role="alertdialog"]') === null);
+
+    // Once settled, Escape closes the category sheet.
+    await act(async () => {
+      document.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true }));
+    });
+    await waitFor(() => document.querySelector('[data-slot="sheet-content"]') === null);
+
+    await view.unmount();
+  });
 });

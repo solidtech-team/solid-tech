@@ -213,8 +213,16 @@ function CreateStaffSheet({
     });
   });
 
+  const handleOpenChange = (nextOpen: boolean, eventDetails?: { cancel: () => void }) => {
+    if (!nextOpen && createMutation.isPending) {
+      eventDetails?.cancel();
+      return;
+    }
+    onOpenChange(nextOpen);
+  };
+
   return (
-    <Sheet open={open} onOpenChange={onOpenChange}>
+    <Sheet open={open} onOpenChange={handleOpenChange}>
       <SheetContent side="right">
         <SheetHeader>
           <SheetTitle>Add staff member</SheetTitle>
@@ -509,9 +517,28 @@ function EditStaffSheet({
     });
   });
 
+  const handleOpenChange = (nextOpen: boolean, eventDetails?: { cancel: () => void }) => {
+    if (!nextOpen && isPending) {
+      eventDetails?.cancel();
+      return;
+    }
+    onOpenChange(nextOpen);
+  };
+
+  const handleDeactivateDialogOpenChange = (
+    nextOpen: boolean,
+    eventDetails?: { cancel: () => void },
+  ) => {
+    if (!nextOpen && deactivateMutation.isPending) {
+      eventDetails?.cancel();
+      return;
+    }
+    setConfirmDeactivateOpen(nextOpen);
+  };
+
   return (
     <>
-      <Sheet open={open} onOpenChange={onOpenChange}>
+      <Sheet open={open} onOpenChange={handleOpenChange}>
         <SheetContent side="right">
           <SheetHeader>
             <SheetTitle>Edit {staff.fullName}</SheetTitle>
@@ -751,7 +778,7 @@ function EditStaffSheet({
         </SheetContent>
       </Sheet>
 
-      <Dialog open={confirmDeactivateOpen} onOpenChange={setConfirmDeactivateOpen}>
+      <Dialog open={confirmDeactivateOpen} onOpenChange={handleDeactivateDialogOpenChange}>
         <DialogContent role="alertdialog">
           <DialogHeader>
             <DialogTitle>Deactivate {staff.fullName}?</DialogTitle>
@@ -767,7 +794,13 @@ function EditStaffSheet({
             </li>
           </ul>
           <DialogFooter>
-            <DialogClose render={<Button type="button" variant="secondary" />}>Cancel</DialogClose>
+            <DialogClose
+              render={
+                <Button type="button" variant="secondary" disabled={deactivateMutation.isPending} />
+              }
+            >
+              Cancel
+            </DialogClose>
             <Button
               type="button"
               variant="danger"
