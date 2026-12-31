@@ -36,6 +36,10 @@ tags:
     description: CNY Alipay top-ups, balance and weighted average CNY/USD rate (admin only)
   - name: chinaOrders
     description: China orders on Pinduoduo, Taobao and 1688, their lines, locked CNY/USD rate and tracking numbers (admin only)
+  - name: forwarders
+    description: Forwarders (LODA, CTT, etc.) and how each charges (weight or volume) (admin only)
+  - name: batches
+    description: Forwarder batches (B-YYMMDD-NN) and their China order parcels (admin only)
   - name: stock
     description: Stock on hand, reserved and available for each variant (never cost or price)
 paths:
@@ -1660,6 +1664,681 @@ paths:
                 $ref: "#/components/schemas/ProblemDetail"
         "409":
           description: Order is in a batch (CHINA_ORDER_IN_BATCH) or already arrived/cancelled (CHINA_ORDER_NOT_CANCELLABLE).
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+  /api/v1/staff/forwarders:
+    get:
+      tags: [forwarders]
+      operationId: listForwarders
+      summary: List all forwarders (admin only)
+      description: |
+        Lists all forwarders (active first, then archived, ordered by name). Employees receive
+        403 FORBIDDEN.
+      responses:
+        "200":
+          description: Forwarders list.
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/Forwarder"
+        "401":
+          description: Not signed in.
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+        "403":
+          description: Signed in, but not an admin.
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+    post:
+      tags: [forwarders]
+      operationId: createForwarder
+      summary: Add a forwarder (admin only)
+      description: |
+        Creates an active forwarder with a unique name and default fee basis (weight or volume).
+        Duplicate name returns 409 FORWARDER_NAME_EXISTS. Employees receive 403 FORBIDDEN.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/CreateForwarderRequest"
+      responses:
+        "201":
+          description: Forwarder created.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Forwarder"
+        "400":
+          description: Invalid forwarder fields.
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+        "401":
+          description: Not signed in.
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+        "403":
+          description: Signed in, but not an admin.
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+        "409":
+          description: A forwarder with this name already exists (FORWARDER_NAME_EXISTS).
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+  /api/v1/staff/forwarders/{id}:
+    put:
+      tags: [forwarders]
+      operationId: updateForwarder
+      summary: Edit a forwarder (admin only)
+      description: |
+        Updates a forwarder's name, default fee basis and note. Duplicate name returns 409
+        FORWARDER_NAME_EXISTS. Employees receive 403 FORBIDDEN.
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: integer
+            format: int64
+            minimum: 1
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/UpdateForwarderRequest"
+      responses:
+        "200":
+          description: Forwarder updated.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Forwarder"
+        "400":
+          description: Invalid forwarder fields.
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+        "401":
+          description: Not signed in.
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+        "403":
+          description: Signed in, but not an admin.
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+        "404":
+          description: Forwarder not found.
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+        "409":
+          description: Another forwarder already uses this name (FORWARDER_NAME_EXISTS).
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+  /api/v1/staff/forwarders/{id}/archive:
+    post:
+      tags: [forwarders]
+      operationId: archiveForwarder
+      summary: Archive a forwarder (admin only)
+      description: |
+        Archives a forwarder (sets is_active = false). Allowed even when existing batches reference
+        it; archived forwarders cannot be picked for new batches. Employees receive 403 FORBIDDEN.
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: integer
+            format: int64
+            minimum: 1
+      responses:
+        "200":
+          description: Forwarder archived.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Forwarder"
+        "401":
+          description: Not signed in.
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+        "403":
+          description: Signed in, but not an admin.
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+        "404":
+          description: Forwarder not found.
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+  /api/v1/staff/forwarders/{id}/unarchive:
+    post:
+      tags: [forwarders]
+      operationId: unarchiveForwarder
+      summary: Unarchive a forwarder (admin only)
+      description: |
+        Brings an archived forwarder back to active (sets is_active = true). Employees receive 403
+        FORBIDDEN.
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: integer
+            format: int64
+            minimum: 1
+      responses:
+        "200":
+          description: Forwarder unarchived.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Forwarder"
+        "401":
+          description: Not signed in.
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+        "403":
+          description: Signed in, but not an admin.
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+        "404":
+          description: Forwarder not found.
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+  /api/v1/staff/batches:
+    get:
+      tags: [batches]
+      operationId: listBatches
+      summary: List forwarder batches (admin only)
+      description: |
+        Lists batches newest first (created_at desc, id desc), optionally filtered by search text
+        (q, matching batch code, forwarder tracking or forwarder name), status and forwarderId.
+        Employees receive 403 FORBIDDEN.
+      parameters:
+        - name: q
+          in: query
+          required: false
+          description: Search text matching batch code, forwarder tracking or forwarder name.
+          schema:
+            type: string
+            maxLength: 100
+            pattern: "^[^\\x00]*$"
+        - name: status
+          in: query
+          required: false
+          description: Filter by batch status. Leave out for all statuses.
+          schema:
+            $ref: "#/components/schemas/BatchStatus"
+        - name: forwarderId
+          in: query
+          required: false
+          description: Filter by forwarder id. Leave out for all forwarders.
+          schema:
+            type: integer
+            format: int64
+            minimum: 1
+        - name: page
+          in: query
+          required: false
+          schema:
+            type: integer
+            format: int32
+            minimum: 0
+            default: 0
+        - name: size
+          in: query
+          required: false
+          schema:
+            type: integer
+            format: int32
+            minimum: 1
+            maximum: 100
+            default: 20
+      responses:
+        "200":
+          description: Page of batches.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/BatchPageResponse"
+        "400":
+          description: Invalid query parameter.
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+        "401":
+          description: Not signed in.
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+        "403":
+          description: Signed in, but not an admin.
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+    post:
+      tags: [batches]
+      operationId: createBatch
+      summary: Create a forwarder batch (admin only)
+      description: |
+        Creates a batch in status collecting with code B-YYMMDD-NN (using Asia/Phnom_Penh date from
+        platform/time; numbering restarts daily). Defaults fee_basis from the forwarder when
+        omitted. Refuses archived forwarders with 400 FORWARDER_ARCHIVED and unknown forwarders
+        with 404 FORWARDER_NOT_FOUND. Employees receive 403 FORBIDDEN.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/CreateBatchRequest"
+      responses:
+        "201":
+          description: Batch created.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/BatchDetail"
+        "400":
+          description: Invalid fields or archived forwarder (FORWARDER_ARCHIVED).
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+        "401":
+          description: Not signed in.
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+        "403":
+          description: Signed in, but not an admin.
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+        "404":
+          description: Forwarder not found (FORWARDER_NOT_FOUND).
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+        "409":
+          description: Could not allocate a unique batch code (BATCH_CODE_CONFLICT).
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+  /api/v1/staff/batches/{id}:
+    get:
+      tags: [batches]
+      operationId: getBatch
+      summary: Get one batch with its parcels (admin only)
+      description: |
+        Returns full details of one batch and its parcels. Employees receive 403 FORBIDDEN.
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: integer
+            format: int64
+            minimum: 1
+      responses:
+        "200":
+          description: Batch detail.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/BatchDetail"
+        "401":
+          description: Not signed in.
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+        "403":
+          description: Signed in, but not an admin.
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+        "404":
+          description: Batch not found.
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+    put:
+      tags: [batches]
+      operationId: updateBatch
+      summary: Edit a batch's charging method, tracking, total weight or note (admin only)
+      description: |
+        Updates a batch before it is costed. Refused with 409 BATCH_NOT_EDITABLE once costed.
+        Employees receive 403 FORBIDDEN.
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: integer
+            format: int64
+            minimum: 1
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/UpdateBatchRequest"
+      responses:
+        "200":
+          description: Updated batch.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/BatchDetail"
+        "400":
+          description: Invalid fields.
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+        "401":
+          description: Not signed in.
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+        "403":
+          description: Signed in, but not an admin.
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+        "404":
+          description: Batch not found.
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+        "409":
+          description: Batch is already costed (BATCH_NOT_EDITABLE).
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+  /api/v1/staff/batches/{id}/send:
+    post:
+      tags: [batches]
+      operationId: sendBatch
+      summary: Mark a collecting batch as sent with a date (admin only)
+      description: |
+        Transitions a collecting batch to sent with the given sent_on date so staff can receive it.
+        Requires status collecting (else 409 BATCH_NOT_COLLECTING) and at least one parcel (else
+        400 BATCH_EMPTY). Employees receive 403 FORBIDDEN.
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: integer
+            format: int64
+            minimum: 1
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/SendBatchRequest"
+      responses:
+        "200":
+          description: Batch marked sent.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/BatchDetail"
+        "400":
+          description: Invalid date or batch has no parcels (BATCH_EMPTY).
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+        "401":
+          description: Not signed in.
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+        "403":
+          description: Signed in, but not an admin.
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+        "404":
+          description: Batch not found.
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+        "409":
+          description: Batch is not in collecting status (BATCH_NOT_COLLECTING).
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+  /api/v1/staff/batches/{id}/parcels:
+    post:
+      tags: [batches]
+      operationId: addBatchParcel
+      summary: Add a China order as a parcel in a batch (admin only)
+      description: |
+        Adds an ordered China order to a non-costed batch with an optional weight in kg. Split
+        orders already in another batch are allowed; adding the same order twice to the same batch
+        returns 400 BATCH_PARCEL_DUPLICATE. Non-ordered China orders return 400
+        CHINA_ORDER_NOT_ORDERED. Refused with 409 BATCH_NOT_EDITABLE once the batch is costed.
+        Employees receive 403 FORBIDDEN.
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: integer
+            format: int64
+            minimum: 1
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/AddBatchParcelRequest"
+      responses:
+        "201":
+          description: Parcel added to batch.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/BatchParcel"
+        "400":
+          description: Invalid fields, duplicate China order in this batch (BATCH_PARCEL_DUPLICATE), or China order is not ordered (CHINA_ORDER_NOT_ORDERED).
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+        "401":
+          description: Not signed in.
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+        "403":
+          description: Signed in, but not an admin.
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+        "404":
+          description: Batch not found (NOT_FOUND) or China order not found (CHINA_ORDER_NOT_FOUND).
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+        "409":
+          description: Batch is already costed (BATCH_NOT_EDITABLE).
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+  /api/v1/staff/batches/{id}/parcels/{parcelId}:
+    put:
+      tags: [batches]
+      operationId: updateBatchParcel
+      summary: Update a parcel's weight in kg before costing (admin only)
+      description: |
+        Updates or clears a parcel's optional weight in kg while the batch is not costed.
+        Employees receive 403 FORBIDDEN.
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: integer
+            format: int64
+            minimum: 1
+        - name: parcelId
+          in: path
+          required: true
+          schema:
+            type: integer
+            format: int64
+            minimum: 1
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/UpdateBatchParcelRequest"
+      responses:
+        "200":
+          description: Parcel updated.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/BatchParcel"
+        "400":
+          description: Invalid weight.
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+        "401":
+          description: Not signed in.
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+        "403":
+          description: Signed in, but not an admin.
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+        "404":
+          description: Batch or parcel not found.
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+        "409":
+          description: Batch is already costed (BATCH_NOT_EDITABLE).
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+    delete:
+      tags: [batches]
+      operationId: removeBatchParcel
+      summary: Remove a parcel from a batch before costing (admin only)
+      description: |
+        Removes a parcel from a non-costed batch; its China order stays ordered. Refused with 409
+        BATCH_NOT_EDITABLE once costed. Employees receive 403 FORBIDDEN.
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: integer
+            format: int64
+            minimum: 1
+        - name: parcelId
+          in: path
+          required: true
+          schema:
+            type: integer
+            format: int64
+            minimum: 1
+      responses:
+        "204":
+          description: Parcel removed.
+        "401":
+          description: Not signed in.
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+        "403":
+          description: Signed in, but not an admin.
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+        "404":
+          description: Batch or parcel not found.
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+        "409":
+          description: Batch is already costed (BATCH_NOT_EDITABLE).
           content:
             application/problem+json:
               schema:
@@ -3981,6 +4660,362 @@ components:
           maxLength: 200
           description: Why the store stopped using this link (e.g. out of stock or price up).
           examples: ["Out of stock"]
+    FeeBasis:
+      type: string
+      enum: [weight, volume]
+      description: How a forwarder or batch splits its fee (weight in kg, or box volume L x W x H).
+    BatchStatus:
+      type: string
+      enum: [collecting, sent, receiving, costed]
+      description: Lifecycle status of a forwarder batch.
+    Forwarder:
+      type: object
+      required: [id, name, feeBasis, isActive]
+      properties:
+        id:
+          type: integer
+          format: int64
+        name:
+          type: string
+          examples: [LODA]
+        feeBasis:
+          $ref: "#/components/schemas/FeeBasis"
+        isActive:
+          type: boolean
+        note:
+          type: [string, "null"]
+          examples: [Small orders charged by kg]
+    CreateForwarderRequest:
+      type: object
+      required: [name, feeBasis]
+      properties:
+        name:
+          type: string
+          minLength: 1
+          maxLength: 50
+          pattern: "^[^\\x00]*$"
+          examples: [LODA]
+        feeBasis:
+          $ref: "#/components/schemas/FeeBasis"
+        note:
+          type: [string, "null"]
+          maxLength: 1000
+          pattern: "^[^\\x00]*$"
+          examples: [Small orders charged by kg]
+    UpdateForwarderRequest:
+      type: object
+      required: [name, feeBasis]
+      properties:
+        name:
+          type: string
+          minLength: 1
+          maxLength: 50
+          pattern: "^[^\\x00]*$"
+          examples: [LODA Express]
+        feeBasis:
+          $ref: "#/components/schemas/FeeBasis"
+        note:
+          type: [string, "null"]
+          maxLength: 1000
+          pattern: "^[^\\x00]*$"
+          examples: [Small orders charged by kg]
+    BatchSummary:
+      type: object
+      required:
+        - id
+        - batchCode
+        - forwarderId
+        - forwarderName
+        - feeBasis
+        - status
+        - parcelCount
+        - createdBy
+        - createdByName
+        - createdAt
+      properties:
+        id:
+          type: integer
+          format: int64
+        batchCode:
+          type: string
+          examples: ["B-261221-01"]
+        forwarderId:
+          type: integer
+          format: int64
+        forwarderName:
+          type: string
+          examples: [LODA]
+        feeBasis:
+          $ref: "#/components/schemas/FeeBasis"
+        forwarderTracking:
+          type: [string, "null"]
+          examples: ["LD-20261221-88"]
+        status:
+          $ref: "#/components/schemas/BatchStatus"
+        feeUsd:
+          type: [string, "null"]
+          pattern: "^\\d{1,8}(\\.\\d{1,2})?$"
+          examples: ["12.50"]
+        totalWeightKg:
+          type: [string, "null"]
+          pattern: "^\\d{1,7}(\\.\\d{1,3})?$"
+          examples: ["4.250"]
+        sentOn:
+          type: [string, "null"]
+          format: date
+          examples: ["2026-12-21"]
+        arrivedOn:
+          type: [string, "null"]
+          format: date
+          examples: ["2026-12-25"]
+        parcelCount:
+          type: integer
+          format: int32
+        createdBy:
+          type: integer
+          format: int64
+        createdByName:
+          type: string
+          examples: [Chanthy Admin]
+        createdAt:
+          type: string
+          format: date-time
+    BatchPageResponse:
+      type: object
+      required: [items, page, size, totalItems, totalPages]
+      properties:
+        items:
+          type: array
+          items:
+            $ref: "#/components/schemas/BatchSummary"
+        page:
+          type: integer
+          format: int32
+        size:
+          type: integer
+          format: int32
+        totalItems:
+          type: integer
+          format: int64
+        totalPages:
+          type: integer
+          format: int32
+    BatchParcel:
+      type: object
+      required:
+        - id
+        - batchId
+        - chinaOrderId
+        - platform
+        - platformOrderNo
+        - orderedOn
+        - chinaOrderStatus
+        - itemCount
+        - totalQuantity
+        - totalCny
+        - totalUsd
+        - itemsSummary
+        - trackingNumbers
+      properties:
+        id:
+          type: integer
+          format: int64
+        batchId:
+          type: integer
+          format: int64
+        chinaOrderId:
+          type: integer
+          format: int64
+        platform:
+          $ref: "#/components/schemas/ChinaPlatform"
+        platformOrderNo:
+          type: string
+          examples: ["261206-520733376911082"]
+        orderedOn:
+          type: string
+          format: date
+          examples: ["2026-12-21"]
+        chinaOrderStatus:
+          $ref: "#/components/schemas/ChinaOrderStatus"
+        itemCount:
+          type: integer
+          format: int32
+        totalQuantity:
+          type: integer
+          format: int32
+        totalCny:
+          $ref: "#/components/schemas/CnyMoney"
+        totalUsd:
+          $ref: "#/components/schemas/Money"
+        itemsSummary:
+          type: array
+          items:
+            $ref: "#/components/schemas/ChinaOrderSummaryItem"
+        trackingNumbers:
+          type: array
+          items:
+            $ref: "#/components/schemas/ChinaOrderTrackingSummary"
+        weightKg:
+          type: [string, "null"]
+          pattern: "^\\d{1,7}(\\.\\d{1,3})?$"
+          examples: ["2.500"]
+        feeShareUsd:
+          type: [string, "null"]
+          pattern: "^\\d{1,8}(\\.\\d{1,2})?$"
+          examples: ["4.00"]
+    BatchDetail:
+      type: object
+      required:
+        - id
+        - batchCode
+        - forwarderId
+        - forwarderName
+        - feeBasis
+        - status
+        - editable
+        - canSend
+        - parcels
+        - createdBy
+        - createdByName
+        - createdAt
+      properties:
+        id:
+          type: integer
+          format: int64
+        batchCode:
+          type: string
+          examples: ["B-261221-01"]
+        forwarderId:
+          type: integer
+          format: int64
+        forwarderName:
+          type: string
+          examples: [LODA]
+        feeBasis:
+          $ref: "#/components/schemas/FeeBasis"
+        forwarderTracking:
+          type: [string, "null"]
+          examples: ["LD-20261221-88"]
+        status:
+          $ref: "#/components/schemas/BatchStatus"
+        feeUsd:
+          type: [string, "null"]
+          pattern: "^\\d{1,8}(\\.\\d{1,2})?$"
+          examples: ["12.50"]
+        totalWeightKg:
+          type: [string, "null"]
+          pattern: "^\\d{1,7}(\\.\\d{1,3})?$"
+          examples: ["4.250"]
+        sentOn:
+          type: [string, "null"]
+          format: date
+          examples: ["2026-12-21"]
+        arrivedOn:
+          type: [string, "null"]
+          format: date
+          examples: ["2026-12-25"]
+        costedBy:
+          type: [integer, "null"]
+          format: int64
+        costedByName:
+          type: [string, "null"]
+          examples: [Chanthy Admin]
+        costedAt:
+          type: [string, "null"]
+          format: date-time
+        note:
+          type: [string, "null"]
+          examples: [December restock batch]
+        editable:
+          type: boolean
+          description: True while the batch is not costed yet.
+        canSend:
+          type: boolean
+          description: True when the batch is collecting and has at least one parcel.
+        parcels:
+          type: array
+          items:
+            $ref: "#/components/schemas/BatchParcel"
+        createdBy:
+          type: integer
+          format: int64
+        createdByName:
+          type: string
+          examples: [Chanthy Admin]
+        createdAt:
+          type: string
+          format: date-time
+    CreateBatchRequest:
+      type: object
+      required: [forwarderId]
+      properties:
+        forwarderId:
+          type: integer
+          format: int64
+          minimum: 1
+        feeBasis:
+          $ref: "#/components/schemas/FeeBasis"
+        forwarderTracking:
+          type: [string, "null"]
+          maxLength: 100
+          pattern: "^[^\\x00]*$"
+          examples: ["LD-20261221-88"]
+        totalWeightKg:
+          type: [string, "null"]
+          pattern: "^\\d{1,7}(\\.\\d{1,3})?$"
+          examples: ["4.250"]
+        note:
+          type: [string, "null"]
+          maxLength: 1000
+          pattern: "^[^\\x00]*$"
+          examples: [December restock batch]
+    UpdateBatchRequest:
+      type: object
+      required: [feeBasis]
+      properties:
+        feeBasis:
+          $ref: "#/components/schemas/FeeBasis"
+        forwarderTracking:
+          type: [string, "null"]
+          maxLength: 100
+          pattern: "^[^\\x00]*$"
+          examples: ["LD-20261221-88"]
+        totalWeightKg:
+          type: [string, "null"]
+          pattern: "^\\d{1,7}(\\.\\d{1,3})?$"
+          examples: ["4.250"]
+        note:
+          type: [string, "null"]
+          maxLength: 1000
+          pattern: "^[^\\x00]*$"
+          examples: [December restock batch]
+    SendBatchRequest:
+      type: object
+      required: [sentOn]
+      properties:
+        sentOn:
+          type: string
+          format: date
+          examples: ["2026-12-21"]
+    AddBatchParcelRequest:
+      type: object
+      required: [chinaOrderId]
+      properties:
+        chinaOrderId:
+          type: integer
+          format: int64
+          minimum: 1
+        weightKg:
+          type: [string, "null"]
+          pattern: "^\\d{1,7}(\\.\\d{1,3})?$"
+          examples: ["2.500"]
+    UpdateBatchParcelRequest:
+      type: object
+      properties:
+        weightKg:
+          type: [string, "null"]
+          pattern: "^\\d{1,7}(\\.\\d{1,3})?$"
+          examples: ["2.500"]
     ProblemDetail:
       type: object
       description: |
