@@ -163,10 +163,13 @@ A website order holds its items for 30 minutes, so nobody else can buy the same 
 1. The customer checks out on the website. The order is `pending`, and each item gets a `stock_reservations` row that expires in 30 minutes (setting `reservation_minutes`).
 2. Staff see the Telegram message and click **Acknowledge**. The order becomes `acknowledged` and the hold is extended to 19:30 that day (setting `acknowledged_hold_until`) while we wait for payment.
 3. The customer pays, or pay-on-delivery is agreed. The order becomes `confirmed`, the reservation becomes `converted`, and a real `sale` movement takes the stock.
-4. If nobody acts before the hold ends, the reservation and the order become `expired`, and the stock is available again.
+4. If nobody acts before the hold ends, the reservation and the order become `expired`, and the stock is available again. An order with a recorded payment is the exception (see the rules).
 
 **Rules:**
 
+- **One phone number can hold only so much.** All the `pending` website orders of one phone number together can hold at most **3 units of one variant** and **10 units in total**. Units inside a bundle count too. A checkout that goes over either limit is refused and nothing is reserved; the cart stays as it is, and the customer is told the limits and offered a button to message us on Telegram. Orders that staff have acknowledged no longer count, and neither do expired ones. Orders that staff enter have no limit.
+- **Staff can cancel a fake order at once.** Cancelling a `pending` order releases its reservations, so the stock is available again without waiting for the hold to end.
+- **An order with a payment doesn't expire.** Once a payment is recorded, even part of the total, the order's items stay held until staff confirm the order, or cancel it and refund the customer.
 - **Online reservations win over walk-ins.** If the last unit is reserved, the POS can't sell it.
 - The employee can **ask to release** a reservation for a walk-in customer, the same way as a discount: they tap **Ask to release**, the bot posts the order code and item to the admin group, an admin replies in the chat, and the employee releases it, picking the admin who decided and a reason. The reservation becomes `released`.
 - A release works only on a `pending` or `acknowledged` order with no payment recorded. The bot's message shows the order's status and how long its hold has left, so the admin can judge.
@@ -183,6 +186,7 @@ A website order holds its items for 30 minutes, so nobody else can buy the same 
 
 - Acknowledging extends the hold to 19:30 only when it happens before 19:30. After 19:30 there is no extension; the normal 30-minute hold applies.
 - A customer who pays within the hold goes straight to `confirmed`, at any hour. Most customers shop at night.
+- The limits per phone number keep one person from easily holding all the stock. Phone numbers aren't checked, so someone who types a new number each time can still get past them; staff cancel those orders. Before the real store opens, a looser limit per internet address (IP) is added, once the hosting is known. If fake orders still keep coming, the hold will start when staff acknowledge, not at checkout.
 - If nobody replies in time (say a 1:00 order while we sleep), the order expires. When the customer messages again with the order code, staff click **Reactivate**, which reserves the stock again if it's still available.
 
 ## Website orders and the Telegram handoff — owners: Sothcheat (checkout), Sophorn (cart)
@@ -191,7 +195,7 @@ The website never takes payment. It saves the order, then hands the customer to 
 
 1. The customer browses and builds a cart. The cart lives in the browser (localStorage); prices shown always come from the server.
 2. At checkout they enter a phone number (required), name and Telegram username (optional), and choose pickup or a delivery method with an address.
-3. The server re-checks every price and the stock, calculates the totals, creates the order (`channel = website`, `status = pending`), reserves the stock and returns an **order code**.
+3. The server re-checks every price, the stock and the limits per phone number (see Reservations and overselling), calculates the totals, creates the order (`channel = website`, `status = pending`), reserves the stock and returns an **order code**.
 4. The storefront opens Telegram with a pre-filled message: the order code, the items with links to their product pages, and the total. The cart is cleared.
 5. The conversation continues in Telegram. Payment is settled there, and staff update the order in the admin app.
 
@@ -236,6 +240,8 @@ stateDiagram-v2
     acknowledged --> confirmed: paid, or pay on delivery agreed
     pending --> expired: 30 min pass
     acknowledged --> expired: hold ends (19:30)
+    pending --> cancelled: cancel
+    acknowledged --> cancelled: cancel
     expired --> pending: Reactivate, if stock is available
     confirmed --> completed: hand-off to courier, or pickup
     confirmed --> cancelled: cancel
@@ -253,7 +259,7 @@ Website orders start at Pending; walk-ins jump straight to Completed; Telegram o
 | `confirmed` | Paid, or pay on delivery agreed; the reservation becomes a sale movement |
 | `completed` | Handed to the courier, picked up, or a walk-in paid. Only completed orders count as sales |
 | `cancelled` | Stopped, or a parcel returned by courier within 7 days; any stock already taken comes back as `sale_cancelled` |
-| `expired` | The hold ran out with no staff action |
+| `expired` | The hold ran out with no staff action and no payment recorded |
 
 **Rules:**
 
