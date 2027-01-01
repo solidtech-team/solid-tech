@@ -373,6 +373,21 @@ describe("problemNotice", () => {
       title: "Couldn't create a batch code right now.",
       description: "Try saving again.",
     });
+    expect(problemNotice(problem("ORDER_NOT_EXPIRED", 409))).toEqual({
+      kind: "problem",
+      title: "This order hasn't expired.",
+      description: "Refresh the page to see where it is now.",
+    });
+    expect(problemNotice(problem("ITEMS_UNAVAILABLE", 409))).toEqual({
+      kind: "problem",
+      title: "Some items aren't available any more.",
+      description: "Check what's still in stock, then order what's left.",
+    });
+    expect(problemNotice(problem("ORDER_PRICES_CHANGED", 409))).toEqual({
+      kind: "problem",
+      title: "Prices have changed since this order.",
+      description: "It's more than 2 days old, so enter a new order at today's prices.",
+    });
   });
 
   it("never shows the server's detail", () => {

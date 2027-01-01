@@ -43,6 +43,16 @@ class StockReservation {
 
     protected StockReservation() {}
 
+    StockReservation(
+            Long orderId, Long orderItemId, Long variantId, int quantity, Instant expiresAt) {
+        this.orderId = orderId;
+        this.orderItemId = orderItemId;
+        this.variantId = variantId;
+        this.quantity = quantity;
+        this.status = ReservationStatus.active;
+        this.expiresAt = expiresAt;
+    }
+
     Long getId() {
         return id;
     }
