@@ -31,6 +31,7 @@ export function SettingsHeader({
         className="flex gap-1 overflow-x-auto overflow-y-hidden border-b border-line"
       >
         <PageTab to="/settings" label="Store rules" exact />
+        <PageTab to="/delivery-methods" label="Delivery methods" />
         <PageTab to="/staff" label="Staff" count={staffCount} />
       </nav>
     </header>

@@ -38,6 +38,8 @@ tags:
     description: China orders on Pinduoduo, Taobao and 1688, their lines, locked CNY/USD rate and tracking numbers (admin only)
   - name: stock
     description: Stock on hand, reserved and available for each variant (never cost or price)
+  - name: delivery-methods
+    description: Admin-only delivery methods, default fees, default costs and transit rules
 paths:
   /api/v1/public/ping:
     get:
@@ -2346,6 +2348,81 @@ paths:
             application/problem+json:
               schema:
                 $ref: "#/components/schemas/ProblemDetail"
+  /api/v1/staff/delivery-methods:
+    get:
+      tags: [delivery-methods]
+      operationId: listDeliveryMethods
+      summary: List all delivery methods (admin only)
+      responses:
+        "200":
+          description: All delivery methods in display order, including default cost.
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/DeliveryMethod"
+        "401":
+          description: Not signed in.
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+        "403":
+          description: Signed in, but not an admin.
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+  /api/v1/staff/delivery-methods/{id}:
+    put:
+      tags: [delivery-methods]
+      operationId: updateDeliveryMethod
+      summary: Update a delivery method's fees, cost, zone, flags and transit rule (admin only)
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: integer
+            format: int64
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/UpdateDeliveryMethodRequest"
+      responses:
+        "200":
+          description: Delivery method updated.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/DeliveryMethod"
+        "400":
+          description: Validation failed or transit rule invalid (VALIDATION_FAILED, INVALID_DELIVERY_METHOD).
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+        "401":
+          description: Not signed in.
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+        "403":
+          description: Signed in, but not an admin.
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+        "404":
+          description: Delivery method not found (DELIVERY_METHOD_NOT_FOUND).
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
 components:
   schemas:
     Ping:
@@ -4032,3 +4109,104 @@ components:
           type: string
           description: What is wrong and what to do, in plain English, ready to show under the field.
           examples: ["Enter a price above 0."]
+    DeliveryZone:
+      type: string
+      enum: [pickup, phnom_penh, province]
+    CostPayer:
+      type: string
+      enum: [shop, customer]
+    DeliveryMethod:
+      type: object
+      required:
+        [
+          id,
+          code,
+          name,
+          zone,
+          defaultFee,
+          defaultCost,
+          costPaidBy,
+          allowsPayOnDelivery,
+          transitDays,
+          sameDayCutoff,
+          isActive,
+        ]
+      properties:
+        id:
+          type: integer
+          format: int64
+        code:
+          type: string
+          examples: ["HOU"]
+        name:
+          type: string
+          examples: ["HOU"]
+        zone:
+          $ref: "#/components/schemas/DeliveryZone"
+        defaultFee:
+          type: string
+          pattern: "^\\d{1,8}(\\.\\d{1,2})?$"
+          examples: ["1.50"]
+        defaultCost:
+          type: string
+          pattern: "^\\d{1,8}(\\.\\d{1,2})?$"
+          examples: ["1.50"]
+        costPaidBy:
+          $ref: "#/components/schemas/CostPayer"
+        allowsPayOnDelivery:
+          type: boolean
+        transitDays:
+          type: [integer, "null"]
+          minimum: 0
+          maximum: 365
+          description: Days until auto-delivered at 19:30; null means no automatic delivery rule (e.g. pickup).
+        sameDayCutoff:
+          type: [string, "null"]
+          pattern: "^([01]\\d|2[0-3]):[0-5]\\d$"
+          description: Optional 24-hour HH:MM cutoff; handed off before it delivers same day.
+          examples: ["12:00"]
+        isActive:
+          type: boolean
+    UpdateDeliveryMethodRequest:
+      type: object
+      required:
+        [
+          name,
+          zone,
+          defaultFee,
+          defaultCost,
+          costPaidBy,
+          allowsPayOnDelivery,
+          isActive,
+        ]
+      properties:
+        name:
+          type: string
+          minLength: 1
+          maxLength: 100
+          pattern: "^[^\\x00]*$"
+          examples: ["HOU"]
+        zone:
+          $ref: "#/components/schemas/DeliveryZone"
+        defaultFee:
+          type: string
+          pattern: "^\\d{1,8}(\\.\\d{1,2})?$"
+          examples: ["1.50"]
+        defaultCost:
+          type: string
+          pattern: "^\\d{1,8}(\\.\\d{1,2})?$"
+          examples: ["1.50"]
+        costPaidBy:
+          $ref: "#/components/schemas/CostPayer"
+        allowsPayOnDelivery:
+          type: boolean
+        transitDays:
+          type: [integer, "null"]
+          minimum: 0
+          maximum: 365
+        sameDayCutoff:
+          type: [string, "null"]
+          pattern: "^([01]\\d|2[0-3]):[0-5]\\d$"
+          examples: ["12:00"]
+        isActive:
+          type: boolean
