@@ -61,6 +61,7 @@ class OrderExpiryTest {
     @Autowired OrderExpiryJob job;
 
     private long mouseId;
+    private int orderCount;
 
     @BeforeEach
     void createMouseWithFiveOnHand() {
@@ -171,6 +172,25 @@ class OrderExpiryTest {
         assertThat(orderStatus(orderId)).isEqualTo("expired");
         assertThat(reservationStatuses(orderId)).containsExactly("expired", "expired");
         assertThat(events(orderId)).hasSize(1);
+    }
+
+    @Test
+    void ordersThatEndTogetherEachExpireAndTheOthersKeepTheirHold() {
+        long first = insertOrder("pending");
+        long second = insertOrder("pending");
+        long withTimeLeft = insertOrder("pending");
+        reserve(first, 1, "active", aMinuteAgo());
+        reserve(second, 1, "active", aMinuteAgo());
+        reserve(withTimeLeft, 1, "active", inHalfAnHour());
+
+        job.expireOrders();
+
+        for (long orderId : List.of(first, second)) {
+            assertThat(orderStatus(orderId)).isEqualTo("expired");
+            assertThat(reservationStatuses(orderId)).containsExactly("expired");
+            assertThat(events(orderId)).hasSize(1);
+        }
+        assertUnchanged(withTimeLeft, "pending", "active");
     }
 
     @Test
@@ -315,12 +335,13 @@ class OrderExpiryTest {
         jdbc.sql(
                         """
                         insert into orders (order_code, channel, status, business_date, exchange_rate)
-                        values ('ST-270101-0001', 'website', :status, :businessDate, 4100.00)
+                        values (:orderCode, 'website', :status, :businessDate, 4100.00)
                         """)
+                .param("orderCode", "ST-270101-%04d".formatted(++orderCount))
                 .param("status", status)
                 .param("businessDate", LocalDate.of(2027, 1, 1))
                 .update();
-        return jdbc.sql("select id from orders").query(Long.class).single();
+        return jdbc.sql("select max(id) from orders").query(Long.class).single();
     }
 
     private void reserve(long orderId, int quantity, String status, Instant expiresAt) {
