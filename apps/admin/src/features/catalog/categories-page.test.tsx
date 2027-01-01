@@ -267,4 +267,203 @@ describe("CategoriesPage Part 3 rules", () => {
     expect(sheet.textContent).toContain("Archive category");
     await inUse.unmount();
   });
+
+  test("keeps the category sheet and archive confirm dialog open while saving, and shows a failed save with typed values", async () => {
+    const categories: Category[] = [
+      { id: 1, parentId: null, name: "Mice", slug: "mice", isActive: true, activeProductCount: 0 },
+    ];
+    let resolveUpdate!: (response: Response) => void;
+    let resolveArchive!: (response: Response) => void;
+
+    vi.stubGlobal(
+      "fetch",
+      vi.fn((input: RequestInfo | URL, init?: RequestInit) => {
+        const url =
+          typeof input === "string" ? input : input instanceof URL ? input.href : input.url;
+        if (url.endsWith("/api/v1/staff/session"))
+          return Promise.resolve(jsonResponse(adminSession));
+        if (url.endsWith("/api/v1/staff/categories/1/archive") && init?.method === "POST") {
+          return new Promise<Response>((resolve) => {
+            resolveArchive = resolve;
+          });
+        }
+        if (url.endsWith("/api/v1/staff/categories/1") && init?.method === "PATCH") {
+          return new Promise<Response>((resolve) => {
+            resolveUpdate = resolve;
+          });
+        }
+        if (url.endsWith("/api/v1/staff/categories"))
+          return Promise.resolve(jsonResponse(categories));
+        return Promise.resolve(jsonResponse({ code: "NOT_FOUND" }, 404));
+      }),
+    );
+
+    const view = await mountRoute("/products/categories");
+    const editMice = await waitFor(() =>
+      view.container.querySelector<HTMLButtonElement>('button[aria-label="Edit Mice"]'),
+    );
+    await act(async () => {
+      editMice.click();
+    });
+
+    const nameInput = await waitFor(() =>
+      document.querySelector<HTMLInputElement>("#category-name"),
+    );
+    await act(async () => {
+      Reflect.set(HTMLInputElement.prototype, "value", "Gaming Mice", nameInput);
+      nameInput.dispatchEvent(new Event("input", { bubbles: true }));
+      nameInput.dispatchEvent(new Event("change", { bubbles: true }));
+    });
+
+    const submitButton = document.querySelector<HTMLButtonElement>(
+      '[data-slot="sheet-content"] button[type="submit"]',
+    );
+    await act(async () => {
+      submitButton?.click();
+    });
+    await waitFor(() => submitButton?.textContent?.trim() === "Saving…");
+
+    const cancelButton = [
+      ...document.querySelectorAll<HTMLButtonElement>('[data-slot="sheet-content"] button'),
+    ].find((btn) => btn.textContent?.trim() === "Cancel");
+    expect(cancelButton?.disabled).toBe(true);
+
+    // Attempt Cancel, X, Escape, and outside click while saving.
+    await act(async () => {
+      cancelButton?.click();
+      document.querySelector<HTMLButtonElement>('[data-slot="sheet-close"]')?.click();
+      document.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true }));
+      const overlay = document.querySelector<HTMLElement>('[data-slot="sheet-overlay"]');
+      overlay?.dispatchEvent(new PointerEvent("pointerdown", { bubbles: true }));
+      overlay?.click();
+    });
+
+    expect(document.querySelector('[data-slot="sheet-content"]')).not.toBeNull();
+
+    // Save fails -> sheet stays open with the error and typed value.
+    await act(async () => {
+      resolveUpdate(
+        jsonResponse(
+          { type: "about:blank", title: "Internal error", status: 500, code: "INTERNAL_ERROR" },
+          500,
+        ),
+      );
+    });
+
+    await waitFor(() =>
+      document
+        .querySelector('[data-slot="sheet-content"]')
+        ?.textContent?.includes("Something went wrong"),
+    );
+    expect(document.querySelector<HTMLInputElement>("#category-name")?.value).toBe("Gaming Mice");
+
+    // Archive confirm dialog also stays open while archiving.
+    const archiveTrigger = [
+      ...document.querySelectorAll<HTMLButtonElement>('[data-slot="sheet-content"] button'),
+    ].find((btn) => btn.textContent?.trim() === "Archive category");
+    await act(async () => {
+      archiveTrigger?.click();
+    });
+
+    const alertDialog = await waitFor(() => document.querySelector('[role="alertdialog"]'));
+    const confirmArchive = [...alertDialog.querySelectorAll<HTMLButtonElement>("button")].find(
+      (btn) => btn.textContent?.trim() === "Archive category",
+    );
+    await act(async () => {
+      confirmArchive?.click();
+    });
+    await waitFor(() => confirmArchive?.textContent?.trim() === "Archiving…");
+
+    const keepButton = [...alertDialog.querySelectorAll<HTMLButtonElement>("button")].find(
+      (btn) => btn.textContent?.trim() === "Keep category",
+    );
+    expect(keepButton?.disabled).toBe(true);
+    const closeX = [...alertDialog.querySelectorAll<HTMLButtonElement>("button")].find(
+      (btn) => btn.textContent?.trim() === "Close",
+    );
+    expect(closeX).toBeDefined();
+
+    await act(async () => {
+      keepButton?.click();
+      closeX?.click();
+      document.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true }));
+      const overlay = document.querySelector<HTMLElement>('[data-slot="dialog-overlay"]');
+      overlay?.dispatchEvent(new PointerEvent("pointerdown", { bubbles: true }));
+      overlay?.click();
+    });
+    expect(document.querySelector('[role="alertdialog"]')).not.toBeNull();
+
+    // Finish archive with failure -> confirm dialog closes and toast runs, sheet still closable.
+    await act(async () => {
+      resolveArchive(
+        jsonResponse(
+          { type: "about:blank", title: "Internal error", status: 500, code: "INTERNAL_ERROR" },
+          500,
+        ),
+      );
+    });
+    await waitFor(() => document.querySelector('[role="alertdialog"]') === null);
+
+    // Once settled, Escape closes the category sheet.
+    await act(async () => {
+      document.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true }));
+    });
+    await waitFor(() => document.querySelector('[data-slot="sheet-content"]') === null);
+
+    await view.unmount();
+  });
+
+  test("closes after a save without waiting for the list, and opens again with the saved name", async () => {
+    const mice: Category = {
+      id: 1,
+      parentId: null,
+      name: "Mice",
+      slug: "mice",
+      isActive: true,
+      activeProductCount: 0,
+    };
+    let saved = false;
+    vi.stubGlobal(
+      "fetch",
+      vi.fn((input: RequestInfo | URL, init?: RequestInit) => {
+        const url = input instanceof Request ? input.url : String(input);
+        if (url.endsWith("/api/v1/staff/session"))
+          return Promise.resolve(jsonResponse(adminSession));
+        if (url.endsWith("/api/v1/staff/categories/1") && init?.method === "PATCH") {
+          saved = true;
+          return Promise.resolve(jsonResponse({ ...mice, name: "Gaming Mice" }));
+        }
+        // The refresh after the save never answers.
+        if (saved) return new Promise<Response>(() => {});
+        return Promise.resolve(jsonResponse([mice]));
+      }),
+    );
+
+    const view = await mountRoute("/products/categories");
+    const editButton = (name: string) =>
+      waitFor(() =>
+        view.container.querySelector<HTMLButtonElement>(`button[aria-label="Edit ${name}"]`),
+      );
+    const nameInput = () =>
+      waitFor(() => document.querySelector<HTMLInputElement>("#category-name"));
+
+    const editMice = await editButton("Mice");
+    await act(async () => editMice.click());
+    const input = await nameInput();
+    await act(async () => {
+      Reflect.set(HTMLInputElement.prototype, "value", "Gaming Mice", input);
+      input.dispatchEvent(new Event("input", { bubbles: true }));
+    });
+    await act(async () => {
+      document
+        .querySelector<HTMLButtonElement>('[data-slot="sheet-content"] button[type="submit"]')
+        ?.click();
+    });
+    await waitFor(() => document.querySelector('[data-slot="sheet-content"]') === null);
+
+    const editGamingMice = await editButton("Gaming Mice");
+    await act(async () => editGamingMice.click());
+    expect((await nameInput()).value).toBe("Gaming Mice");
+    await view.unmount();
+  });
 });
