@@ -63,7 +63,7 @@ const ADMIN_NAV_GROUPS: readonly (readonly NavItem[])[] = [
       label: "Settings",
       icon: SlidersHorizontalIcon,
       adminOnly: true,
-      matchPrefixes: ["/staff"],
+      matchPrefixes: ["/staff", "/delivery-methods"],
     },
   ],
 ];
@@ -167,6 +167,13 @@ const ADMIN_ONLY_ROUTES: ReadonlyArray<{ prefix: string; section: AdminOnlySecti
     section: {
       title: "Staff",
       detail: "Ask an admin if a staff account needs adding or updating.",
+    },
+  },
+  {
+    prefix: "/delivery-methods",
+    section: {
+      title: "Delivery methods",
+      detail: "Ask an admin if delivery fees, courier costs or transit rules need changing.",
     },
   },
 ];

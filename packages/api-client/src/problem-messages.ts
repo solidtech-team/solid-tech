@@ -229,6 +229,14 @@ export const problemMessages: Record<string, Message> = {
     description:
       "A top-up or another order changed the CNY balance after this order. Cancel it and enter it again.",
   },
+  DELIVERY_METHOD_NOT_FOUND: {
+    title: "We can't find that delivery method.",
+    description: "Reload the page to see the current delivery methods.",
+  },
+  INVALID_DELIVERY_METHOD: {
+    title: "Check the delivery method details.",
+    description: "Set transit days above 0 before adding a same-day cutoff.",
+  },
   INTERNAL_ERROR: unexpected,
 };
 

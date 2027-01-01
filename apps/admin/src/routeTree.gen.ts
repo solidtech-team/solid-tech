@@ -14,6 +14,7 @@ import { Route as ChangePasswordRouteImport } from './routes/change-password'
 import { Route as LoginRouteImport } from './routes/login'
 import { Route as AppIndexRouteImport } from './routes/_app/index'
 import { Route as AppCustomersRouteImport } from './routes/_app/customers'
+import { Route as AppDeliveryMethodsRouteImport } from './routes/_app/delivery-methods'
 import { Route as AppDesignSystemRouteImport } from './routes/_app/design-system'
 import { Route as AppOrdersRouteImport } from './routes/_app/orders'
 import { Route as AppPosRouteImport } from './routes/_app/pos'
@@ -58,6 +59,11 @@ const AppIndexRoute = AppIndexRouteImport.update({
 const AppCustomersRoute = AppCustomersRouteImport.update({
   id: '/customers',
   path: '/customers',
+  getParentRoute: () => AppRoute,
+} as any)
+const AppDeliveryMethodsRoute = AppDeliveryMethodsRouteImport.update({
+  id: '/delivery-methods',
+  path: '/delivery-methods',
   getParentRoute: () => AppRoute,
 } as any)
 const AppDesignSystemRoute = AppDesignSystemRouteImport.update({
@@ -171,6 +177,7 @@ export interface FileRoutesByFullPath {
   '/change-password': typeof ChangePasswordRoute
   '/login': typeof LoginRoute
   '/customers': typeof AppCustomersRoute
+  '/delivery-methods': typeof AppDeliveryMethodsRoute
   '/design-system': typeof AppDesignSystemRoute
   '/orders': typeof AppOrdersRoute
   '/pos': typeof AppPosRoute
@@ -197,6 +204,7 @@ export interface FileRoutesByTo {
   '/change-password': typeof ChangePasswordRoute
   '/login': typeof LoginRoute
   '/customers': typeof AppCustomersRoute
+  '/delivery-methods': typeof AppDeliveryMethodsRoute
   '/design-system': typeof AppDesignSystemRoute
   '/orders': typeof AppOrdersRoute
   '/pos': typeof AppPosRoute
@@ -226,6 +234,7 @@ export interface FileRoutesById {
   '/change-password': typeof ChangePasswordRoute
   '/login': typeof LoginRoute
   '/_app/customers': typeof AppCustomersRoute
+  '/_app/delivery-methods': typeof AppDeliveryMethodsRoute
   '/_app/design-system': typeof AppDesignSystemRoute
   '/_app/orders': typeof AppOrdersRoute
   '/_app/pos': typeof AppPosRoute
@@ -256,6 +265,7 @@ export interface FileRouteTypes {
     | '/change-password'
     | '/login'
     | '/customers'
+    | '/delivery-methods'
     | '/design-system'
     | '/orders'
     | '/pos'
@@ -282,6 +292,7 @@ export interface FileRouteTypes {
     | '/change-password'
     | '/login'
     | '/customers'
+    | '/delivery-methods'
     | '/design-system'
     | '/orders'
     | '/pos'
@@ -310,6 +321,7 @@ export interface FileRouteTypes {
     | '/change-password'
     | '/login'
     | '/_app/customers'
+    | '/_app/delivery-methods'
     | '/_app/design-system'
     | '/_app/orders'
     | '/_app/pos'
@@ -375,6 +387,13 @@ declare module '@tanstack/react-router' {
       path: '/customers'
       fullPath: '/customers'
       preLoaderRoute: typeof AppCustomersRouteImport
+      parentRoute: typeof AppRoute
+    }
+    '/_app/delivery-methods': {
+      id: '/_app/delivery-methods'
+      path: '/delivery-methods'
+      fullPath: '/delivery-methods'
+      preLoaderRoute: typeof AppDeliveryMethodsRouteImport
       parentRoute: typeof AppRoute
     }
     '/_app/design-system': {
@@ -529,6 +548,7 @@ declare module '@tanstack/react-router' {
 
 interface AppRouteChildren {
   AppCustomersRoute: typeof AppCustomersRoute
+  AppDeliveryMethodsRoute: typeof AppDeliveryMethodsRoute
   AppDesignSystemRoute: typeof AppDesignSystemRoute
   AppOrdersRoute: typeof AppOrdersRoute
   AppPosRoute: typeof AppPosRoute
@@ -555,6 +575,7 @@ interface AppRouteChildren {
 
 const AppRouteChildren: AppRouteChildren = {
   AppCustomersRoute: AppCustomersRoute,
+  AppDeliveryMethodsRoute: AppDeliveryMethodsRoute,
   AppDesignSystemRoute: AppDesignSystemRoute,
   AppOrdersRoute: AppOrdersRoute,
   AppPosRoute: AppPosRoute,
