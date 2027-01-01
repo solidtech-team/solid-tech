@@ -458,7 +458,10 @@ Each result is rounded once, half up, at the end of its calculation, never in be
 - Costing shows, per China order, how many of each variant were ordered and received. For a missing unit, the admin claims it from the store using the China tracking number (see [Open questions](#open-questions)).
 - Each batch records who costed it and when; each box records who received it and when.
 - **A split order** (rare) is a parcel in each batch, and each batch has its own cost: what arrived in it. Its order stays `ordered` until the admin closes it at the last costing.
-- **Unusual arrivals:** a box that comes after its batch is costed goes into a new batch with a $0.00 fee. A product the store sent by mistake (not on the China order) is still received, and the admin types its unit cost.
+- **Late boxes:** a box that comes after its batch is costed goes into a new batch with a $0.00 fee. When costing it, the admin links the box to its China order, even though that order is already `arrived`; the system offers only the `arrived` orders that are still missing units. The units cost that order's price ÷ its rate. Its China shipping isn't counted again, and the order stays `arrived`.
+
+  **Example:** 20 mice were ordered at ¥39.00, at a rate of 6.50. 15 came and were costed, and the order was closed. The last 5 come two weeks later: the admin links them to the same order, they cost $6.00 each, and the order shows 20 of 20 received.
+- **Sent by mistake:** a product that isn't on the China order is still received, and the admin types its unit cost.
 - **Corrections:** a top-up can be edited until a China order is saved after it. Cancelled orders don't count: if every order after a top-up is cancelled, the top-up can be edited again. A China order's lines can be edited until it is in a costed batch. After that, nothing changes.
 - **An order's total can't go up after a newer top-up.** The extra CNY would come from the new top-up but be priced at the order's old rate. Once a top-up is saved after the order, an edit that raises its total (lines + China shipping) is refused; everything else can still be corrected, and the total can go down. If the total really must go up, the admin cancels the order and enters it again with the same order number, at the current average rate. An order in a batch is taken out of the batch first.
 
