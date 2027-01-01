@@ -258,12 +258,14 @@ class OrderReactivateApiTest {
     @Test
     void anOrderOverTwoDaysOldWithTheSamePricesIsReactivated() {
         long orderId = insertExpiredOrder();
+        // The same mouse alone and in a bundle: its price is looked up once for both lines.
+        insertLine(orderId, mouseId, 1);
         insertLine(orderId, mouseId, 1);
         setAge(orderId, Duration.ofDays(2).plusMinutes(1));
 
         assertThat(reactivate(orderId)).hasStatus(HttpStatus.NO_CONTENT);
 
-        assertThat(activeReservations(orderId)).hasSize(1);
+        assertThat(activeReservations(orderId)).hasSize(2);
     }
 
     @ParameterizedTest
