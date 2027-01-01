@@ -173,7 +173,8 @@ A website order holds its items for 30 minutes, so nobody else can buy the same 
 - The released item is taken off the website order, and its total and delivery fee are recalculated; if the item is part of a bundle, the whole bundle comes off. An order left with nothing becomes `cancelled` (reason: released for a walk-in). The release dialog reminds staff to tell the customer in Telegram, with a line to copy that gives the new total. When the customer pays, Confirm works, because the order holds only what is reserved for it (the one exception is the next rule). If they still want an item that came off, staff enter it as a new Telegram order.
 - **A reserved unit shows which order holds it.** The variant's own stock page lists the order code of each active reservation, and the code opens that order.
 - **If a reserved unit breaks or is missing**, the reservations stay as they are and the first customer to pay gets what is left. Confirming an order the shelf can't fill is refused (not enough stock); staff message that customer, then cancel the order or change the item. Example: two orders each hold 1 mouse, 2 are on hand and 1 breaks. The first to pay gets the mouse; the second can't be confirmed.
-- An expired order can be **reactivated** if the stock is still available. That creates a new reservation. Reactivation is all-or-nothing: if any item is no longer available, it's refused, and staff enter a new Telegram order for what's left once the customer pays.
+- An expired order can be **reactivated** if the stock is still available. That creates a new reservation. Reactivation is all-or-nothing: if any item is out of stock or was archived since, it's refused, and staff enter a new Telegram order for what's left once the customer pays.
+- A reactivated order keeps the prices, bundle discounts and delivery fee the customer was shown. The exception: when the order is more than 2 days old (48 hours after checkout) and the price of any item has changed since, up or down, it's refused, and staff enter a new order at today's prices.
 - **No overselling, enforced by the database.** Taking stock is one atomic step that only succeeds if enough is available (or the variant row is locked while checking). If two checkouts race for the last unit, one succeeds and the other gets "out of stock".
 
 **Example:** 1 black mouse left. Customer A checks out at 14:00, so it is reserved until 14:30. A walk-in at 14:10 wants it; the POS shows 0 available. The employee requests a release; the admin declines because A has already messaged. A pays at 14:20, and the reservation becomes a sale.
@@ -532,7 +533,7 @@ Warranty end (`warranty_until` on the order line) = sale date + the product's wa
 
 Reports group sales by **business day**, not by the clock: a delivery order placed after 19:30 counts for the next day, because the couriers have already left.
 
-- Each order stores its `business_date` when it is created. Reports always group by it, never by `created_at`.
+- Each order stores its `business_date` when it is created. Reports always group by it, never by `created_at`. An order that is reactivated counts for the day it is reactivated, with the same 19:30 rule for deliveries.
 - Walk-ins always use the calendar day.
 - The cutoff time is a setting (`business_day_cutoff`, 19:30).
 

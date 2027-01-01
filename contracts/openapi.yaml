@@ -42,6 +42,8 @@ tags:
     description: Forwarder batches (B-YYMMDD-NN) and their China order parcels (admin only)
   - name: stock
     description: Stock on hand, reserved and available for each variant (never cost or price)
+  - name: orders
+    description: Website, Telegram and walk-in orders
   - name: settings
     description: Store-wide rules and settings (admin only)
 paths:
@@ -2654,6 +2656,51 @@ paths:
                 $ref: "#/components/schemas/ProblemDetail"
         "403":
           description: Signed in, but not an admin.
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+  /api/v1/staff/orders/{orderId}/reactivate:
+    parameters:
+      - name: orderId
+        in: path
+        required: true
+        schema:
+          type: integer
+          format: int64
+    post:
+      tags: [orders]
+      operationId: reactivateOrder
+      summary: Hold an expired order's items again
+      description: |
+        Makes an expired order pending again and reserves every item on it for reservation_minutes.
+        All or nothing. The order keeps its prices, bundle discounts and delivery fee.
+      responses:
+        "204":
+          description: The order is pending and every item is reserved.
+        "401":
+          description: Not signed in.
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+        "403":
+          description: Missing or old CSRF token (code CSRF_TOKEN_INVALID).
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+        "404":
+          description: No such order (code NOT_FOUND).
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+        "409":
+          description: |
+            Nothing was changed. The order isn't expired (code ORDER_NOT_EXPIRED), an item is
+            archived or has too few available units (code ITEMS_UNAVAILABLE), or the order is more
+            than 2 days old and an item's price has changed since (code ORDER_PRICES_CHANGED).
           content:
             application/problem+json:
               schema:

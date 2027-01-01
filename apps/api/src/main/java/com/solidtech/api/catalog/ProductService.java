@@ -1347,6 +1347,13 @@ public class ProductService {
                         .rows());
     }
 
+    /** The price of each of these variants now, by variant id, archived ones included. */
+    @Transactional(readOnly = true)
+    public Map<Long, BigDecimal> pricesByIds(Collection<Long> variantIds) {
+        return variantRepository.findAllById(variantIds).stream()
+                .collect(Collectors.toMap(ProductVariant::getId, ProductVariant::getPrice));
+    }
+
     private List<VariantStockView> toStockViews(List<ResolvedVariantRow> rows) {
         List<Long> thumbnailIds =
                 rows.stream()
