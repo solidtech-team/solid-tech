@@ -42,6 +42,8 @@ tags:
     description: Forwarder batches (B-YYMMDD-NN) and their China order parcels (admin only)
   - name: stock
     description: Stock on hand, reserved and available for each variant (never cost or price)
+  - name: settings
+    description: Store-wide rules and settings (admin only)
 paths:
   /api/v1/public/ping:
     get:
@@ -3028,6 +3030,74 @@ paths:
             application/problem+json:
               schema:
                 $ref: "#/components/schemas/ProblemDetail"
+  /api/v1/staff/settings:
+    get:
+      tags: [settings]
+      operationId: getStoreSettings
+      summary: List all store settings with who last changed each one and when
+      responses:
+        "200":
+          description: All store settings in display order.
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/StoreSetting"
+        "401":
+          description: Not signed in.
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+        "403":
+          description: Signed in, but not an admin.
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+  /api/v1/staff/settings/{key}:
+    put:
+      tags: [settings]
+      operationId: updateStoreSetting
+      summary: Update one store setting
+      parameters:
+        - name: key
+          in: path
+          required: true
+          schema:
+            $ref: "#/components/schemas/SettingKey"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/UpdateStoreSettingRequest"
+      responses:
+        "200":
+          description: Setting updated; records who changed it and when.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/StoreSetting"
+        "400":
+          description: Validation failed or setting value is invalid for this key (VALIDATION_FAILED, INVALID_SETTING_VALUE).
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+        "401":
+          description: Not signed in.
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+        "403":
+          description: Signed in, but not an admin.
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
 components:
   schemas:
     Ping:
@@ -5020,6 +5090,49 @@ components:
           type: [string, "null"]
           pattern: "^\\d{1,7}(\\.\\d{1,3})?$"
           examples: ["2.500"]
+    SettingKey:
+      type: string
+      enum:
+        - exchange_rate
+        - reservation_minutes
+        - acknowledged_hold_until
+        - business_day_cutoff
+        - courier_return_days
+        - change_of_mind_days
+        - exchange_fee
+        - low_stock_threshold
+    StoreSetting:
+      type: object
+      required: [key, value, updatedAt]
+      properties:
+        key:
+          $ref: "#/components/schemas/SettingKey"
+        value:
+          type: string
+          maxLength: 255
+          description: Current stored value (integer, HH:MM time, or USD decimal string).
+          examples: ["4100", "19:30", "2.00"]
+        updatedBy:
+          type: [integer, "null"]
+          format: int64
+          description: Id of the staff member who last changed this setting, or null if still at its seeded default.
+        updatedByName:
+          type: [string, "null"]
+          description: Full name of the staff member who last changed this setting, or null if still at its seeded default.
+        updatedAt:
+          type: string
+          format: date-time
+          description: When the setting was last changed (UTC ISO 8601).
+    UpdateStoreSettingRequest:
+      type: object
+      required: [value]
+      properties:
+        value:
+          type: string
+          minLength: 1
+          maxLength: 255
+          description: New setting value; validated according to the setting key.
+          examples: ["4100"]
     ProblemDetail:
       type: object
       description: |

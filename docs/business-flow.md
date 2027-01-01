@@ -587,6 +587,8 @@ Staff accounts and store-wide settings are managed by admins in the admin app.
 | `exchange_fee` | 2.00 | USD fee charged on a change-of-mind exchange |
 | `low_stock_threshold` | 3 | Available stock at or below this is "low", unless the product sets its own number |
 
+**Exchange rate limits (decided):** `exchange_rate` must be a whole number from 3,500 to 4,500; anything else is refused, with no way to confirm past it. The riel has stayed inside these limits every month since 1998, and new orders and payments use the rate at once, so a typing mistake must not be saved. Example: `41` typed for `4100` would ask 410 riel for a $10 sale. If the riel ever leaves these limits, they are changed in the code.
+
 **Audit log** (`order_events`): every change to an order (created, acknowledged, item added, discount applied, cancelled, released…) is saved with who, when and the before/after values.
 
 ## Glossary
@@ -621,22 +623,19 @@ Staff accounts and store-wide settings are managed by admins in the admin app.
 | Change from V1 | Ships with |
 | --- | --- |
 | `bundles` / `bundle_items`: remove the fixed `bundle_price`; add a per-unit `discount_amount`; `image_url` becomes `image_key`; CHECKs | CAT-9 #49 |
-| `stock_reservations`: add `order_item_id` (the line it holds); CHECK quantity > 0; index for the expiry job | INV-3 #59 |
 | `stock_reservations`: add `release_decided_by` and `release_reason`; remove `release_requested_by` and `release_requested_at` | INV-7 #63 |
 | `order_status`: remove `out_for_delivery` and `packed`. `orders`: add `idempotency_key` (unique); CHECKs; indexes `(status, business_date)` and `(status, created_at)`. `order_items`: `unit_cost` to 4 decimals; CHECKs. `order_bundles`: CHECKs. `order_events`: index `(order_id, created_at)` | ORD-1 #64 |
 | `orders`: add `pay_on_delivery` | ORD-3 #66 |
 | `cancel_reason` covers "released for a walk-in" as well as "returned by courier" | ORD-5 #68 |
 | `order_deliveries`: add `expected_delivered_at` (nullable; staff-entered for pickup); `address` nullable (pickup); CHECKs | ORD-6 #69 |
 | `delivery_status`: keep `waiting`, `handed_to_courier`, `delivered`, `returned`; remove `failed`. `order_deliveries`: add `delivered_source` (`auto`, `courier_cost`, `staff`), required once delivered; index for the hourly job | ORD-8 #71 |
-| Setting `courier_return_days` = 7 | ORD-9 #72 |
 | `orders`: keep `discount_total`; add `discount_percent` (nullable), `discount_reason`, `discount_decided_by` (an admin, FK to `staff`), with a CHECK that a discount has both. `order_items`: keep `discount_amount` (bundle lines only); remove `discount_reason` and `discount_approved_by`. No discount-requests table | ORD-10 #73 |
 | `payment_method`: keep `cash`, `aba`, `exchange_credit`; remove `acleda`, `wing`, `khqr`, `other`, `warranty_credit`. `payments`: CHECKs | PAY-1 #76 |
-| `products`: add `low_stock_threshold`; setting `low_stock_threshold` = 3 | RCV-7 #129 |
+| `products`: add `low_stock_threshold` | RCV-7 #129 |
 | `products`: add `best_seller_pick` (`pin` or `hide`) and `best_seller_picked_at`, with their CHECKs | STF-10 #171 |
 | Add `home_highlight` (one row at most) | STF-11 #172 |
 | Add `batch_boxes` and `batch_box_items`; `stock_movements` gets `box_item_id` (unique, and required exactly for `received`) | RCV-2 #79 |
 | `warranty_claims` becomes `returns`: types `defect` and `change_of_mind`, `unit_condition`, `quantity`, `reason`, `exchange_fee`, `credit_amount`; `stock_movements.warranty_claim_id` becomes `return_id` | RET-1 #81 |
-| Settings `change_of_mind_days` = 3 and `exchange_fee` = 2.00 | RET-3 #83 |
 | `delivery_methods`: add `transit_days`, `same_day_cutoff` (`HH:MM` text) and `allows_pay_on_delivery`; no J&T (`JNT` removed, province is VET only); CHECKs | SET-3 #91 |
 
 - Keys stay `bigint` identity, as in V1.
