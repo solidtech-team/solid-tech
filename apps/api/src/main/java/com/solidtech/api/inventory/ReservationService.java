@@ -8,7 +8,8 @@ import org.springframework.transaction.annotation.Transactional;
 /**
  * Public service for the units that website orders hold. An order's status never proves that its
  * hold is still running, because the order expires a little later than the hold: lock the order,
- * then check the hold itself.
+ * then check the hold itself. All active reservations of one order share one end time, so they are
+ * extended together: the order expires as soon as one of them ends.
  */
 @Service
 public class ReservationService {
