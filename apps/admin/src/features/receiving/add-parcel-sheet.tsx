@@ -238,6 +238,7 @@ export function AddParcelSheet({
                         key={order.id}
                         order={order}
                         alreadyInBatch={existingOrderIds.has(order.id)}
+                        disabled={addMutation.isPending}
                         selected={selectedOrderId === String(order.id)}
                         onSelect={() => {
                           form.setValue("chinaOrderId", String(order.id), {
@@ -303,11 +304,13 @@ export function AddParcelSheet({
 function OrderOptionRow({
   order,
   alreadyInBatch,
+  disabled,
   selected,
   onSelect,
 }: {
   order: ChinaOrderSummary;
   alreadyInBatch: boolean;
+  disabled: boolean;
   selected: boolean;
   onSelect: () => void;
 }) {
@@ -318,15 +321,15 @@ function OrderOptionRow({
         type="button"
         role="option"
         aria-selected={selected}
-        disabled={alreadyInBatch}
+        disabled={alreadyInBatch || disabled}
         onClick={onSelect}
         className={cn(
-          "flex w-full cursor-pointer flex-col gap-1 rounded-md border p-3 text-left transition-control",
+          "flex w-full cursor-pointer flex-col gap-1 rounded-md border p-3 text-left transition-control disabled:cursor-not-allowed",
           alreadyInBatch
-            ? "cursor-not-allowed border-line bg-surface-sunken text-ink-muted opacity-70"
+            ? "border-line bg-surface-sunken text-ink-muted opacity-70"
             : selected
               ? "border-primary bg-primary-soft text-ink"
-              : "border-line bg-surface-raised text-ink hover:bg-shelf",
+              : "border-line bg-surface-raised text-ink hover:bg-shelf disabled:opacity-70",
         )}
       >
         <div className="flex items-start justify-between gap-2">

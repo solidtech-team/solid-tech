@@ -224,7 +224,7 @@ function BatchDetailContent({ batch }: { batch: BatchDetail }) {
             <h1 className="type-page-title text-ink">{batch.batchCode}</h1>
             <Badge tone={batchStatusTone(batch.status)}>{formatBatchStatus(batch.status)}</Badge>
           </div>
-          <p className="type-body-sm text-ink-muted">
+          <p className="type-body-sm wrap-anywhere text-ink-muted">
             {batch.forwarderName} · {formatFeeBasisPhrase(batch.feeBasis)}
             {batch.sentOn ? ` · Sent ${formatChinaOrderDate(batch.sentOn)}` : ""} · Recorded by{" "}
             {batch.createdByName}
@@ -392,7 +392,11 @@ function ParcelsCard({ batch, onAddParcel }: { batch: BatchDetail; onAddParcel: 
           </span>
           <p className="type-section-title text-ink">No parcels in this batch yet</p>
           <p className="max-w-sm type-body-sm text-pretty text-ink-muted">
-            Add ordered China orders so you can mark this batch sent when the forwarder ships it.
+            {batch.status === "collecting"
+              ? "Add ordered China orders to group them into this shipment, or mark it sent without any."
+              : batch.editable
+                ? "No China orders are linked to this batch yet."
+                : "No China orders were linked to this batch."}
           </p>
           {batch.editable && (
             <Button type="button" variant="secondary" onClick={onAddParcel} className="mt-2">
@@ -760,23 +764,26 @@ function BatchDetailsCard({ batch }: { batch: BatchDetail }) {
       feeBasis: batch.feeBasis,
       forwarderTracking: batch.forwarderTracking ?? "",
       totalWeightKg: batch.totalWeightKg ?? "",
-      sentOn: batch.sentOn ?? "",
+      sentOn: form.getValues("sentOn"),
       note: batch.note ?? "",
     });
     setSummary({});
-  }, [
-    batch.id,
-    batch.feeBasis,
-    batch.forwarderTracking,
-    batch.totalWeightKg,
-    batch.sentOn,
-    batch.note,
-    form,
-  ]);
+  }, [batch.id, batch.feeBasis, batch.forwarderTracking, batch.totalWeightKg, batch.note, form]);
+
+  useEffect(() => {
+    form.resetField("sentOn", { defaultValue: batch.sentOn ?? "" });
+  }, [batch.id, batch.sentOn, form]);
 
   const updateMutation = useUpdateBatch({
     mutation: {
-      onSuccess: async () => {
+      onSuccess: async (updated) => {
+        form.reset({
+          feeBasis: updated.feeBasis,
+          forwarderTracking: updated.forwarderTracking ?? "",
+          totalWeightKg: updated.totalWeightKg ?? "",
+          sentOn: updated.sentOn ?? "",
+          note: updated.note ?? "",
+        });
         await Promise.all([
           queryClient.invalidateQueries({ queryKey: getGetBatchQueryKey(batch.id) }),
           queryClient.invalidateQueries({ queryKey: getListBatchesQueryKey() }),
@@ -831,7 +838,7 @@ function BatchDetailsCard({ batch }: { batch: BatchDetail }) {
           <dl className="flex flex-col gap-3 type-body-sm">
             <div className="flex flex-col gap-1">
               <dt className="type-caption text-ink-muted">Forwarder</dt>
-              <dd className="text-ink">
+              <dd className="wrap-anywhere text-ink">
                 {batch.forwarderName} · {formatFeeBasisPhrase(batch.feeBasis)}
               </dd>
             </div>

@@ -4986,7 +4986,7 @@ components:
         sentOn:
           type: [string, "null"]
           format: date
-          description: Optional correction while the batch is sent (not after today in Phnom Penh).
+          description: Optional correction while the batch is sent (not after today in Phnom Penh). Leaving it out, or passing null, keeps the saved date.
           examples: ["2026-12-21"]
         note:
           type: [string, "null"]

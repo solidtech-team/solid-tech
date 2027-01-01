@@ -454,8 +454,26 @@ class BatchApiTest {
         LocalDate yesterday = today.minusDays(1);
         LocalDate tomorrow = today.plusDays(1);
 
-        // Sending an empty batch with a future date is refused with 400 BATCH_SENT_DATE_IN_FUTURE.
+        // Setting sentOn while the batch is still collecting is refused with 409
+        // BATCH_SENT_DATE_LOCKED.
         Long emptyBatchId = createBatch(lodaId);
+        assertThat(
+                        mvc.put()
+                                .uri(BATCHES + "/{id}", emptyBatchId)
+                                .cookie(adminSession)
+                                .with(csrf())
+                                .contentType(MediaType.APPLICATION_JSON)
+                                .content(
+                                        """
+                                        { "feeBasis": "weight", "sentOn": "%s" }
+                                        """
+                                                .formatted(today)))
+                .hasStatus(HttpStatus.CONFLICT)
+                .bodyJson()
+                .extractingPath("$.code")
+                .isEqualTo("BATCH_SENT_DATE_LOCKED");
+
+        // Sending an empty batch with a future date is refused with 400 BATCH_SENT_DATE_IN_FUTURE.
         assertThat(
                         mvc.post()
                                 .uri(BATCHES + "/{id}/send", emptyBatchId)
@@ -575,6 +593,30 @@ class BatchApiTest {
                 .bodyJson()
                 .extractingPath("$.code")
                 .isEqualTo("BATCH_SENT_DATE_LOCKED");
+
+        // Saving other details on a receiving batch with the same sentOn succeeds.
+        assertThat(
+                        mvc.put()
+                                .uri(BATCHES + "/{id}", emptyBatchId)
+                                .cookie(adminSession)
+                                .with(csrf())
+                                .contentType(MediaType.APPLICATION_JSON)
+                                .content(
+                                        """
+                                        { "feeBasis": "weight", "sentOn": "%s", "forwarderTracking": "LD-RCV-1" }
+                                        """
+                                                .formatted(yesterday)))
+                .hasStatusOk()
+                .bodyJson()
+                .isLenientlyEqualTo(
+                        """
+                        {
+                          "id": %d,
+                          "sentOn": "%s",
+                          "forwarderTracking": "LD-RCV-1"
+                        }
+                        """
+                                .formatted(emptyBatchId, yesterday));
     }
 
     @Test

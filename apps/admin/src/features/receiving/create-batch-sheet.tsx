@@ -32,7 +32,7 @@ import { Skeleton } from "@solid-tech/ui/components/skeleton";
 import { Textarea } from "@solid-tech/ui/components/textarea";
 import { useQueryClient } from "@tanstack/react-query";
 import { Link, useNavigate } from "@tanstack/react-router";
-import { useState } from "react";
+import { type ReactNode, useState } from "react";
 import { Controller, useForm, type FieldErrors } from "react-hook-form";
 import * as z from "zod";
 import { LoadError } from "@/components/load-error";
@@ -96,12 +96,12 @@ export function CreateBatchSheet({
           <SheetTitle>New batch</SheetTitle>
         </SheetHeader>
 
-        {forwardersQuery.isError ? (
+        {forwardersQuery.isError && forwardersQuery.data === undefined ? (
           <div className="flex flex-1 flex-col overflow-hidden">
             <div className="flex flex-1 flex-col gap-4 overflow-y-auto p-6">
               <LoadError
                 error={forwardersQuery.error}
-                isStale={forwardersQuery.data !== undefined}
+                isStale={false}
                 isRetrying={forwardersQuery.isFetching}
                 onRetry={() => void forwardersQuery.refetch()}
               />
@@ -128,6 +128,14 @@ export function CreateBatchSheet({
         ) : activeForwarders.length === 0 ? (
           <div className="flex flex-1 flex-col overflow-hidden">
             <div className="flex flex-1 flex-col gap-3 p-6">
+              {forwardersQuery.isError && (
+                <LoadError
+                  error={forwardersQuery.error}
+                  isStale
+                  isRetrying={forwardersQuery.isFetching}
+                  onRetry={() => void forwardersQuery.refetch()}
+                />
+              )}
               <p className="type-body-sm text-pretty text-ink-muted">
                 Add an active forwarder before creating a batch.
               </p>
@@ -148,6 +156,16 @@ export function CreateBatchSheet({
         ) : open ? (
           <CreateBatchForm
             activeForwarders={activeForwarders}
+            reloadError={
+              forwardersQuery.isError ? (
+                <LoadError
+                  error={forwardersQuery.error}
+                  isStale
+                  isRetrying={forwardersQuery.isFetching}
+                  onRetry={() => void forwardersQuery.refetch()}
+                />
+              ) : null
+            }
             onSavingChange={setIsSaving}
             onClose={() => onOpenChange(false)}
           />
@@ -159,10 +177,12 @@ export function CreateBatchSheet({
 
 function CreateBatchForm({
   activeForwarders,
+  reloadError,
   onSavingChange,
   onClose,
 }: {
   activeForwarders: Forwarder[];
+  reloadError?: ReactNode;
   onSavingChange: (saving: boolean) => void;
   onClose: () => void;
 }) {
@@ -247,6 +267,8 @@ function CreateBatchForm({
       className="flex flex-1 flex-col overflow-hidden"
     >
       <div className="flex flex-1 flex-col gap-6 overflow-y-auto overscroll-contain p-6">
+        {reloadError}
+
         <ErrorSummary {...summary}>
           {summary.notice?.kind === "offline" && (
             <Button type="button" variant="secondary" size="sm" onClick={() => void submitForm()}>
@@ -263,9 +285,8 @@ function CreateBatchForm({
               name="forwarderId"
               render={({ field }) => (
                 <ChipGroup
-                  id={inputIds.forwarderId}
                   aria-labelledby="create-batch-forwarder-label"
-                  className="flex-wrap overflow-visible"
+                  className="max-w-full flex-wrap overflow-visible"
                   value={field.value}
                   onValueChange={(nextId) => {
                     field.onChange(nextId);
@@ -275,11 +296,13 @@ function CreateBatchForm({
                     }
                   }}
                 >
-                  {activeForwarders.map((forwarder) => (
+                  {activeForwarders.map((forwarder, index) => (
                     <Chip
                       key={forwarder.id}
+                      id={index === 0 ? inputIds.forwarderId : undefined}
                       value={String(forwarder.id)}
                       disabled={createMutation.isPending}
+                      className="h-auto min-h-control-sm max-w-full shrink py-2 text-left whitespace-normal wrap-anywhere"
                     >
                       {forwarder.name}
                     </Chip>

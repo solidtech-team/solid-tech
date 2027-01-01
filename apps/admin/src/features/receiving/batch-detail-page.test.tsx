@@ -459,6 +459,7 @@ describe("BatchDetailPage", () => {
     await act(async () => filteredOption.click());
     await act(async () => submitAdd.click());
     await act(() => vi.waitFor(() => expect(submitAdd.textContent?.trim()).toBe("Adding…")));
+    expect(filteredOption.disabled).toBe(true);
 
     await act(async () => {
       document.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true }));
@@ -540,6 +541,71 @@ describe("BatchDetailPage", () => {
     expect(
       calls.find((c) => c.method === "PUT" && c.url.endsWith("/batches/1"))?.body,
     ).toMatchObject({ sentOn: "2026-12-19" });
+    await unmount();
+  });
+
+  test("marking a batch sent keeps unsaved batch details and fills in the sent date", async () => {
+    const { container, calls, unmount } = await renderBatchDetail({
+      ...collectingBatch,
+      forwarderTracking: null,
+      totalWeightKg: null,
+    });
+
+    const trackingInput = container.querySelector<HTMLInputElement>("#edit-batch-tracking")!;
+    const weightInput = container.querySelector<HTMLInputElement>("#edit-batch-total-weight")!;
+    await act(async () => {
+      setInputValue(trackingInput, "LD-UNSAVED-99");
+      setInputValue(weightInput, "6.500");
+    });
+    expect(trackingInput.value).toBe("LD-UNSAVED-99");
+    expect(weightInput.value).toBe("6.500");
+
+    // Mark sent without saving details first
+    const markSentBtn = [...container.querySelectorAll("button")].find(
+      (btn) => btn.textContent?.trim() === "Mark sent",
+    )!;
+    await act(async () => markSentBtn.click());
+    await act(() =>
+      vi.waitFor(() =>
+        expect(document.querySelector('[role="dialog"]')?.textContent).toContain(
+          "Mark B-261221-01 as sent?",
+        ),
+      ),
+    );
+    const sendDateInput = document.querySelector<HTMLInputElement>("#send-batch-date")!;
+    await act(async () => setInputValue(sendDateInput, "2026-12-20"));
+
+    const confirmSend = [
+      ...document.querySelectorAll<HTMLButtonElement>('[role="dialog"] button'),
+    ].find((btn) => btn.getAttribute("type") === "submit")!;
+    await act(async () => confirmSend.click());
+    await act(() =>
+      vi.waitFor(() =>
+        expect(calls.some((c) => c.method === "POST" && c.url.endsWith("/send"))).toBe(true),
+      ),
+    );
+
+    const editSentInput = await vi.waitFor(() => {
+      const input = container.querySelector<HTMLInputElement>("#edit-batch-sent-on");
+      expect(input).not.toBeNull();
+      return input!;
+    });
+    expect(editSentInput.value).toBe("2026-12-20");
+    expect(trackingInput.value).toBe("LD-UNSAVED-99");
+    expect(weightInput.value).toBe("6.500");
+
+    // Saving details afterward makes "Save details" inactive again.
+    const saveDetailsBtn = [...container.querySelectorAll<HTMLButtonElement>("button")].find(
+      (btn) => btn.textContent?.trim() === "Save details",
+    )!;
+    expect(saveDetailsBtn.disabled).toBe(false);
+    await act(async () => saveDetailsBtn.click());
+    await act(() =>
+      vi.waitFor(() =>
+        expect(calls.some((c) => c.method === "PUT" && c.url.endsWith("/batches/1"))).toBe(true),
+      ),
+    );
+    await act(() => vi.waitFor(() => expect(saveDetailsBtn.disabled).toBe(true)));
     await unmount();
   });
 });

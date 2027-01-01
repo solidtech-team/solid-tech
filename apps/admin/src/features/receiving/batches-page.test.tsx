@@ -71,9 +71,16 @@ function json(body: unknown, status = 200) {
   });
 }
 
+function setInputValue(input: HTMLInputElement, value: string) {
+  Reflect.set(HTMLInputElement.prototype, "value", value, input);
+  input.dispatchEvent(new Event("input", { bubbles: true }));
+  input.dispatchEvent(new Event("change", { bubbles: true }));
+}
+
 async function renderBatches(options?: { failForwarders?: boolean; holdCreate?: boolean }) {
   const calls: Array<{ method: string; url: string; body?: unknown }> = [];
   let resolveCreate: ((res: Response) => void) | undefined;
+  let shouldFailForwarders = options?.failForwarders ?? false;
   const fetchSpy = vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
     const url = input instanceof Request ? input.url : String(input);
     const method = (
@@ -85,7 +92,7 @@ async function renderBatches(options?: { failForwarders?: boolean; holdCreate?: 
 
     if (url.includes("/api/v1/staff/batches") && method === "GET") return json(batchesPage);
     if (url.includes("/api/v1/staff/forwarders") && method === "GET") {
-      if (options?.failForwarders) {
+      if (shouldFailForwarders) {
         return new Response(
           JSON.stringify({
             type: "about:blank",
@@ -184,6 +191,10 @@ async function renderBatches(options?: { failForwarders?: boolean; holdCreate?: 
   return {
     container,
     calls,
+    queryClient,
+    setFailForwarders: (fail: boolean) => {
+      shouldFailForwarders = fail;
+    },
     getResolveCreate: () => resolveCreate,
     unmount: () => act(async () => root.unmount()),
   };
@@ -245,9 +256,16 @@ describe("BatchesPage", () => {
     );
     expect(calls.some((c) => c.method === "POST" && c.url.endsWith("/batches"))).toBe(false);
 
+    // Clicking the "Pick a forwarder." error summary link focuses the first forwarder chip
+    const firstChip = document.querySelector<HTMLButtonElement>("#batch-forwarder");
+    expect(firstChip?.tagName).toBe("BUTTON");
+    expect(firstChip?.getAttribute("data-slot")).toBe("chip");
+
     // Pick CTT chip -> fills volume -> submits
     const cttChip = [
-      ...document.querySelectorAll<HTMLButtonElement>('#batch-forwarder [data-slot="chip"]'),
+      ...document.querySelectorAll<HTMLButtonElement>(
+        '[aria-labelledby="create-batch-forwarder-label"] [data-slot="chip"]',
+      ),
     ].find((chip) => chip.textContent?.trim() === "CTT")!;
     await act(async () => cttChip.click());
     await act(async () => submit.click());
@@ -296,7 +314,9 @@ describe("BatchesPage", () => {
     );
 
     const lodaChip = [
-      ...document.querySelectorAll<HTMLButtonElement>('#batch-forwarder [data-slot="chip"]'),
+      ...document.querySelectorAll<HTMLButtonElement>(
+        '[aria-labelledby="create-batch-forwarder-label"] [data-slot="chip"]',
+      ),
     ].find((chip) => chip.textContent?.trim() === "LODA")!;
     await act(async () => lodaChip.click());
 
@@ -331,6 +351,43 @@ describe("BatchesPage", () => {
         ),
       ),
     );
+    await unmount();
+  });
+
+  test("keeps typed values in New batch when a background forwarder reload fails", async () => {
+    const { container, queryClient, setFailForwarders, unmount } = await renderBatches();
+    const newBtn = [...container.querySelectorAll("button")].find((btn) =>
+      btn.textContent?.includes("New batch"),
+    );
+    await act(async () => newBtn?.click());
+    await act(() =>
+      vi.waitFor(() =>
+        expect(document.querySelector('[data-slot="sheet-content"]')?.textContent).toContain(
+          "LODA",
+        ),
+      ),
+    );
+
+    const trackingInput = document.querySelector<HTMLInputElement>("#batch-tracking")!;
+    await act(async () => setInputValue(trackingInput, "LD-TYPED-42"));
+    expect(trackingInput.value).toBe("LD-TYPED-42");
+
+    // Simulate a background reload of forwarders failing
+    setFailForwarders(true);
+    await act(async () => {
+      await queryClient.refetchQueries({ queryKey: ["/api/v1/staff/forwarders"] });
+    });
+
+    await act(() =>
+      vi.waitFor(() =>
+        expect(document.querySelector('[data-slot="sheet-content"]')?.textContent).toContain(
+          "What you see may be out of date.",
+        ),
+      ),
+    );
+    const trackingAfterReload = document.querySelector<HTMLInputElement>("#batch-tracking");
+    expect(trackingAfterReload).not.toBeNull();
+    expect(trackingAfterReload?.value).toBe("LD-TYPED-42");
     await unmount();
   });
 });

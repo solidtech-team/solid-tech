@@ -381,7 +381,7 @@ function BatchRows({
                 >
                   {batch.batchCode}
                 </Link>
-                <p className="type-caption text-ink-muted">
+                <p className="type-caption wrap-anywhere text-ink-muted">
                   {batch.forwarderName} · {formatFeeBasisPhrase(batch.feeBasis)}
                 </p>
               </div>
