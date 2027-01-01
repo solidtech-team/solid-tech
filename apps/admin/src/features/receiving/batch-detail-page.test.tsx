@@ -419,6 +419,21 @@ describe("BatchDetailPage", () => {
     await unmount();
   });
 
+  test("doesn't ask for China orders on an empty batch that is costed", async () => {
+    const { container, unmount } = await renderBatchDetail({
+      ...collectingBatch,
+      status: "costed",
+      feeUsd: "12.50",
+      sentOn: "2026-12-21",
+      arrivedOn: "2026-12-23",
+      editable: false,
+      parcels: [],
+    });
+    expect(container.textContent).toContain("No China orders");
+    expect(container.textContent).not.toContain("Add ordered China orders");
+    await unmount();
+  });
+
   test("AddParcelSheet clears selection when search changes, warns when >50 orders exist, and stays open while saving", async () => {
     const { container, getResolveAddParcel, unmount } = await renderBatchDetail(collectingBatch, {
       ordersPage: { ...orderedOrders, totalItems: 65 },

@@ -188,7 +188,9 @@ export function ForwarderSheet({
       <Sheet open={open} onOpenChange={handleSheetOpenChange}>
         <SheetContent side="right">
           <SheetHeader>
-            <SheetTitle>{isEditing ? `Edit ${editingForwarder.name}` : "Add forwarder"}</SheetTitle>
+            <SheetTitle className="wrap-anywhere">
+              {isEditing ? `Edit ${editingForwarder.name}` : "Add forwarder"}
+            </SheetTitle>
           </SheetHeader>
 
           <div className="flex flex-1 flex-col overflow-hidden">
@@ -310,9 +312,9 @@ export function ForwarderSheet({
         <Dialog open={confirmArchiveOpen} onOpenChange={handleArchiveDialogOpenChange}>
           <DialogContent role="alertdialog">
             <DialogHeader>
-              <DialogTitle>Archive {editingForwarder.name}?</DialogTitle>
+              <DialogTitle className="wrap-anywhere">Archive {editingForwarder.name}?</DialogTitle>
             </DialogHeader>
-            <ul className="list-disc space-y-2 pl-5 type-body-sm text-pretty text-ink-muted">
+            <ul className="list-disc space-y-2 pl-5 type-body-sm text-pretty wrap-anywhere text-ink-muted">
               <li>{editingForwarder.name} won&apos;t appear when creating new batches.</li>
               <li>Existing batches keep {editingForwarder.name} in their history.</li>
               <li>You can unarchive it later from this list.</li>
@@ -332,7 +334,7 @@ export function ForwarderSheet({
                 aria-busy={archiveMutation.isPending}
                 onClick={() => archiveMutation.mutate({ id: editingForwarder.id })}
               >
-                {archiveMutation.isPending ? "Archiving…" : `Archive ${editingForwarder.name}`}
+                {archiveMutation.isPending ? "Archiving…" : "Archive forwarder"}
               </Button>
             </DialogFooter>
           </DialogContent>

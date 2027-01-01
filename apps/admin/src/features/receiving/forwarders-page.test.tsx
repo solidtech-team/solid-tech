@@ -262,7 +262,7 @@ describe("ForwardersPage", () => {
 
     const confirmBtn = [
       ...document.querySelectorAll<HTMLButtonElement>('[role="alertdialog"] button'),
-    ].find((btn) => btn.textContent?.includes("Archive LODA Express"));
+    ].find((btn) => btn.textContent?.trim() === "Archive forwarder");
     await act(async () => confirmBtn?.click());
     await act(() =>
       vi.waitFor(() =>

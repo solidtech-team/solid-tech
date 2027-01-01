@@ -260,6 +260,9 @@ describe("BatchesPage", () => {
     const firstChip = document.querySelector<HTMLButtonElement>("#batch-forwarder");
     expect(firstChip?.tagName).toBe("BUTTON");
     expect(firstChip?.getAttribute("data-slot")).toBe("chip");
+    const summaryLink = document.querySelector<HTMLAnchorElement>('a[href="#batch-forwarder"]')!;
+    await act(async () => summaryLink.click());
+    expect(document.activeElement).toBe(firstChip);
 
     // Pick CTT chip -> fills volume -> submits
     const cttChip = [

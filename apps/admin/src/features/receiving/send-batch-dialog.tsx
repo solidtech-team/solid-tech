@@ -150,7 +150,7 @@ export function SendBatchDialog({
             </Callout>
           )}
 
-          <p className="type-body-sm text-pretty text-ink-muted">
+          <p className="type-body-sm text-pretty wrap-anywhere text-ink-muted">
             Once marked sent, staff will see {batch.batchCode} ({batch.forwarderName}) in receiving
             so they can record arriving boxes.
           </p>

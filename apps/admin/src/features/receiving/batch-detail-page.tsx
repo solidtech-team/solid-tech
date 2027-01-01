@@ -254,7 +254,9 @@ function BatchDetailContent({ batch }: { batch: BatchDetail }) {
           footnote={
             batch.parcels.length > 0
               ? `${formatCount(totalUnits)} ${totalUnits === 1 ? "unit" : "units"} across orders`
-              : "Add ordered China orders"
+              : batch.editable
+                ? "Add ordered China orders"
+                : "No China orders"
           }
           className="max-md:col-span-2"
         />
