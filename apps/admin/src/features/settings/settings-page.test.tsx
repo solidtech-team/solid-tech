@@ -1,4 +1,8 @@
-import type { StaffAccount, StoreSetting } from "@solid-tech/api-client";
+import {
+  getGetStoreSettingsQueryKey,
+  type StaffAccount,
+  type StoreSetting,
+} from "@solid-tech/api-client";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { createMemoryHistory, createRouter, RouterProvider } from "@tanstack/react-router";
 import { act } from "react";
@@ -131,7 +135,7 @@ async function renderSettings() {
     ),
   );
   await act(() => vi.waitFor(() => expect(container.textContent).toContain("available units")));
-  return { container, fetchSpy, unmount: () => act(async () => root.unmount()) };
+  return { container, fetchSpy, queryClient, unmount: () => act(async () => root.unmount()) };
 }
 
 afterEach(() => {
@@ -333,5 +337,75 @@ describe("SettingsPage", () => {
       vi.waitFor(() => expect(container.textContent).toContain("Something went wrong")),
     );
     await act(async () => root.unmount());
+  });
+
+  test("focus stays in the input while a refused value is corrected", async () => {
+    const { container, unmount } = await renderSettings();
+    const input = container.querySelector<HTMLInputElement>("#setting-exchange_fee")!;
+    const form = input.closest("form")!;
+
+    await act(async () => setInputValue(input, "2.555"));
+    await act(async () => form.querySelector<HTMLButtonElement>('button[type="submit"]')!.click());
+    await act(() => vi.waitFor(() => expect(form.textContent).toContain("up to 2 decimals")));
+
+    input.focus();
+    // Another wrong value, so the message under the input changes while typing.
+    await act(async () => setInputValue(input, ""));
+    await act(() => vi.waitFor(() => expect(form.textContent).toContain("Enter a value.")));
+    expect(document.activeElement).toBe(input);
+    await unmount();
+  });
+
+  test("a row being edited compares with the newest saved value", async () => {
+    const { container, queryClient, unmount } = await renderSettings();
+    const input = container.querySelector<HTMLInputElement>("#setting-exchange_rate")!;
+    const form = input.closest("form")!;
+
+    await act(async () => setInputValue(input, "4150"));
+    // Another admin saves 4200 and this list refreshes.
+    act(() => {
+      queryClient.setQueryData<StoreSetting[]>(getGetStoreSettingsQueryKey(), (settings) =>
+        settings?.map((item) =>
+          item.key === "exchange_rate"
+            ? { ...item, value: "4200", updatedBy: 2, updatedByName: "Other Admin" }
+            : item,
+        ),
+      );
+    });
+    await act(() =>
+      vi.waitFor(() => expect(form.textContent).toContain("Last changed by Other Admin")),
+    );
+    expect(input.value).toBe("4150");
+
+    await act(async () => setInputValue(input, "4100"));
+    expect(form.textContent).toContain("Not saved");
+    expect(form.querySelector<HTMLButtonElement>('button[type="submit"]')!.disabled).toBe(false);
+    await unmount();
+  });
+
+  test("a save shows at once, even when loading the list again fails", async () => {
+    const { container, fetchSpy, unmount } = await renderSettings();
+    const input = container.querySelector<HTMLInputElement>("#setting-exchange_rate")!;
+    const form = input.closest("form")!;
+    const answer = fetchSpy.getMockImplementation()!;
+    fetchSpy.mockImplementation(async (url, init) => {
+      const method = url instanceof Request ? url.method : (init?.method ?? "GET");
+      if (method === "GET") throw new TypeError("Failed to fetch");
+      return answer(url, init);
+    });
+
+    await act(async () => setInputValue(input, "4200"));
+    await act(async () => form.querySelector<HTMLButtonElement>('button[type="submit"]')!.click());
+    await act(() =>
+      vi.waitFor(() => expect(form.textContent).toContain("Last changed by Chanthy Admin")),
+    );
+
+    await act(async () => setInputValue(input, "4300"));
+    const reset = Array.from(form.querySelectorAll("button")).find(
+      (button) => button.textContent === "Reset",
+    )!;
+    await act(async () => reset.click());
+    expect(input.value).toBe("4200");
+    await unmount();
   });
 });

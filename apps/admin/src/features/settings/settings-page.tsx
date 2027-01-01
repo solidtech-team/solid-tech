@@ -5,6 +5,7 @@ import {
   problemNotice,
   useGetStoreSettings,
   useUpdateStoreSetting,
+  type ProblemNotice,
   type SettingKey,
   type StoreSetting,
 } from "@solid-tech/api-client";
@@ -22,7 +23,6 @@ import { ErrorSummary, type ErrorSummaryItem } from "@solid-tech/ui/components/e
 import { FieldError } from "@solid-tech/ui/components/field";
 import { Input } from "@solid-tech/ui/components/input";
 import { Skeleton } from "@solid-tech/ui/components/skeleton";
-import { toast } from "@solid-tech/ui/components/sonner";
 import { useQueryClient } from "@tanstack/react-query";
 import { useEffect, useRef, useState } from "react";
 import { useForm } from "react-hook-form";
@@ -61,8 +61,8 @@ const SETTING_META: Record<SettingKey, SettingMeta> = {
     afterInput: "riel per $1",
     why: "Applies to new orders and payments. Old orders keep the rate they were created with.",
     kind: "integer",
-    min: 1,
-    max: 100_000,
+    min: 3_500,
+    max: 4_500,
     inputMode: "numeric",
     placeholder: "4100",
   },
@@ -289,9 +289,12 @@ export function SettingsPage() {
 
 function SettingRow({ setting, meta }: { setting: StoreSetting; meta: SettingMeta }) {
   const queryClient = useQueryClient();
-  const [formNotice, setFormNotice] = useState<ReturnType<typeof problemNotice> | null>(null);
+  const [summary, setSummary] = useState<{ items?: ErrorSummaryItem[]; notice?: ProblemNotice }>(
+    {},
+  );
   const inputRef = useRef<HTMLInputElement | null>(null);
   const schema = SETTING_SCHEMAS[meta.key];
+  const inputId = `setting-${meta.key}`;
 
   const form = useForm<SettingFormValues>({
     resolver: zodResolver(schema),
@@ -299,44 +302,49 @@ function SettingRow({ setting, meta }: { setting: StoreSetting; meta: SettingMet
   });
 
   useEffect(() => {
-    if (!form.formState.isDirty) {
+    if (form.formState.isDirty) {
+      // Keeps what the admin is typing, and compares it with the newest saved value.
+      form.resetDefaultValues({ value: setting.value });
+    } else {
       form.reset({ value: setting.value });
     }
   }, [setting.value, form]);
 
   const updateMutation = useUpdateStoreSetting({
     mutation: {
-      onSuccess: async (updated) => {
-        setFormNotice(null);
+      onSuccess: (updated) => {
         form.reset({ value: updated.value });
-        await queryClient.invalidateQueries({ queryKey: getGetStoreSettingsQueryKey() });
-        toast.success(`${meta.label} saved.`);
+        queryClient.setQueryData<StoreSetting[]>(getGetStoreSettingsQueryKey(), (settings) =>
+          settings?.map((item) => (item.key === updated.key ? updated : item)),
+        );
+        void queryClient.invalidateQueries({ queryKey: getGetStoreSettingsQueryKey() });
       },
       onError: (error) => {
-        const applied = applyFieldErrors(error, form.setError);
-        if (applied.length > 0) {
-          setFormNotice(null);
-        } else {
-          setFormNotice(problemNotice(error, "form"));
-        }
+        const fields = applyFieldErrors(error, form.setError);
+        setSummary(
+          fields.length > 0
+            ? { items: fields.map(({ message }) => ({ id: inputId, message })) }
+            : { notice: problemNotice(error, "form") },
+        );
       },
     },
   });
 
   const isDirty = form.formState.isDirty;
   const fieldError = form.formState.errors.value?.message;
-  const inputId = `setting-${meta.key}`;
-  const errorItems: ErrorSummaryItem[] = fieldError ? [{ id: inputId, message: fieldError }] : [];
   const descriptionId = `setting-${meta.key}-why`;
   const { ref: registerRef, ...registerProps } = form.register("value");
 
-  const onSubmit = form.handleSubmit((values) => {
-    setFormNotice(null);
-    updateMutation.mutate({
-      key: meta.key,
-      data: { value: values.value.trim() },
-    });
-  });
+  const onSubmit = form.handleSubmit(
+    (values) => {
+      setSummary({});
+      updateMutation.mutate({
+        key: meta.key,
+        data: { value: values.value.trim() },
+      });
+    },
+    (errors) => setSummary({ items: [{ id: inputId, message: errors.value?.message ?? "" }] }),
+  );
 
   const changedLine = setting.updatedByName
     ? `Last changed by ${setting.updatedByName} · ${formatShopDateTime(setting.updatedAt)}`
@@ -348,9 +356,18 @@ function SettingRow({ setting, meta }: { setting: StoreSetting; meta: SettingMet
       noValidate
       className={cn("flex flex-col gap-3 p-4 md:p-5", isDirty && "bg-primary-soft")}
     >
-      <ErrorSummary notice={formNotice ?? undefined} items={errorItems}>
-        {formNotice?.kind === "offline" && (
-          <Button type="button" variant="secondary" size="sm" onClick={() => void onSubmit()}>
+      <ErrorSummary {...summary}>
+        {summary.notice?.kind === "offline" && (
+          <Button
+            type="button"
+            variant="secondary"
+            size="sm"
+            onClick={() => {
+              // This button goes away when the save starts, so focus moves to the input first.
+              inputRef.current?.focus();
+              void onSubmit();
+            }}
+          >
             Try again
           </Button>
         )}
@@ -375,7 +392,7 @@ function SettingRow({ setting, meta }: { setting: StoreSetting; meta: SettingMet
               inputRef.current = node;
             }}
             className={cn(
-              "h-control-sm text-center font-bold tabular-nums",
+              "text-center font-bold! tabular-nums",
               meta.kind === "time" ? "w-28" : "w-24",
               isDirty && "border-primary",
             )}
@@ -392,7 +409,7 @@ function SettingRow({ setting, meta }: { setting: StoreSetting; meta: SettingMet
               size="sm"
               disabled={updateMutation.isPending}
               onClick={() => {
-                setFormNotice(null);
+                setSummary({});
                 form.reset({ value: setting.value });
                 inputRef.current?.focus();
               }}
@@ -405,6 +422,7 @@ function SettingRow({ setting, meta }: { setting: StoreSetting; meta: SettingMet
             size="sm"
             variant={isDirty ? "primary" : "secondary"}
             disabled={!isDirty || updateMutation.isPending}
+            focusableWhenDisabled
             aria-busy={updateMutation.isPending}
           >
             {updateMutation.isPending ? "Saving…" : "Save"}
@@ -418,7 +436,7 @@ function SettingRow({ setting, meta }: { setting: StoreSetting; meta: SettingMet
         <p id={descriptionId} className="type-body-sm text-pretty text-ink-muted">
           {meta.why}
         </p>
-        <p className="type-caption text-ink-faint">{changedLine}</p>
+        <p className="type-caption wrap-anywhere text-ink-faint">{changedLine}</p>
       </div>
     </form>
   );

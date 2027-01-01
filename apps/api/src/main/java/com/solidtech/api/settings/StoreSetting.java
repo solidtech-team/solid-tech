@@ -29,13 +29,6 @@ class StoreSetting {
 
     protected StoreSetting() {}
 
-    StoreSetting(String key, String value, Long updatedBy, Instant updatedAt) {
-        this.key = key;
-        this.value = value;
-        this.updatedBy = updatedBy;
-        this.updatedAt = updatedAt;
-    }
-
     String getKey() {
         return key;
     }

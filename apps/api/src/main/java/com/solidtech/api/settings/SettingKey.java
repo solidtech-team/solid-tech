@@ -11,14 +11,14 @@ import org.springframework.http.HttpStatus;
  * roles and settings"). Order is display order.
  */
 public enum SettingKey {
-    exchange_rate("4100", Kind.INTEGER, 1, 100_000),
-    reservation_minutes("30", Kind.INTEGER, 1, 1_440),
-    acknowledged_hold_until("19:30", Kind.TIME, 0, 0),
-    business_day_cutoff("19:30", Kind.TIME, 0, 0),
-    courier_return_days("7", Kind.INTEGER, 0, 365),
-    change_of_mind_days("3", Kind.INTEGER, 0, 365),
-    exchange_fee("2.00", Kind.MONEY, 0, 0),
-    low_stock_threshold("3", Kind.INTEGER, 0, 10_000);
+    exchange_rate(Kind.INTEGER, 3_500, 4_500),
+    reservation_minutes(Kind.INTEGER, 1, 1_440),
+    acknowledged_hold_until(Kind.TIME, 0, 0),
+    business_day_cutoff(Kind.TIME, 0, 0),
+    courier_return_days(Kind.INTEGER, 0, 365),
+    change_of_mind_days(Kind.INTEGER, 0, 365),
+    exchange_fee(Kind.MONEY, 0, 0),
+    low_stock_threshold(Kind.INTEGER, 0, 10_000);
 
     private enum Kind {
         INTEGER,
@@ -32,20 +32,14 @@ public enum SettingKey {
     private static final BigDecimal MAX_MONEY = new BigDecimal("99999999.99");
     private static final int MONEY_SCALE = 2;
 
-    private final String defaultValue;
     private final Kind kind;
     private final int min;
     private final int max;
 
-    SettingKey(String defaultValue, Kind kind, int min, int max) {
-        this.defaultValue = defaultValue;
+    SettingKey(Kind kind, int min, int max) {
         this.kind = kind;
         this.min = min;
         this.max = max;
-    }
-
-    public String defaultValue() {
-        return defaultValue;
     }
 
     /** Validates and normalizes a raw value for this setting key. */
@@ -88,12 +82,7 @@ public enum SettingKey {
         if (!MONEY_PATTERN.matcher(trimmed).matches()) {
             throw invalidValue(name() + " must be a USD amount with up to 2 decimal places.");
         }
-        BigDecimal amount;
-        try {
-            amount = new BigDecimal(trimmed);
-        } catch (NumberFormatException ex) {
-            throw invalidValue(name() + " must be a valid USD amount.");
-        }
+        BigDecimal amount = new BigDecimal(trimmed);
         if (amount.compareTo(BigDecimal.ZERO) < 0 || amount.compareTo(MAX_MONEY) > 0) {
             throw invalidValue(
                     name() + " must be between 0.00 and " + MAX_MONEY.toPlainString() + ".");

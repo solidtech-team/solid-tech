@@ -1,6 +1,7 @@
 package com.solidtech.api.settings;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatIllegalStateException;
 import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.csrf;
 
 import com.solidtech.api.TestDatabase;
@@ -8,10 +9,15 @@ import com.solidtech.api.staff.StaffRole;
 import com.solidtech.api.staff.StaffService;
 import jakarta.servlet.http.Cookie;
 import java.math.BigDecimal;
+import java.time.Instant;
 import java.time.LocalTime;
+import java.util.Map;
+import java.util.stream.Collectors;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
@@ -21,6 +27,7 @@ import org.springframework.http.MediaType;
 import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.security.test.context.support.WithMockUser;
 import org.springframework.test.web.servlet.assertj.MockMvcTester;
+import org.springframework.transaction.annotation.Transactional;
 
 /**
  * SET-2 (#90): admin store settings — list all 8 defaults, update individual settings with
@@ -43,9 +50,17 @@ class SettingsApiTest {
     @Autowired SettingsService settingsService;
 
     private StaffService.StaffView admin;
+    private Map<String, String> valuesBefore;
 
     @BeforeEach
     void setUp() {
+        // Put back after each test, so every test starts from what the migration added.
+        valuesBefore =
+                jdbc.sql("select key, value from settings").query().listOfRows().stream()
+                        .collect(
+                                Collectors.toMap(
+                                        row -> (String) row.get("key"),
+                                        row -> (String) row.get("value")));
         admin = staffService.create("Chanthy Admin", "chanthy", INITIAL_PASSWORD, StaffRole.admin);
         // Let the test sign in directly without forcing the first password change.
         jdbc.sql("update staff set must_change_password = false where id = :id")
@@ -58,12 +73,11 @@ class SettingsApiTest {
         jdbc.sql("delete from spring_session").update();
         jdbc.sql("update settings set updated_by = null").update();
         jdbc.sql("delete from staff").update();
-        for (SettingKey key : SettingKey.values()) {
-            jdbc.sql("update settings set value = :value where key = :key")
-                    .param("value", key.defaultValue())
-                    .param("key", key.name())
-                    .update();
-        }
+        valuesBefore.forEach((key, value) ->
+                jdbc.sql("update settings set value = :value where key = :key")
+                        .param("value", value)
+                        .param("key", key)
+                        .update());
     }
 
     @Test
@@ -113,26 +127,43 @@ class SettingsApiTest {
         var response = mvc.get().uri(SETTINGS).cookie(session).exchange();
         assertThat(response).hasStatusOk().bodyJson().extractingPath("$.length()").isEqualTo(8);
 
-        assertThat(response)
-                .bodyJson()
-                .extractingPath("$[?(@.key == 'low_stock_threshold')].value")
-                .asArray()
-                .containsExactly("3");
-        assertThat(response)
-                .bodyJson()
-                .extractingPath("$[?(@.key == 'exchange_fee')].value")
-                .asArray()
-                .containsExactly("2.00");
-        assertThat(response)
-                .bodyJson()
-                .extractingPath("$[?(@.key == 'exchange_rate')].value")
-                .asArray()
-                .containsExactly("4100");
+        Map<String, String> expected =
+                Map.of(
+                        "exchange_rate", "4100",
+                        "reservation_minutes", "30",
+                        "acknowledged_hold_until", "19:30",
+                        "business_day_cutoff", "19:30",
+                        "courier_return_days", "7",
+                        "change_of_mind_days", "3",
+                        "exchange_fee", "2.00",
+                        "low_stock_threshold", "3");
+        expected.forEach((key, value) ->
+                assertThat(response)
+                        .bodyJson()
+                        .extractingPath("$[?(@.key == '" + key + "')].value")
+                        .asArray()
+                        .containsExactly(value));
+    }
+
+    @Test
+    @Transactional
+    void aMissingSettingFailsInsteadOfUsingADefault() {
+        jdbc.sql("delete from settings where key = 'exchange_rate'").update();
+
+        assertThatIllegalStateException()
+                .isThrownBy(() -> settingsService.getInt(SettingKey.exchange_rate))
+                .withMessageContaining("exchange_rate");
     }
 
     @Test
     void adminUpdatesSettingAndRecordsWhoAndWhen() {
         var session = signInAsAdmin();
+        jdbc.sql(
+                        """
+                        update settings set updated_at = timestamp '2026-01-01 00:00:00'
+                        where key = 'exchange_fee'
+                        """)
+                .update();
 
         var updated =
                 mvc.put()
@@ -151,7 +182,11 @@ class SettingsApiTest {
                 .extractingPath("$.updatedBy")
                 .isEqualTo(admin.id().intValue());
         assertThat(updated).bodyJson().extractingPath("$.updatedByName").isEqualTo("Chanthy Admin");
-        assertThat(updated).bodyJson().extractingPath("$.updatedAt").isNotNull();
+        assertThat(updated)
+                .bodyJson()
+                .extractingPath("$.updatedAt")
+                .asString()
+                .satisfies(at -> assertThat(Instant.parse(at)).isAfter("2026-06-01T00:00:00Z"));
 
         assertThat(settingsService.getMoney(SettingKey.exchange_fee))
                 .isEqualByComparingTo(new BigDecimal("2.50"));
@@ -182,8 +217,8 @@ class SettingsApiTest {
     void invalidValuesReturn400InvalidSettingValue() {
         var session = signInAsAdmin();
 
-        assertInvalid(session, "exchange_rate", "0");
-        assertInvalid(session, "exchange_rate", "100001");
+        assertInvalid(session, "exchange_rate", "3499");
+        assertInvalid(session, "exchange_rate", "4501");
         assertInvalid(session, "exchange_rate", "4100.5");
         assertInvalid(session, "exchange_rate", "   ");
         assertInvalid(session, "reservation_minutes", "0");
@@ -194,6 +229,14 @@ class SettingsApiTest {
         assertInvalid(session, "exchange_fee", "1.234");
         assertInvalid(session, "exchange_fee", "100000000.00");
         assertInvalid(session, "low_stock_threshold", "-2");
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"3500", "4500"})
+    void theExchangeRateLimitsAreIncluded(String rate) {
+        settingsService.update(SettingKey.exchange_rate, rate, admin.id());
+
+        assertThat(settingsService.getValue(SettingKey.exchange_rate)).isEqualTo(rate);
     }
 
     @Test

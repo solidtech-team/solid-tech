@@ -1,6 +1,5 @@
 package com.solidtech.api.settings;
 
-import com.solidtech.api.platform.web.ApiException;
 import com.solidtech.api.staff.StaffService;
 import java.math.BigDecimal;
 import java.time.Clock;
@@ -12,7 +11,6 @@ import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
-import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -51,27 +49,22 @@ public class SettingsService {
             }
         }
         Map<Long, String> names = staffService.namesById(staffIds);
-        Instant fallbackNow = clock.instant();
 
         List<SettingView> result = new ArrayList<>(SettingKey.values().length);
         for (SettingKey key : SettingKey.values()) {
             StoreSetting row = byKey.get(key.name());
-            if (row != null) {
-                result.add(toView(key, row, names));
-            } else {
-                result.add(new SettingView(key, key.defaultValue(), null, null, fallbackNow));
+            if (row == null) {
+                throw missing(key);
             }
+            result.add(toView(key, row, names));
         }
         return result;
     }
 
-    /** Returns the current string value for {@code key}, falling back to its documented default. */
+    /** Returns the current string value for {@code key}. */
     @Transactional(readOnly = true)
     public String getValue(SettingKey key) {
-        return repository
-                .findById(key.name())
-                .map(StoreSetting::getValue)
-                .orElse(key.defaultValue());
+        return findSetting(key).getValue();
     }
 
     /** Returns the current integer value for an integer setting key. */
@@ -95,21 +88,20 @@ public class SettingsService {
     /** Updates one setting value and records who changed it and when. */
     @Transactional
     public SettingView update(SettingKey key, String rawValue, Long updatedBy) {
-        if (key == null) {
-            throw new ApiException(HttpStatus.NOT_FOUND, "NOT_FOUND", "Setting key not found.");
-        }
         String normalized = key.normalize(rawValue);
-        Instant now = clock.instant();
-        StoreSetting setting =
-                repository
-                        .findById(key.name())
-                        .orElseGet(() -> new StoreSetting(key.name(), normalized, updatedBy, now));
-        setting.update(normalized, updatedBy, now);
+        StoreSetting setting = findSetting(key);
+        setting.update(normalized, updatedBy, clock.instant());
         StoreSetting saved = repository.saveAndFlush(setting);
+        return toView(key, saved, staffService.namesById(List.of(updatedBy)));
+    }
 
-        Map<Long, String> names =
-                updatedBy != null ? staffService.namesById(List.of(updatedBy)) : Map.of();
-        return toView(key, saved, names);
+    private StoreSetting findSetting(SettingKey key) {
+        return repository.findById(key.name()).orElseThrow(() -> missing(key));
+    }
+
+    /** A migration adds every setting, so a missing row is a broken database, not a user error. */
+    private static IllegalStateException missing(SettingKey key) {
+        return new IllegalStateException("No row in settings for " + key.name() + ".");
     }
 
     private static SettingView toView(
