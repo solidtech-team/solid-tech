@@ -5,12 +5,16 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.csrf;
 
 import com.solidtech.api.TestDatabase;
+import com.solidtech.api.platform.time.StoreTime;
 import jakarta.servlet.http.Cookie;
-import java.time.Clock;
 import java.time.LocalDate;
-import java.time.ZoneId;
 import java.time.format.DateTimeFormatter;
 import java.util.List;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+import java.util.concurrent.Future;
+import java.util.concurrent.TimeUnit;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -44,7 +48,6 @@ class BatchApiTest {
     private static final String FORWARDERS = "/api/v1/staff/forwarders";
     private static final String BATCHES = "/api/v1/staff/batches";
     private static final String SESSION_COOKIE = "SESSION";
-    private static final ZoneId PHNOM_PENH = ZoneId.of("Asia/Phnom_Penh");
     private static final DateTimeFormatter YYMMDD = DateTimeFormatter.ofPattern("yyMMdd");
     // Test-only passwords for throwaway accounts in a throwaway database.
     private static final String ADMIN_PASSWORD = "Shelf-Blue-41";
@@ -54,7 +57,7 @@ class BatchApiTest {
     @Autowired JdbcClient jdbc;
     @Autowired PasswordEncoder passwordEncoder;
     @Autowired JsonMapper jsonMapper;
-    @Autowired Clock clock;
+    @Autowired StoreTime storeTime;
 
     private Long adminId;
     private Cookie adminSession;
@@ -108,7 +111,7 @@ class BatchApiTest {
 
     @Test
     void createBatchGeneratesDailyPhnomPenhCodeAndDefaultsAndOverridesFeeBasis() throws Exception {
-        LocalDate today = LocalDate.now(clock.withZone(PHNOM_PENH));
+        LocalDate today = storeTime.today();
         String todayPrefix = "B-" + today.format(YYMMDD) + "-";
         String yesterdayCode = "B-" + today.minusDays(1).format(YYMMDD) + "-09";
 
@@ -155,8 +158,7 @@ class BatchApiTest {
                           "status": "collecting",
                           "totalWeightKg": "4.250",
                           "note": "First batch",
-                          "editable": true,
-                          "canSend": false
+                          "editable": true
                         }
                         """
                                 .formatted(todayPrefix, lodaId));
@@ -447,27 +449,249 @@ class BatchApiTest {
     }
 
     @Test
-    void markSentRequiresParcelsAndCollectingStatus() throws Exception {
-        Long batchId = createBatch(lodaId);
+    void markSentAllowsEmptyBatchValidatesDateAndAllowsCorrectionUntilReceiving() throws Exception {
+        LocalDate today = storeTime.today();
+        LocalDate yesterday = today.minusDays(1);
+        LocalDate tomorrow = today.plusDays(1);
 
-        // Sending an empty batch is refused with 400 BATCH_EMPTY.
-        var emptySend =
+        // Sending an empty batch with a future date is refused with 400 BATCH_SENT_DATE_IN_FUTURE.
+        Long emptyBatchId = createBatch(lodaId);
+        assertThat(
+                        mvc.post()
+                                .uri(BATCHES + "/{id}/send", emptyBatchId)
+                                .cookie(adminSession)
+                                .with(csrf())
+                                .contentType(MediaType.APPLICATION_JSON)
+                                .content(
+                                        """
+                                        { "sentOn": "%s" }
+                                        """
+                                                .formatted(tomorrow)))
+                .hasStatus(HttpStatus.BAD_REQUEST)
+                .bodyJson()
+                .extractingPath("$.code")
+                .isEqualTo("BATCH_SENT_DATE_IN_FUTURE");
+
+        // An empty batch with today's date can be sent.
+        MvcTestResult sentEmpty =
                 mvc.post()
-                        .uri(BATCHES + "/{id}/send", batchId)
+                        .uri(BATCHES + "/{id}/send", emptyBatchId)
                         .cookie(adminSession)
                         .with(csrf())
                         .contentType(MediaType.APPLICATION_JSON)
                         .content(
                                 """
-                                { "sentOn": "2026-12-20" }
-                                """);
-        assertThat(emptySend)
+                                { "sentOn": "%s" }
+                                """
+                                        .formatted(today))
+                        .exchange();
+        assertThat(sentEmpty)
+                .hasStatusOk()
+                .bodyJson()
+                .isLenientlyEqualTo(
+                        """
+                        {
+                          "id": %d,
+                          "status": "sent",
+                          "sentOn": "%s",
+                          "editable": true
+                        }
+                        """
+                                .formatted(emptyBatchId, today));
+
+        // Sending again returns 409 BATCH_NOT_COLLECTING.
+        assertThat(
+                        mvc.post()
+                                .uri(BATCHES + "/{id}/send", emptyBatchId)
+                                .cookie(adminSession)
+                                .with(csrf())
+                                .contentType(MediaType.APPLICATION_JSON)
+                                .content(
+                                        """
+                                        { "sentOn": "%s" }
+                                        """
+                                                .formatted(today)))
+                .hasStatus(HttpStatus.CONFLICT)
+                .bodyJson()
+                .extractingPath("$.code")
+                .isEqualTo("BATCH_NOT_COLLECTING");
+
+        // Correcting sentOn while sent rejects a future date and accepts an earlier date.
+        assertThat(
+                        mvc.put()
+                                .uri(BATCHES + "/{id}", emptyBatchId)
+                                .cookie(adminSession)
+                                .with(csrf())
+                                .contentType(MediaType.APPLICATION_JSON)
+                                .content(
+                                        """
+                                        { "feeBasis": "weight", "sentOn": "%s" }
+                                        """
+                                                .formatted(tomorrow)))
                 .hasStatus(HttpStatus.BAD_REQUEST)
                 .bodyJson()
                 .extractingPath("$.code")
-                .isEqualTo("BATCH_EMPTY");
+                .isEqualTo("BATCH_SENT_DATE_IN_FUTURE");
 
-        Long orderId = createChinaOrder("PDD-SEND-1", "2026-12-18");
+        assertThat(
+                        mvc.put()
+                                .uri(BATCHES + "/{id}", emptyBatchId)
+                                .cookie(adminSession)
+                                .with(csrf())
+                                .contentType(MediaType.APPLICATION_JSON)
+                                .content(
+                                        """
+                                        { "feeBasis": "weight", "sentOn": "%s" }
+                                        """
+                                                .formatted(yesterday)))
+                .hasStatusOk()
+                .bodyJson()
+                .extractingPath("$.sentOn")
+                .isEqualTo(yesterday.toString());
+
+        // Once receiving has started, changing sentOn is refused with 409 BATCH_SENT_DATE_LOCKED.
+        jdbc.sql(
+                        """
+                        update batches
+                        set status = 'receiving', arrived_on = :arrivedOn
+                        where id = :id
+                        """)
+                .param("arrivedOn", today)
+                .param("id", emptyBatchId)
+                .update();
+
+        assertThat(
+                        mvc.put()
+                                .uri(BATCHES + "/{id}", emptyBatchId)
+                                .cookie(adminSession)
+                                .with(csrf())
+                                .contentType(MediaType.APPLICATION_JSON)
+                                .content(
+                                        """
+                                        { "feeBasis": "weight", "sentOn": "%s" }
+                                        """
+                                                .formatted(today)))
+                .hasStatus(HttpStatus.CONFLICT)
+                .bodyJson()
+                .extractingPath("$.code")
+                .isEqualTo("BATCH_SENT_DATE_LOCKED");
+    }
+
+    @Test
+    void getBatchReturnsParcelTotalsItemsAndTrackingAndRefusesUnknownOrArrivedOrders()
+            throws Exception {
+        Long batchId = createBatch(lodaId);
+        // Order: 5 * 30.00 = 150.00 CNY + 10.00 shipping = 160.00 CNY; top-up rate = 3280 / 500 =
+        // 6.56 -> 160 / 6.56 = 24.39 USD.
+        MvcTestResult orderRes =
+                mvc.post()
+                        .uri(ORDERS)
+                        .cookie(adminSession)
+                        .with(csrf())
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(
+                                """
+                                {
+                                  "platform": "pinduoduo",
+                                  "platformOrderNo": "PDD-DETAIL-1",
+                                  "orderedOn": "2026-12-18",
+                                  "chinaShippingCny": "10.00",
+                                  "items": [
+                                    { "variantId": %d, "quantity": 5, "unitPriceCny": "30.00" }
+                                  ]
+                                }
+                                """
+                                        .formatted(mouseVariantId))
+                        .exchange();
+        assertThat(orderRes).hasStatus(HttpStatus.CREATED);
+        Long orderId =
+                jsonMapper.readTree(orderRes.getResponse().getContentAsString()).get("id").asLong();
+
+        assertThat(
+                        mvc.post()
+                                .uri(ORDERS + "/{id}/tracking-numbers", orderId)
+                                .cookie(adminSession)
+                                .with(csrf())
+                                .contentType(MediaType.APPLICATION_JSON)
+                                .content(
+                                        """
+                                        { "carrier": "ZTO Express", "trackingNo": "ZTO-778899" }
+                                        """))
+                .hasStatus(HttpStatus.CREATED);
+
+        assertThat(
+                        mvc.post()
+                                .uri(BATCHES + "/{id}/parcels", batchId)
+                                .cookie(adminSession)
+                                .with(csrf())
+                                .contentType(MediaType.APPLICATION_JSON)
+                                .content(
+                                        """
+                                        { "chinaOrderId": %d, "weightKg": "1.25" }
+                                        """
+                                                .formatted(orderId)))
+                .hasStatus(HttpStatus.CREATED);
+
+        MvcTestResult detail =
+                mvc.get().uri(BATCHES + "/{id}", batchId).cookie(adminSession).exchange();
+        assertThat(detail)
+                .hasStatusOk()
+                .bodyJson()
+                .isLenientlyEqualTo(
+                        """
+                        {
+                          "id": %d,
+                          "forwarderName": "LODA",
+                          "status": "collecting",
+                          "parcels": [
+                            {
+                              "chinaOrderId": %d,
+                              "platformOrderNo": "PDD-DETAIL-1",
+                              "itemCount": 1,
+                              "totalQuantity": 5,
+                              "totalCny": "160.00",
+                              "totalUsd": "24.39",
+                              "weightKg": "1.250",
+                              "itemsSummary": [
+                                {
+                                  "productName": "Smallwolf Mouse",
+                                  "variantLabel": "Black",
+                                  "quantity": 5
+                                }
+                              ],
+                              "trackingNumbers": [
+                                {
+                                  "carrier": "ZTO Express",
+                                  "trackingNo": "ZTO-778899"
+                                }
+                              ]
+                            }
+                          ]
+                        }
+                        """
+                                .formatted(batchId, orderId));
+
+        // Unknown China order -> 404 CHINA_ORDER_NOT_FOUND.
+        assertThat(
+                        mvc.post()
+                                .uri(BATCHES + "/{id}/parcels", batchId)
+                                .cookie(adminSession)
+                                .with(csrf())
+                                .contentType(MediaType.APPLICATION_JSON)
+                                .content(
+                                        """
+                                        { "chinaOrderId": 999999 }
+                                        """))
+                .hasStatus(HttpStatus.NOT_FOUND)
+                .bodyJson()
+                .extractingPath("$.code")
+                .isEqualTo("CHINA_ORDER_NOT_FOUND");
+
+        // Arrived China order -> 400 CHINA_ORDER_NOT_ORDERED.
+        Long arrivedOrderId = createChinaOrder("PDD-ARRIVED-1", "2026-12-18");
+        jdbc.sql("update china_orders set status = 'arrived' where id = :id")
+                .param("id", arrivedOrderId)
+                .update();
         assertThat(
                         mvc.post()
                                 .uri(BATCHES + "/{id}/parcels", batchId)
@@ -478,52 +702,88 @@ class BatchApiTest {
                                         """
                                         { "chinaOrderId": %d }
                                         """
-                                                .formatted(orderId)))
-                .hasStatus(HttpStatus.CREATED);
-
-        // Now mark sent succeeds.
-        MvcTestResult sent =
-                mvc.post()
-                        .uri(BATCHES + "/{id}/send", batchId)
-                        .cookie(adminSession)
-                        .with(csrf())
-                        .contentType(MediaType.APPLICATION_JSON)
-                        .content(
-                                """
-                                { "sentOn": "2026-12-20" }
-                                """)
-                        .exchange();
-        assertThat(sent)
-                .hasStatusOk()
-                .bodyJson()
-                .isLenientlyEqualTo(
-                        """
-                        {
-                          "id": %d,
-                          "status": "sent",
-                          "sentOn": "2026-12-20",
-                          "editable": true,
-                          "canSend": false
-                        }
-                        """
-                                .formatted(batchId));
-
-        // Sending again returns 409 BATCH_NOT_COLLECTING.
-        var sendAgain =
-                mvc.post()
-                        .uri(BATCHES + "/{id}/send", batchId)
-                        .cookie(adminSession)
-                        .with(csrf())
-                        .contentType(MediaType.APPLICATION_JSON)
-                        .content(
-                                """
-                                { "sentOn": "2026-12-21" }
-                                """);
-        assertThat(sendAgain)
-                .hasStatus(HttpStatus.CONFLICT)
+                                                .formatted(arrivedOrderId)))
+                .hasStatus(HttpStatus.BAD_REQUEST)
                 .bodyJson()
                 .extractingPath("$.code")
-                .isEqualTo("BATCH_NOT_COLLECTING");
+                .isEqualTo("CHINA_ORDER_NOT_ORDERED");
+    }
+
+    @Test
+    void concurrentCancelAndAddParcelExactlyOneSucceeds() throws Exception {
+        Long batchId = createBatch(lodaId);
+        ExecutorService pool = Executors.newFixedThreadPool(2);
+        try {
+            for (int i = 0; i < 5; i++) {
+                Long orderId = createChinaOrder("PDD-RACE-" + i, "2026-12-18");
+                CountDownLatch ready = new CountDownLatch(2);
+                CountDownLatch start = new CountDownLatch(1);
+
+                Future<Integer> cancelFuture =
+                        pool.submit(() -> {
+                            ready.countDown();
+                            start.await(5, TimeUnit.SECONDS);
+                            return mvc.post()
+                                    .uri(ORDERS + "/{id}/cancel", orderId)
+                                    .cookie(adminSession)
+                                    .with(csrf())
+                                    .exchange()
+                                    .getResponse()
+                                    .getStatus();
+                        });
+                Future<Integer> addFuture =
+                        pool.submit(() -> {
+                            ready.countDown();
+                            start.await(5, TimeUnit.SECONDS);
+                            return mvc.post()
+                                    .uri(BATCHES + "/{id}/parcels", batchId)
+                                    .cookie(adminSession)
+                                    .with(csrf())
+                                    .contentType(MediaType.APPLICATION_JSON)
+                                    .content(
+                                            """
+                                            { "chinaOrderId": %d }
+                                            """
+                                                    .formatted(orderId))
+                                    .exchange()
+                                    .getResponse()
+                                    .getStatus();
+                        });
+
+                assertThat(ready.await(5, TimeUnit.SECONDS)).isTrue();
+                start.countDown();
+
+                int cancelStatus = cancelFuture.get(15, TimeUnit.SECONDS);
+                int addStatus = addFuture.get(15, TimeUnit.SECONDS);
+
+                // Either cancel won (200 + 400) or addParcel won (409 + 201), never both.
+                boolean cancelWon = cancelStatus == 200 && addStatus == 400;
+                boolean addWon = cancelStatus == 409 && addStatus == 201;
+                assertThat(cancelWon || addWon)
+                        .as("cancel=%d add=%d on attempt %d", cancelStatus, addStatus, i)
+                        .isTrue();
+
+                String finalStatus =
+                        jdbc.sql("select status from china_orders where id = :id")
+                                .param("id", orderId)
+                                .query(String.class)
+                                .single();
+                long parcelRows =
+                        jdbc.sql("select count(*) from batch_parcels where china_order_id = :id")
+                                .param("id", orderId)
+                                .query(Long.class)
+                                .single();
+                if (cancelWon) {
+                    assertThat(finalStatus).isEqualTo("cancelled");
+                    assertThat(parcelRows).isZero();
+                } else {
+                    assertThat(finalStatus).isEqualTo("ordered");
+                    assertThat(parcelRows).isEqualTo(1L);
+                }
+            }
+        } finally {
+            pool.shutdownNow();
+        }
     }
 
     @Test

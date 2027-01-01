@@ -1,6 +1,6 @@
 package com.solidtech.api.receiving;
 
-import com.solidtech.api.catalog.ProductService;
+import com.solidtech.api.platform.time.StoreTime;
 import com.solidtech.api.platform.web.ApiException;
 import com.solidtech.api.staff.StaffService;
 import jakarta.persistence.EntityManager;
@@ -9,10 +9,8 @@ import jakarta.validation.constraints.Positive;
 import jakarta.validation.constraints.Size;
 import java.math.BigDecimal;
 import java.math.RoundingMode;
-import java.time.Clock;
 import java.time.Instant;
 import java.time.LocalDate;
-import java.time.ZoneId;
 import java.time.format.DateTimeFormatter;
 import java.util.ArrayList;
 import java.util.HashMap;
@@ -42,7 +40,6 @@ import org.springframework.validation.annotation.Validated;
 public class BatchService {
 
     static final int WEIGHT_SCALE = 3;
-    private static final ZoneId PHNOM_PENH = ZoneId.of("Asia/Phnom_Penh");
     private static final DateTimeFormatter CODE_DATE_FORMAT = DateTimeFormatter.ofPattern("yyMMdd");
     private static final int MAX_CODE_ATTEMPTS = 10;
 
@@ -100,7 +97,6 @@ public class BatchService {
             Instant costedAt,
             String note,
             boolean editable,
-            boolean canSend,
             List<BatchParcelView> parcels,
             Long createdBy,
             String createdByName,
@@ -110,11 +106,10 @@ public class BatchService {
     private final BatchParcelRepository parcelRepository;
     private final ForwarderRepository forwarderRepository;
     private final ChinaOrderRepository chinaOrderRepository;
-    private final ChinaOrderItemRepository chinaOrderItemRepository;
-    private final ChinaTrackingNumberRepository chinaTrackingRepository;
-    private final ProductService productService;
+    private final ChinaOrderService chinaOrderService;
+    private final CnyBalanceService balanceService;
     private final StaffService staffService;
-    private final Clock clock;
+    private final StoreTime storeTime;
     private final EntityManager entityManager;
     private final TransactionTemplate requiresNewTransaction;
 
@@ -123,22 +118,20 @@ public class BatchService {
             BatchParcelRepository parcelRepository,
             ForwarderRepository forwarderRepository,
             ChinaOrderRepository chinaOrderRepository,
-            ChinaOrderItemRepository chinaOrderItemRepository,
-            ChinaTrackingNumberRepository chinaTrackingRepository,
-            ProductService productService,
+            ChinaOrderService chinaOrderService,
+            CnyBalanceService balanceService,
             StaffService staffService,
-            Clock clock,
+            StoreTime storeTime,
             EntityManager entityManager,
             PlatformTransactionManager transactionManager) {
         this.batchRepository = batchRepository;
         this.parcelRepository = parcelRepository;
         this.forwarderRepository = forwarderRepository;
         this.chinaOrderRepository = chinaOrderRepository;
-        this.chinaOrderItemRepository = chinaOrderItemRepository;
-        this.chinaTrackingRepository = chinaTrackingRepository;
-        this.productService = productService;
+        this.chinaOrderService = chinaOrderService;
+        this.balanceService = balanceService;
         this.staffService = staffService;
-        this.clock = clock;
+        this.storeTime = storeTime;
         this.entityManager = entityManager;
         this.requiresNewTransaction = new TransactionTemplate(transactionManager);
         this.requiresNewTransaction.setPropagationBehavior(
@@ -228,7 +221,7 @@ public class BatchService {
         String cleanTracking = cleanOptionalText(forwarderTracking);
         BigDecimal scaledWeight = normalizeNullableWeight(totalWeightKg);
         String cleanNote = cleanOptionalText(note);
-        LocalDate today = LocalDate.now(clock.withZone(PHNOM_PENH));
+        LocalDate today = storeTime.today();
         String prefix = "B-" + today.format(CODE_DATE_FORMAT) + "-";
 
         for (int attempt = 0; attempt < MAX_CODE_ATTEMPTS; attempt++) {
@@ -290,8 +283,8 @@ public class BatchService {
     }
 
     /**
-     * Updates a batch's charging method, tracking code, total weight and note before it is costed.
-     * Refused with 409 {@code BATCH_NOT_EDITABLE} once costed.
+     * Updates a batch's charging method, tracking code, total weight, sent date (only while {@code
+     * sent}) and note before it is costed. Refused with 409 {@code BATCH_NOT_EDITABLE} once costed.
      */
     @Transactional
     public BatchDetailView update(
@@ -299,9 +292,21 @@ public class BatchService {
             @NotNull FeeBasis feeBasis,
             @Size(max = 100) String forwarderTracking,
             @Positive BigDecimal totalWeightKg,
+            LocalDate sentOn,
             @Size(max = 1000) String note) {
         Batch batch = findBatchForUpdate(id);
         ensureNotCosted(batch);
+        if (sentOn != null) {
+            if (batch.getStatus() == BatchStatus.sent) {
+                ensureSentDateNotInFuture(sentOn);
+                batch.updateSentOn(sentOn);
+            } else if (!sentOn.equals(batch.getSentOn())) {
+                throw new ApiException(
+                        HttpStatus.CONFLICT,
+                        "BATCH_SENT_DATE_LOCKED",
+                        "Sent date can only be changed while batch " + id + " is sent");
+            }
+        }
         batch.updateDetails(
                 feeBasis,
                 cleanOptionalText(forwarderTracking),
@@ -313,8 +318,9 @@ public class BatchService {
 
     /**
      * Marks a {@code collecting} batch as {@code sent} with the given date so staff can receive it.
-     * Requires status {@code collecting} (else 409 {@code BATCH_NOT_COLLECTING}) and at least one
-     * parcel (else 400 {@code BATCH_EMPTY}).
+     * Requires status {@code collecting} (else 409 {@code BATCH_NOT_COLLECTING}) and a sent date
+     * not after today in Phnom Penh (else 400 {@code BATCH_SENT_DATE_IN_FUTURE}). A batch with no
+     * parcels can be sent too.
      */
     @Transactional
     public BatchDetailView send(Long id, @NotNull LocalDate sentOn) {
@@ -325,25 +331,22 @@ public class BatchService {
                     "BATCH_NOT_COLLECTING",
                     "Batch " + id + " is " + batch.getStatus() + " and cannot be marked sent");
         }
-        if (parcelRepository.countByBatchId(id) == 0) {
-            throw new ApiException(
-                    HttpStatus.BAD_REQUEST,
-                    "BATCH_EMPTY",
-                    "Batch " + id + " must have at least one parcel before being marked sent");
-        }
+        ensureSentDateNotInFuture(sentOn);
         batch.markSent(sentOn);
         batchRepository.saveAndFlush(batch);
         return loadDetailView(batch);
     }
 
     /**
-     * Adds an {@code ordered} China order as a parcel to a non-costed batch. Split orders across
-     * batches are allowed; the same order twice in one batch is refused with 400 {@code
-     * BATCH_PARCEL_DUPLICATE}.
+     * Adds an {@code ordered} China order as a parcel to a non-costed batch. Serializes with {@link
+     * ChinaOrderService#cancel} via the CNY balance lock so an order can never end up both
+     * cancelled and in a batch. Split orders across batches are allowed; the same order twice in
+     * one batch is refused with 400 {@code BATCH_PARCEL_DUPLICATE}.
      */
     @Transactional
     public BatchParcelView addParcel(
             Long batchId, @NotNull Long chinaOrderId, @Positive BigDecimal weightKg) {
+        balanceService.lockBalance();
         Batch batch = findBatchForUpdate(batchId);
         ensureNotCosted(batch);
 
@@ -444,20 +447,22 @@ public class BatchService {
         }
     }
 
+    private void ensureSentDateNotInFuture(LocalDate sentOn) {
+        if (sentOn.isAfter(storeTime.today())) {
+            throw new ApiException(
+                    HttpStatus.BAD_REQUEST,
+                    "BATCH_SENT_DATE_IN_FUTURE",
+                    "Sent date " + sentOn + " is after today in Phnom Penh");
+        }
+    }
+
     private String nextBatchCode(String prefix) {
         List<String> existing = batchRepository.findBatchCodesByPrefix(prefix + "%");
         int maxSeq = 0;
         for (String code : existing) {
-            if (code != null && code.startsWith(prefix)) {
-                String suffix = code.substring(prefix.length());
-                try {
-                    int parsed = Integer.parseInt(suffix);
-                    if (parsed > maxSeq) {
-                        maxSeq = parsed;
-                    }
-                } catch (NumberFormatException ignored) {
-                    // Ignore any legacy/custom suffix that isn't numeric.
-                }
+            int parsed = Integer.parseInt(code.substring(prefix.length()));
+            if (parsed > maxSeq) {
+                maxSeq = parsed;
             }
         }
         return prefix + String.format(Locale.ROOT, "%02d", maxSeq + 1);
@@ -495,7 +500,6 @@ public class BatchService {
         List<BatchParcelView> parcelViews = buildParcelViews(parcels);
 
         boolean editable = batch.getStatus() != BatchStatus.costed;
-        boolean canSend = batch.getStatus() == BatchStatus.collecting && !parcelViews.isEmpty();
 
         return new BatchDetailView(
                 batch.getId(),
@@ -514,7 +518,6 @@ public class BatchService {
                 batch.getCostedAt(),
                 batch.getNote(),
                 editable,
-                canSend,
                 parcelViews,
                 batch.getCreatedBy(),
                 staffNames.getOrDefault(batch.getCreatedBy(), ""),
@@ -529,92 +532,28 @@ public class BatchService {
         for (BatchParcel parcel : parcels) {
             orderIds.add(parcel.getChinaOrderId());
         }
-
-        Map<Long, ChinaOrder> ordersById = new HashMap<>();
-        for (ChinaOrder order : chinaOrderRepository.findAllById(orderIds)) {
-            ordersById.put(order.getId(), order);
-        }
-
-        Map<Long, List<ChinaOrderItem>> itemsByOrder = new HashMap<>();
-        Set<Long> variantIds = new LinkedHashSet<>();
-        for (ChinaOrderItem item :
-                chinaOrderItemRepository.findAllByChinaOrderIdInOrderByChinaOrderIdAscIdAsc(
-                        orderIds)) {
-            itemsByOrder
-                    .computeIfAbsent(item.getChinaOrderId(), ignored -> new ArrayList<>())
-                    .add(item);
-            variantIds.add(item.getVariantId());
-        }
-
-        Map<Long, List<ChinaTrackingNumber>> trackingsByOrder = new HashMap<>();
-        for (ChinaTrackingNumber tracking :
-                chinaTrackingRepository
-                        .findAllByChinaOrderIdInOrderByChinaOrderIdAscCreatedAtAscIdAsc(orderIds)) {
-            trackingsByOrder
-                    .computeIfAbsent(tracking.getChinaOrderId(), ignored -> new ArrayList<>())
-                    .add(tracking);
-        }
-
-        Map<Long, ProductService.VariantStockView> variantsById = new HashMap<>();
-        if (!variantIds.isEmpty()) {
-            for (ProductService.VariantStockView variant : productService.stockByIds(variantIds)) {
-                variantsById.put(variant.variantId(), variant);
-            }
-        }
+        Map<Long, ChinaOrderService.ChinaOrderSummaryView> summariesById =
+                chinaOrderService.summariesById(orderIds);
 
         List<BatchParcelView> result = new ArrayList<>(parcels.size());
         for (BatchParcel parcel : parcels) {
-            ChinaOrder order = ordersById.get(parcel.getChinaOrderId());
-            List<ChinaOrderItem> items = itemsByOrder.getOrDefault(order.getId(), List.of());
-            List<ChinaTrackingNumber> trackings =
-                    trackingsByOrder.getOrDefault(order.getId(), List.of());
-
-            BigDecimal subtotalCny = BigDecimal.ZERO.setScale(2, RoundingMode.UNNECESSARY);
-            int totalQuantity = 0;
-            List<ChinaOrderService.ChinaOrderSummaryItemView> summaryItems =
-                    new ArrayList<>(items.size());
-            for (ChinaOrderItem item : items) {
-                BigDecimal lineTotal =
-                        item.getUnitPriceCny()
-                                .multiply(BigDecimal.valueOf(item.getQuantity()))
-                                .setScale(CnyBalanceService.MONEY_SCALE, RoundingMode.UNNECESSARY);
-                subtotalCny = subtotalCny.add(lineTotal);
-                totalQuantity += item.getQuantity();
-                ProductService.VariantStockView variant = variantsById.get(item.getVariantId());
-                if (variant != null) {
-                    summaryItems.add(
-                            new ChinaOrderService.ChinaOrderSummaryItemView(
-                                    variant.productName(),
-                                    variant.variantLabel(),
-                                    item.getQuantity()));
-                }
-            }
-            BigDecimal shippingCny = normalizeNullableMoney(order.getChinaShippingCny());
-            BigDecimal totalCny = shippingCny != null ? subtotalCny.add(shippingCny) : subtotalCny;
-            BigDecimal totalUsd = ChinaOrderService.computeUsdTotal(totalCny, order.getCnyPerUsd());
-
-            List<ChinaOrderService.ChinaOrderTrackingSummaryView> trackingViews =
-                    trackings.stream()
-                            .map(t ->
-                                    new ChinaOrderService.ChinaOrderTrackingSummaryView(
-                                            t.getCarrier(), t.getTrackingNo()))
-                            .toList();
-
+            ChinaOrderService.ChinaOrderSummaryView order =
+                    summariesById.get(parcel.getChinaOrderId());
             result.add(
                     new BatchParcelView(
                             parcel.getId(),
                             parcel.getBatchId(),
-                            order.getId(),
-                            order.getPlatform(),
-                            order.getPlatformOrderNo(),
-                            order.getOrderedOn(),
-                            order.getStatus(),
-                            items.size(),
-                            totalQuantity,
-                            totalCny,
-                            totalUsd,
-                            summaryItems,
-                            trackingViews,
+                            order.id(),
+                            order.platform(),
+                            order.platformOrderNo(),
+                            order.orderedOn(),
+                            order.status(),
+                            order.itemCount(),
+                            order.totalQuantity(),
+                            order.totalCny(),
+                            order.totalUsd(),
+                            order.items(),
+                            order.trackingNumbers(),
                             normalizeNullableWeight(parcel.getWeightKg()),
                             normalizeNullableMoney(parcel.getFeeShareUsd())));
         }

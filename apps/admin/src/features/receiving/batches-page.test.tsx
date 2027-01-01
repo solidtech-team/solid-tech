@@ -71,8 +71,9 @@ function json(body: unknown, status = 200) {
   });
 }
 
-async function renderBatches() {
+async function renderBatches(options?: { failForwarders?: boolean; holdCreate?: boolean }) {
   const calls: Array<{ method: string; url: string; body?: unknown }> = [];
+  let resolveCreate: ((res: Response) => void) | undefined;
   const fetchSpy = vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
     const url = input instanceof Request ? input.url : String(input);
     const method = (
@@ -83,8 +84,26 @@ async function renderBatches() {
     calls.push({ method, url, body });
 
     if (url.includes("/api/v1/staff/batches") && method === "GET") return json(batchesPage);
-    if (url.includes("/api/v1/staff/forwarders") && method === "GET") return json(forwarders);
+    if (url.includes("/api/v1/staff/forwarders") && method === "GET") {
+      if (options?.failForwarders) {
+        return new Response(
+          JSON.stringify({
+            type: "about:blank",
+            title: "Internal error",
+            status: 500,
+            code: "INTERNAL_ERROR",
+          }),
+          { status: 500, headers: { "Content-Type": "application/problem+json" } },
+        );
+      }
+      return json(forwarders);
+    }
     if (url.endsWith("/api/v1/staff/batches") && method === "POST") {
+      if (options?.holdCreate) {
+        return new Promise<Response>((resolve) => {
+          resolveCreate = resolve;
+        });
+      }
       return json(
         {
           ...batchesPage.items[0],
@@ -94,7 +113,6 @@ async function renderBatches() {
           forwarderName: body.forwarderId === 2 ? "CTT" : "LODA",
           feeBasis: body.feeBasis ?? "weight",
           editable: true,
-          canSend: false,
           parcels: [],
         },
         201,
@@ -163,7 +181,12 @@ async function renderBatches() {
     );
   });
   await act(() => vi.waitFor(() => expect(container.textContent).toContain("B-261221-01")));
-  return { container, calls, unmount: () => act(async () => root.unmount()) };
+  return {
+    container,
+    calls,
+    getResolveCreate: () => resolveCreate,
+    unmount: () => act(async () => root.unmount()),
+  };
 }
 
 afterEach(() => {
@@ -183,16 +206,18 @@ describe("BatchesPage", () => {
     expect(batchStatusTone("costed")).toBe("success");
   });
 
-  test("renders batches list with status badges and link to manage forwarders", async () => {
+  test("renders batches list with status badges, plural footer, and link to manage forwarders", async () => {
     const { container, unmount } = await renderBatches();
     expect(container.textContent).toContain("B-261221-01");
     expect(container.textContent).toContain("Collecting");
     expect(container.textContent).toContain("Needs costs");
+    expect(container.textContent).toContain("2 batches");
+    expect(container.textContent).not.toContain("2 batchs");
     expect(container.textContent).toContain("Manage forwarders");
     await unmount();
   });
 
-  test("opens New batch sheet, updates fee basis when forwarder changes, and creates batch", async () => {
+  test("New batch starts unselected, requires picking a forwarder chip, updates fee basis, and creates batch", async () => {
     const { container, calls, unmount } = await renderBatches();
     const newBtn = [...container.querySelectorAll("button")].find((btn) =>
       btn.textContent?.includes("New batch"),
@@ -200,20 +225,32 @@ describe("BatchesPage", () => {
     await act(async () => newBtn?.click());
     await act(() =>
       vi.waitFor(() =>
-        expect(document.querySelector('[role="dialog"]')?.textContent).toContain("New batch"),
+        expect(document.querySelector('[data-slot="sheet-content"]')?.textContent).toContain(
+          "LODA",
+        ),
       ),
     );
 
-    const select = document.querySelector<HTMLSelectElement>("#batch-forwarder")!;
-    await act(async () => {
-      select.value = "2";
-      select.dispatchEvent(new Event("change", { bubbles: true }));
-    });
-
-    const submit = [...document.querySelectorAll<HTMLButtonElement>('[role="dialog"] button')].find(
-      (btn) => btn.getAttribute("type") === "submit",
+    // Submitting before picking any forwarder shows "Pick a forwarder."
+    const submit = [
+      ...document.querySelectorAll<HTMLButtonElement>('[data-slot="sheet-content"] button'),
+    ].find((btn) => btn.getAttribute("type") === "submit")!;
+    await act(async () => submit.click());
+    await act(() =>
+      vi.waitFor(() =>
+        expect(document.querySelector('[data-slot="sheet-content"]')?.textContent).toContain(
+          "Pick a forwarder.",
+        ),
+      ),
     );
-    await act(async () => submit?.click());
+    expect(calls.some((c) => c.method === "POST" && c.url.endsWith("/batches"))).toBe(false);
+
+    // Pick CTT chip -> fills volume -> submits
+    const cttChip = [
+      ...document.querySelectorAll<HTMLButtonElement>('#batch-forwarder [data-slot="chip"]'),
+    ].find((chip) => chip.textContent?.trim() === "CTT")!;
+    await act(async () => cttChip.click());
+    await act(async () => submit.click());
 
     await act(() =>
       vi.waitFor(() =>
@@ -222,6 +259,78 @@ describe("BatchesPage", () => {
     );
     const createdCall = calls.find((c) => c.method === "POST" && c.url.endsWith("/batches"));
     expect(createdCall?.body).toMatchObject({ forwarderId: 2, feeBasis: "volume" });
+    await unmount();
+  });
+
+  test("shows LoadError when forwarders fail to load in BatchesPage and CreateBatchSheet", async () => {
+    const { container, unmount } = await renderBatches({ failForwarders: true });
+    await act(() =>
+      vi.waitFor(() => expect(container.textContent).toContain("Something went wrong")),
+    );
+
+    const newBtn = [...container.querySelectorAll("button")].find((btn) =>
+      btn.textContent?.includes("New batch"),
+    );
+    await act(async () => newBtn?.click());
+    await act(() =>
+      vi.waitFor(() =>
+        expect(document.querySelector('[data-slot="sheet-content"]')?.textContent).toContain(
+          "Something went wrong",
+        ),
+      ),
+    );
+    expect(document.querySelector('[data-slot="sheet-content"]')?.textContent).not.toContain(
+      "Add forwarder first",
+    );
+    await unmount();
+  });
+
+  test("keeps New batch sheet open while saving", async () => {
+    const { container, getResolveCreate, unmount } = await renderBatches({ holdCreate: true });
+    const newBtn = [...container.querySelectorAll("button")].find((btn) =>
+      btn.textContent?.includes("New batch"),
+    );
+    await act(async () => newBtn?.click());
+    await act(() =>
+      vi.waitFor(() => expect(document.querySelector("#batch-forwarder")).not.toBeNull()),
+    );
+
+    const lodaChip = [
+      ...document.querySelectorAll<HTMLButtonElement>('#batch-forwarder [data-slot="chip"]'),
+    ].find((chip) => chip.textContent?.trim() === "LODA")!;
+    await act(async () => lodaChip.click());
+
+    const submit = [
+      ...document.querySelectorAll<HTMLButtonElement>('[data-slot="sheet-content"] button'),
+    ].find((btn) => btn.getAttribute("type") === "submit")!;
+    await act(async () => submit.click());
+    await act(() => vi.waitFor(() => expect(submit.textContent?.trim()).toBe("Creating…")));
+
+    await act(async () => {
+      document.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true }));
+    });
+    expect(document.querySelector('[data-slot="sheet-content"]')).not.toBeNull();
+
+    await act(async () => {
+      getResolveCreate()?.(
+        new Response(
+          JSON.stringify({
+            type: "about:blank",
+            title: "Internal error",
+            status: 500,
+            code: "INTERNAL_ERROR",
+          }),
+          { status: 500, headers: { "Content-Type": "application/problem+json" } },
+        ),
+      );
+    });
+    await act(() =>
+      vi.waitFor(() =>
+        expect(document.querySelector('[data-slot="sheet-content"]')?.textContent).toContain(
+          "Something went wrong",
+        ),
+      ),
+    );
     await unmount();
   });
 });

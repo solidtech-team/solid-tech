@@ -1,10 +1,13 @@
+import { zodResolver } from "@hookform/resolvers/zod";
 import {
+  applyFieldErrors,
   getGetBatchQueryKey,
   getListBatchesQueryKey,
   problemNotice,
   useAddBatchParcel,
   useListChinaOrders,
   type ChinaOrderSummary,
+  type FormFieldError,
   type ProblemNotice,
 } from "@solid-tech/api-client";
 import { Badge } from "@solid-tech/ui/components/badge";
@@ -23,6 +26,8 @@ import { Skeleton } from "@solid-tech/ui/components/skeleton";
 import { useQueryClient } from "@tanstack/react-query";
 import { CheckIcon } from "lucide-react";
 import { useEffect, useState } from "react";
+import { useForm, type FieldErrors } from "react-hook-form";
+import * as z from "zod";
 import { LoadError } from "@/components/load-error";
 import { SearchBox } from "@/components/search-box";
 import { isPositiveWeightInput } from "@/features/receiving/batch-labels";
@@ -30,6 +35,27 @@ import { formatChinaOrderDate } from "@/features/receiving/china-order-labels";
 import { formatChinaPlatform } from "@/features/receiving/platform-labels";
 import { formatCny, formatCount } from "@/lib/format";
 import { cn } from "@/lib/utils";
+
+const addParcelSchema = z.object({
+  chinaOrderId: z.string().min(1, "Pick a China order to add."),
+  weightKg: z
+    .string()
+    .optional()
+    .refine(
+      (value) => isPositiveWeightInput(value ?? ""),
+      "Enter a weight above 0 with up to 3 decimal places.",
+    ),
+});
+
+type AddParcelFormValues = z.infer<typeof addParcelSchema>;
+
+const inputIds: Record<string, string> = {
+  chinaOrderId: "add-parcel-orders",
+  weightKg: "add-parcel-weight",
+};
+
+const toSummary = (errors: FormFieldError[]): ErrorSummaryItem[] =>
+  errors.map(({ name, message }) => ({ id: inputIds[name], message }));
 
 /** 520px side sheet for picking an ordered China order to add as a parcel to a batch. */
 export function AddParcelSheet({
@@ -45,22 +71,22 @@ export function AddParcelSheet({
 }) {
   const queryClient = useQueryClient();
   const [search, setSearch] = useState("");
-  const [selectedOrderId, setSelectedOrderId] = useState<number | null>(null);
-  const [weightKg, setWeightKg] = useState("");
-  const [weightError, setWeightError] = useState<string | null>(null);
   const [summary, setSummary] = useState<{ items?: ErrorSummaryItem[]; notice?: ProblemNotice }>(
     {},
   );
 
+  const form = useForm<AddParcelFormValues>({
+    resolver: zodResolver(addParcelSchema),
+    defaultValues: { chinaOrderId: "", weightKg: "" },
+  });
+
   useEffect(() => {
     if (open) {
       setSearch("");
-      setSelectedOrderId(null);
-      setWeightKg("");
-      setWeightError(null);
+      form.reset({ chinaOrderId: "", weightKg: "" });
       setSummary({});
     }
-  }, [open]);
+  }, [open, form]);
 
   const trimmedSearch = search.trim();
   const ordersQuery = useListChinaOrders(
@@ -83,37 +109,51 @@ export function AddParcelSheet({
         onOpenChange(false);
       },
       onError: (error) => {
-        setSummary({ notice: problemNotice(error, "form") });
+        const fields = applyFieldErrors(error, form.setError);
+        setSummary(
+          fields.length > 0
+            ? { items: toSummary(fields) }
+            : { notice: problemNotice(error, "form") },
+        );
       },
     },
   });
 
-  const submitAdd = () => {
+  const handleSearchChange = (next: string) => {
+    setSearch(next);
+    if (form.getValues("chinaOrderId") !== "") {
+      form.setValue("chinaOrderId", "", { shouldValidate: false });
+    }
+  };
+
+  const onValid = (values: AddParcelFormValues) => {
     setSummary({});
-    setWeightError(null);
-    if (selectedOrderId == null) {
-      setSummary({
-        items: [{ id: "add-parcel-search", message: "Pick a China order to add." }],
-      });
-      return;
-    }
-    if (!isPositiveWeightInput(weightKg)) {
-      const msg = "Enter a weight above 0 with up to 3 decimal places.";
-      setWeightError(msg);
-      setSummary({ items: [{ id: "add-parcel-weight", message: msg }] });
-      return;
-    }
-    const cleanWeight = weightKg.trim();
+    const cleanWeight = values.weightKg?.trim() ?? "";
     addMutation.mutate({
       id: batchId,
       data: {
-        chinaOrderId: selectedOrderId,
+        chinaOrderId: Number(values.chinaOrderId),
         weightKg: cleanWeight.length > 0 ? cleanWeight : null,
       },
     });
   };
 
+  const onInvalid = (formErrors: FieldErrors<AddParcelFormValues>) => {
+    const items: ErrorSummaryItem[] = [];
+    for (const [name, err] of Object.entries(formErrors)) {
+      if (err?.message) {
+        items.push({ id: inputIds[name], message: String(err.message) });
+      }
+    }
+    setSummary({ items });
+  };
+
+  const submitForm = form.handleSubmit(onValid, onInvalid);
+  const selectedOrderId = form.watch("chinaOrderId");
+  const { errors } = form.formState;
+
   const orders = ordersQuery.data?.items ?? [];
+  const totalMatching = ordersQuery.data?.totalItems ?? 0;
 
   const handleOpenChange = (nextOpen: boolean, eventDetails?: { cancel: () => void }) => {
     if (!nextOpen && addMutation.isPending) {
@@ -134,7 +174,12 @@ export function AddParcelSheet({
           <div className="flex flex-1 flex-col gap-5 overflow-y-auto overscroll-contain p-6">
             <ErrorSummary {...summary}>
               {summary.notice?.kind === "offline" && (
-                <Button type="button" variant="secondary" size="sm" onClick={submitAdd}>
+                <Button
+                  type="button"
+                  variant="secondary"
+                  size="sm"
+                  onClick={() => void submitForm()}
+                >
                   Try again
                 </Button>
               )}
@@ -143,7 +188,7 @@ export function AddParcelSheet({
             <div className="flex flex-col gap-2">
               <SearchBox
                 value={search}
-                onSearch={setSearch}
+                onSearch={handleSearchChange}
                 label="Search ordered China orders"
                 placeholder="Order no., tracking, courier or product"
               />
@@ -153,59 +198,82 @@ export function AddParcelSheet({
               </p>
             </div>
 
-            {ordersQuery.isError && (
-              <LoadError
-                error={ordersQuery.error}
-                isStale={ordersQuery.data !== undefined}
-                isRetrying={ordersQuery.isFetching}
-                onRetry={() => void ordersQuery.refetch()}
-              />
-            )}
+            <form
+              id="add-parcel-form"
+              noValidate
+              onSubmit={submitForm}
+              className="flex flex-col gap-5"
+            >
+              {ordersQuery.isError && (
+                <LoadError
+                  error={ordersQuery.error}
+                  isStale={ordersQuery.data !== undefined}
+                  isRetrying={ordersQuery.isFetching}
+                  onRetry={() => void ordersQuery.refetch()}
+                />
+              )}
 
-            {ordersQuery.isPending ? (
-              <div className="flex flex-col gap-2">
-                <Skeleton className="h-16 rounded-md" />
-                <Skeleton className="h-16 rounded-md" />
-                <Skeleton className="h-16 rounded-md" />
-              </div>
-            ) : orders.length === 0 ? (
-              <p className="rounded-md border border-line bg-surface-sunken p-4 type-body-sm text-ink-muted">
-                {trimmedSearch.length > 0
-                  ? "No ordered China orders match that search."
-                  : "No ordered China orders available yet."}
-              </p>
-            ) : (
-              <ul role="listbox" aria-label="Ordered China orders" className="flex flex-col gap-2">
-                {orders.map((order) => (
-                  <OrderOptionRow
-                    key={order.id}
-                    order={order}
-                    alreadyInBatch={existingOrderIds.has(order.id)}
-                    selected={selectedOrderId === order.id}
-                    onSelect={() => setSelectedOrderId(order.id)}
-                  />
-                ))}
-              </ul>
-            )}
+              {ordersQuery.isPending ? (
+                <div className="flex flex-col gap-2">
+                  <Skeleton className="h-16 rounded-md" />
+                  <Skeleton className="h-16 rounded-md" />
+                  <Skeleton className="h-16 rounded-md" />
+                </div>
+              ) : orders.length === 0 ? (
+                <p className="rounded-md border border-line bg-surface-sunken p-4 type-body-sm text-ink-muted">
+                  {trimmedSearch.length > 0
+                    ? "No ordered China orders match that search."
+                    : "No ordered China orders available yet."}
+                </p>
+              ) : (
+                <div className="flex flex-col gap-2">
+                  <ul
+                    id={inputIds.chinaOrderId}
+                    role="listbox"
+                    aria-label="Ordered China orders"
+                    className="flex flex-col gap-2"
+                  >
+                    {orders.map((order) => (
+                      <OrderOptionRow
+                        key={order.id}
+                        order={order}
+                        alreadyInBatch={existingOrderIds.has(order.id)}
+                        selected={selectedOrderId === String(order.id)}
+                        onSelect={() => {
+                          form.setValue("chinaOrderId", String(order.id), {
+                            shouldValidate: true,
+                          });
+                          form.clearErrors("chinaOrderId");
+                        }}
+                      />
+                    ))}
+                  </ul>
+                  {totalMatching > orders.length && (
+                    <p className="type-caption text-ink-muted tabular-nums">
+                      Showing {formatCount(orders.length)} of {formatCount(totalMatching)}. Search
+                      to find the rest.
+                    </p>
+                  )}
+                  <FieldError errors={[errors.chinaOrderId]} />
+                </div>
+              )}
 
-            <Field data-invalid={!!weightError}>
-              <FieldLabel htmlFor="add-parcel-weight">Parcel weight in kg (Optional)</FieldLabel>
-              <Input
-                id="add-parcel-weight"
-                inputMode="decimal"
-                placeholder="e.g. 1.750"
-                value={weightKg}
-                aria-invalid={!!weightError}
-                onChange={(event) => {
-                  setWeightKg(event.target.value);
-                  if (weightError) setWeightError(null);
-                }}
-              />
-              <FieldDescription>
-                From the forwarder app. You can also enter or change it later.
-              </FieldDescription>
-              {weightError && <FieldError errors={[{ message: weightError }]} />}
-            </Field>
+              <Field data-invalid={!!errors.weightKg}>
+                <FieldLabel htmlFor={inputIds.weightKg}>Parcel weight in kg (Optional)</FieldLabel>
+                <Input
+                  id={inputIds.weightKg}
+                  inputMode="decimal"
+                  placeholder="e.g. 1.750"
+                  disabled={addMutation.isPending}
+                  aria-invalid={!!errors.weightKg}
+                  {...form.register("weightKg")}
+                />
+                <FieldDescription>
+                  From the forwarder app. You can also enter or change it later.
+                </FieldDescription>
+                <FieldError errors={[errors.weightKg]} />
+              </Field>
+            </form>
           </div>
 
           <SheetFooter>
@@ -218,10 +286,10 @@ export function AddParcelSheet({
               Cancel
             </Button>
             <Button
-              type="button"
-              disabled={addMutation.isPending || selectedOrderId == null}
+              type="submit"
+              form="add-parcel-form"
+              disabled={addMutation.isPending || selectedOrderId === ""}
               aria-busy={addMutation.isPending}
-              onClick={submitAdd}
             >
               {addMutation.isPending ? "Adding…" : "Add parcel"}
             </Button>

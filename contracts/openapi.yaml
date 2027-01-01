@@ -2051,10 +2051,12 @@ paths:
     put:
       tags: [batches]
       operationId: updateBatch
-      summary: Edit a batch's charging method, tracking, total weight or note (admin only)
+      summary: Edit a batch's charging method, tracking, total weight, sent date or note (admin only)
       description: |
-        Updates a batch before it is costed. Refused with 409 BATCH_NOT_EDITABLE once costed.
-        Employees receive 403 FORBIDDEN.
+        Updates a batch before it is costed. `sentOn` can be corrected only while the batch is
+        `sent` (refused with 400 BATCH_SENT_DATE_IN_FUTURE if in the future, or 409
+        BATCH_SENT_DATE_LOCKED once receiving or while collecting). Refused with 409
+        BATCH_NOT_EDITABLE once costed. Employees receive 403 FORBIDDEN.
       parameters:
         - name: id
           in: path
@@ -2101,7 +2103,7 @@ paths:
               schema:
                 $ref: "#/components/schemas/ProblemDetail"
         "409":
-          description: Batch is already costed (BATCH_NOT_EDITABLE).
+          description: Batch is already costed (BATCH_NOT_EDITABLE) or sentOn cannot be changed in the current status (BATCH_SENT_DATE_LOCKED).
           content:
             application/problem+json:
               schema:
@@ -2113,8 +2115,9 @@ paths:
       summary: Mark a collecting batch as sent with a date (admin only)
       description: |
         Transitions a collecting batch to sent with the given sent_on date so staff can receive it.
-        Requires status collecting (else 409 BATCH_NOT_COLLECTING) and at least one parcel (else
-        400 BATCH_EMPTY). Employees receive 403 FORBIDDEN.
+        Requires status collecting (else 409 BATCH_NOT_COLLECTING) and a sent_on date that is not
+        after today in Phnom Penh (else 400 BATCH_SENT_DATE_IN_FUTURE). A batch with no China
+        orders can be sent too. Employees receive 403 FORBIDDEN.
       parameters:
         - name: id
           in: path
@@ -2137,7 +2140,7 @@ paths:
               schema:
                 $ref: "#/components/schemas/BatchDetail"
         "400":
-          description: Invalid date or batch has no parcels (BATCH_EMPTY).
+          description: Invalid or future sent date (VALIDATION_FAILED, BATCH_SENT_DATE_IN_FUTURE).
           content:
             application/problem+json:
               schema:
@@ -4873,7 +4876,6 @@ components:
         - feeBasis
         - status
         - editable
-        - canSend
         - parcels
         - createdBy
         - createdByName
@@ -4929,9 +4931,6 @@ components:
         editable:
           type: boolean
           description: True while the batch is not costed yet.
-        canSend:
-          type: boolean
-          description: True when the batch is collecting and has at least one parcel.
         parcels:
           type: array
           items:
@@ -4984,6 +4983,11 @@ components:
           type: [string, "null"]
           pattern: "^\\d{1,7}(\\.\\d{1,3})?$"
           examples: ["4.250"]
+        sentOn:
+          type: [string, "null"]
+          format: date
+          description: Optional correction while the batch is sent (not after today in Phnom Penh).
+          examples: ["2026-12-21"]
         note:
           type: [string, "null"]
           maxLength: 1000

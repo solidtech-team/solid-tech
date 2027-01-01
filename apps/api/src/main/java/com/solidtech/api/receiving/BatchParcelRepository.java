@@ -23,8 +23,6 @@ interface BatchParcelRepository extends JpaRepository<BatchParcel, Long> {
 
     boolean existsByChinaOrderId(Long chinaOrderId);
 
-    long countByBatchId(Long batchId);
-
     @Query(
             """
             select p.batchId as batchId, count(p.id) as parcelCount

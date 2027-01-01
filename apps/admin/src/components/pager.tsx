@@ -11,6 +11,7 @@ export function Pager({
   page,
   shown,
   noun,
+  plural,
   onPageChange,
 }: {
   /** The page asked for, which `shown` may still be loading. */
@@ -18,11 +19,14 @@ export function Pager({
   shown: { items: unknown[]; page: number; size: number; totalItems: number; totalPages: number };
   /** One row, in the singular: "product". */
   noun: string;
+  /** Optional irregular plural (defaults to `${noun}s`), e.g. "batches". */
+  plural?: string;
   onPageChange: (page: number) => void;
 }) {
   const { items, totalItems, totalPages } = shown;
   if (items.length === 0) return null;
-  const total = `${formatCount(totalItems)} ${noun}${totalItems === 1 ? "" : "s"}`;
+  const label = totalItems === 1 ? noun : (plural ?? `${noun}s`);
+  const total = `${formatCount(totalItems)} ${label}`;
   if (totalPages <= 1) {
     return (
       <CardFooter className="justify-start">

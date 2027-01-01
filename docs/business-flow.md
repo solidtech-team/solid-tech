@@ -391,7 +391,7 @@ When the forwarder combines orders, the admin creates the batch (`batches`):
 - **Our batch code** `B-YYMMDD-NN` (numbering restarts daily), which everyone uses. The forwarder's own tracking code is kept as text, in whatever format it gives.
 - The forwarder, and how this batch is charged: weight or volume, pre-filled from the forwarder, which the admin can change.
 - The China orders in it (`batch_parcels`). Each parcel can have its weight from the forwarder app, if the app shows it. The batch's total weight is optional too.
-- The date it was sent. When it leaves, the admin marks it `sent`, and the employee can receive it.
+- The date it was sent. When it leaves, the admin marks it `sent`, and the employee can receive it. The date can't be in the future, and the admin can correct it until the first box arrives. A batch with no China orders in it can be sent too (for a box that arrives after its batch was costed); the screen warns first.
 
 An order is rarely split across two batches. When it is, it is a parcel in each batch.
 

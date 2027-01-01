@@ -337,10 +337,15 @@ describe("problemNotice", () => {
       title: "This batch is already marked sent.",
       description: "Refresh the page to see its latest status.",
     });
-    expect(problemNotice(problem("BATCH_EMPTY", 400))).toEqual({
+    expect(problemNotice(problem("BATCH_SENT_DATE_IN_FUTURE", 400))).toEqual({
       kind: "problem",
-      title: "Add at least one China order first.",
-      description: "A batch needs at least one parcel before it can be marked sent.",
+      title: "Sent date can't be in the future.",
+      description: "Pick today or an earlier date.",
+    });
+    expect(problemNotice(problem("BATCH_SENT_DATE_LOCKED", 409))).toEqual({
+      kind: "problem",
+      title: "The sent date can't be changed now.",
+      description: "Sent dates can only be corrected while the batch is sent, before boxes arrive.",
     });
     expect(problemNotice(problem("CHINA_ORDER_NOT_FOUND", 404))).toEqual({
       kind: "problem",

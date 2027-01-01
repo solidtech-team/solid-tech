@@ -163,4 +163,8 @@ class Batch {
         this.status = BatchStatus.sent;
         this.sentOn = sentOn;
     }
+
+    void updateSentOn(LocalDate sentOn) {
+        this.sentOn = sentOn;
+    }
 }

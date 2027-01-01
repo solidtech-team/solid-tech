@@ -445,7 +445,6 @@ const batchDetail = {
   costedAt: null,
   note: "December keyboard and charger restock batch at LODA warehouse.",
   editable: true,
-  canSend: true,
   parcels: [
     {
       id: 1,

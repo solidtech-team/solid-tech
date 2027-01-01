@@ -249,9 +249,13 @@ export const problemMessages: Record<string, Message> = {
     title: "This batch is already marked sent.",
     description: "Refresh the page to see its latest status.",
   },
-  BATCH_EMPTY: {
-    title: "Add at least one China order first.",
-    description: "A batch needs at least one parcel before it can be marked sent.",
+  BATCH_SENT_DATE_IN_FUTURE: {
+    title: "Sent date can't be in the future.",
+    description: "Pick today or an earlier date.",
+  },
+  BATCH_SENT_DATE_LOCKED: {
+    title: "The sent date can't be changed now.",
+    description: "Sent dates can only be corrected while the batch is sent, before boxes arrive.",
   },
   CHINA_ORDER_NOT_FOUND: {
     title: "That China order doesn't exist.",

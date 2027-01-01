@@ -30,6 +30,14 @@ import {
   CardHeader,
   CardTitle,
 } from "@solid-tech/ui/components/card";
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+} from "@solid-tech/ui/components/dialog";
 import { ErrorSummary, type ErrorSummaryItem } from "@solid-tech/ui/components/error-summary";
 import {
   Field,
@@ -63,7 +71,7 @@ import {
   Trash2Icon,
   XIcon,
 } from "lucide-react";
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { Controller, useForm } from "react-hook-form";
 import * as z from "zod";
 import { FigureItem, FigureStrip } from "@/components/figure-strip";
@@ -76,11 +84,14 @@ import {
   formatBatchStatus,
   formatFeeBasisPhrase,
   isPositiveWeightInput,
+  todayPhnomPenhIso,
 } from "@/features/receiving/batch-labels";
 import { formatChinaOrderDate } from "@/features/receiving/china-order-labels";
 import { formatChinaPlatform } from "@/features/receiving/platform-labels";
 import { SendBatchDialog } from "@/features/receiving/send-batch-dialog";
 import { formatCny, formatCount, formatUsd } from "@/lib/format";
+
+const DATE_PATTERN = /^\d{4}-\d{2}-\d{2}$/;
 
 const editBatchSchema = z.object({
   feeBasis: z.enum(["weight", "volume"]),
@@ -95,6 +106,19 @@ const editBatchSchema = z.object({
       (value) => isPositiveWeightInput(value ?? ""),
       "Enter a weight above 0 with up to 3 decimal places.",
     ),
+  sentOn: z
+    .string()
+    .optional()
+    .refine((value) => {
+      const trimmed = (value ?? "").trim();
+      if (!trimmed) return true;
+      return DATE_PATTERN.test(trimmed);
+    }, "Enter a valid date.")
+    .refine((value) => {
+      const trimmed = (value ?? "").trim();
+      if (!trimmed) return true;
+      return trimmed <= todayPhnomPenhIso();
+    }, "Sent date can't be in the future."),
   note: z.string().max(1000, "Enter a note of up to 1,000 characters.").optional(),
 });
 
@@ -104,6 +128,7 @@ const inputIds: Record<string, string> = {
   feeBasis: "edit-batch-fee-basis",
   forwarderTracking: "edit-batch-tracking",
   totalWeightKg: "edit-batch-total-weight",
+  sentOn: "edit-batch-sent-on",
   note: "edit-batch-note",
 };
 
@@ -208,17 +233,7 @@ function BatchDetailContent({ batch }: { batch: BatchDetail }) {
 
         <div className="flex flex-wrap items-center gap-2">
           {batch.status === "collecting" && (
-            <Button
-              type="button"
-              disabled={!batch.canSend}
-              focusableWhenDisabled
-              title={
-                batch.canSend
-                  ? undefined
-                  : "Add at least one China order parcel before marking sent."
-              }
-              onClick={() => setSendOpen(true)}
-            >
+            <Button type="button" onClick={() => setSendOpen(true)}>
               <SendIcon strokeWidth={2} aria-hidden="true" data-icon="inline-start" />
               Mark sent
             </Button>
@@ -285,6 +300,22 @@ function ParcelsCard({ batch, onAddParcel }: { batch: BatchDetail; onAddParcel: 
   const [editingParcelId, setEditingParcelId] = useState<number | null>(null);
   const [weightInput, setWeightInput] = useState("");
   const [weightError, setWeightError] = useState<string | null>(null);
+  const [confirmRemove, setConfirmRemove] = useState<BatchParcel | null>(null);
+  const desktopWeightRef = useRef<HTMLInputElement>(null);
+  const mobileWeightRef = useRef<HTMLInputElement>(null);
+
+  useEffect(() => {
+    if (editingParcelId === null) return;
+    const desktop = desktopWeightRef.current;
+    const mobile = mobileWeightRef.current;
+    if (desktop && desktop.offsetParent !== null) {
+      desktop.focus();
+    } else if (mobile && mobile.offsetParent !== null) {
+      mobile.focus();
+    } else {
+      (desktop ?? mobile)?.focus();
+    }
+  }, [editingParcelId]);
 
   const updateParcelMutation = useUpdateBatchParcel({
     mutation: {
@@ -309,12 +340,15 @@ function ParcelsCard({ batch, onAddParcel }: { batch: BatchDetail; onAddParcel: 
           queryClient.invalidateQueries({ queryKey: getGetBatchQueryKey(batch.id) }),
           queryClient.invalidateQueries({ queryKey: getListBatchesQueryKey() }),
         ]);
+        setConfirmRemove(null);
       },
       onError: (error) => {
         toastNotice(problemNotice(error));
       },
     },
   });
+
+  const isRemovingAny = removeParcelMutation.isPending;
 
   const startWeightEdit = (parcel: BatchParcel) => {
     setEditingParcelId(parcel.id);
@@ -442,6 +476,7 @@ function ParcelsCard({ batch, onAddParcel }: { batch: BatchDetail; onAddParcel: 
                           <div className="inline-flex flex-col items-end gap-1">
                             <div className="flex items-center gap-1">
                               <Input
+                                ref={desktopWeightRef}
                                 aria-label={`Weight in kg for ${parcel.platformOrderNo}`}
                                 inputMode="decimal"
                                 value={weightInput}
@@ -513,12 +548,7 @@ function ParcelsCard({ batch, onAddParcel }: { batch: BatchDetail; onAddParcel: 
                               size="icon-sm"
                               aria-label={`Remove ${parcel.platformOrderNo} from batch`}
                               disabled={isRemoving}
-                              onClick={() =>
-                                removeParcelMutation.mutate({
-                                  id: batch.id,
-                                  parcelId: parcel.id,
-                                })
-                              }
+                              onClick={() => setConfirmRemove(parcel)}
                               className="text-ink-muted hover:text-danger"
                             >
                               <Trash2Icon className="size-4" strokeWidth={2} />
@@ -574,6 +604,7 @@ function ParcelsCard({ batch, onAddParcel }: { batch: BatchDetail; onAddParcel: 
                     <div className="flex flex-col gap-2 pt-1">
                       <div className="flex items-center gap-2">
                         <Input
+                          ref={mobileWeightRef}
                           aria-label={`Weight in kg for ${parcel.platformOrderNo}`}
                           inputMode="decimal"
                           placeholder="Weight in kg"
@@ -628,12 +659,7 @@ function ParcelsCard({ batch, onAddParcel }: { batch: BatchDetail; onAddParcel: 
                             variant="ghost"
                             size="sm"
                             disabled={isRemoving}
-                            onClick={() =>
-                              removeParcelMutation.mutate({
-                                id: batch.id,
-                                parcelId: parcel.id,
-                              })
-                            }
+                            onClick={() => setConfirmRemove(parcel)}
                             className="text-danger hover:text-danger"
                           >
                             Remove
@@ -656,6 +682,56 @@ function ParcelsCard({ batch, onAddParcel }: { batch: BatchDetail; onAddParcel: 
           </p>
         </CardFooter>
       )}
+
+      <Dialog
+        open={confirmRemove !== null}
+        onOpenChange={(next, eventDetails) => {
+          if (!next && isRemovingAny) {
+            eventDetails?.cancel();
+            return;
+          }
+          if (!next) setConfirmRemove(null);
+        }}
+      >
+        <DialogContent role="alertdialog" showCloseButton={!isRemovingAny}>
+          <DialogHeader>
+            <DialogTitle>Remove parcel from batch?</DialogTitle>
+            <DialogDescription>
+              {confirmRemove && (
+                <>
+                  China order{" "}
+                  <span className="font-semibold text-ink tabular-nums">
+                    {confirmRemove.platformOrderNo}
+                  </span>{" "}
+                  will be removed from {batch.batchCode}. The order stays ordered.
+                </>
+              )}
+            </DialogDescription>
+          </DialogHeader>
+          <DialogFooter>
+            <Button
+              type="button"
+              variant="secondary"
+              disabled={isRemovingAny}
+              onClick={() => setConfirmRemove(null)}
+            >
+              Keep
+            </Button>
+            <Button
+              type="button"
+              variant="danger"
+              disabled={isRemovingAny || confirmRemove === null}
+              aria-busy={isRemovingAny}
+              onClick={() => {
+                if (!confirmRemove) return;
+                removeParcelMutation.mutate({ id: batch.id, parcelId: confirmRemove.id });
+              }}
+            >
+              {isRemovingAny ? "Removing…" : "Remove parcel"}
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
     </Card>
   );
 }
@@ -665,6 +741,8 @@ function BatchDetailsCard({ batch }: { batch: BatchDetail }) {
   const [summary, setSummary] = useState<{ items?: ErrorSummaryItem[]; notice?: ProblemNotice }>(
     {},
   );
+  const canEditSentOn = batch.status === "sent";
+  const today = todayPhnomPenhIso();
 
   const form = useForm<EditBatchFormValues>({
     resolver: zodResolver(editBatchSchema),
@@ -672,6 +750,7 @@ function BatchDetailsCard({ batch }: { batch: BatchDetail }) {
       feeBasis: batch.feeBasis,
       forwarderTracking: batch.forwarderTracking ?? "",
       totalWeightKg: batch.totalWeightKg ?? "",
+      sentOn: batch.sentOn ?? "",
       note: batch.note ?? "",
     },
   });
@@ -681,10 +760,19 @@ function BatchDetailsCard({ batch }: { batch: BatchDetail }) {
       feeBasis: batch.feeBasis,
       forwarderTracking: batch.forwarderTracking ?? "",
       totalWeightKg: batch.totalWeightKg ?? "",
+      sentOn: batch.sentOn ?? "",
       note: batch.note ?? "",
     });
     setSummary({});
-  }, [batch.id, batch.feeBasis, batch.forwarderTracking, batch.totalWeightKg, batch.note, form]);
+  }, [
+    batch.id,
+    batch.feeBasis,
+    batch.forwarderTracking,
+    batch.totalWeightKg,
+    batch.sentOn,
+    batch.note,
+    form,
+  ]);
 
   const updateMutation = useUpdateBatch({
     mutation: {
@@ -712,13 +800,22 @@ function BatchDetailsCard({ batch }: { batch: BatchDetail }) {
     setSummary({});
     const tracking = values.forwarderTracking?.trim() ?? "";
     const weight = values.totalWeightKg?.trim() ?? "";
+    const sentOn = values.sentOn?.trim() ?? "";
     const note = values.note?.trim() ?? "";
+    if (canEditSentOn && !sentOn) {
+      form.setError("sentOn", {
+        type: "manual",
+        message: "Enter the date the forwarder sent this batch.",
+      });
+      return;
+    }
     updateMutation.mutate({
       id: batch.id,
       data: {
         feeBasis: values.feeBasis as FeeBasis,
         forwarderTracking: tracking.length > 0 ? tracking : null,
         totalWeightKg: weight.length > 0 ? weight : null,
+        ...(canEditSentOn ? { sentOn } : {}),
         note: note.length > 0 ? note : null,
       },
     });
@@ -816,6 +913,23 @@ function BatchDetailsCard({ batch }: { batch: BatchDetail }) {
               <FieldError errors={[errors.totalWeightKg]} />
             </Field>
 
+            {canEditSentOn && (
+              <Field data-invalid={!!errors.sentOn}>
+                <FieldLabel htmlFor={inputIds.sentOn}>Sent date</FieldLabel>
+                <Input
+                  id={inputIds.sentOn}
+                  type="date"
+                  max={today}
+                  aria-invalid={!!errors.sentOn}
+                  {...form.register("sentOn")}
+                />
+                <FieldDescription>
+                  You can correct this date until the first box arrives.
+                </FieldDescription>
+                <FieldError errors={[errors.sentOn]} />
+              </Field>
+            )}
+
             <Field data-invalid={!!errors.note}>
               <FieldLabel htmlFor={inputIds.note}>Note (Optional)</FieldLabel>
               <Textarea
@@ -833,6 +947,7 @@ function BatchDetailsCard({ batch }: { batch: BatchDetail }) {
         <CardFooter className="justify-end">
           <Button
             type="submit"
+            variant="secondary"
             disabled={!isDirty || updateMutation.isPending}
             aria-busy={updateMutation.isPending}
           >

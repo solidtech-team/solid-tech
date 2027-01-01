@@ -96,6 +96,7 @@ class BatchController implements BatchesApi {
                         ForwarderController.toFeeBasis(request.getFeeBasis()),
                         request.getForwarderTracking(),
                         parseNullableWeight(request.getTotalWeightKg()),
+                        request.getSentOn(),
                         request.getNote());
         return ResponseEntity.ok(toDetailModel(updated));
     }
@@ -254,7 +255,6 @@ class BatchController implements BatchesApi {
                         ForwarderController.toModelFeeBasis(view.feeBasis()),
                         toModelStatus(view.status()),
                         view.editable(),
-                        view.canSend(),
                         parcels,
                         view.createdBy(),
                         view.createdByName(),

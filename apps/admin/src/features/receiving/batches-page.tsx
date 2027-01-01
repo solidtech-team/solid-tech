@@ -149,6 +149,15 @@ export function BatchesPage({
         />
       )}
 
+      {forwardersQuery.isError && (
+        <LoadError
+          error={forwardersQuery.error}
+          isStale={forwardersQuery.data !== undefined}
+          isRetrying={forwardersQuery.isFetching}
+          onRetry={() => void forwardersQuery.refetch()}
+        />
+      )}
+
       {data ? (
         <Card>
           <div className="flex flex-col gap-3 border-b border-line px-4 py-3 md:px-5 lg:flex-row lg:items-center lg:justify-between">
@@ -162,7 +171,7 @@ export function BatchesPage({
             <div className="-m-1 flex flex-wrap items-center gap-3 p-1 lg:flex-1 lg:flex-nowrap">
               <ChipGroup
                 aria-label="Filter by status"
-                className="shrink-0"
+                className="max-w-full lg:shrink-0"
                 value={statusValue}
                 onValueChange={(next) =>
                   updateSearch({
@@ -240,6 +249,7 @@ export function BatchesPage({
             page={page}
             shown={data}
             noun="batch"
+            plural="batches"
             onPageChange={(nextPage) => updateSearch({ page: nextPage })}
           />
         </Card>
