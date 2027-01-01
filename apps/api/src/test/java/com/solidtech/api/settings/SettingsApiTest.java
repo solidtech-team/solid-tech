@@ -27,7 +27,8 @@ import org.springframework.http.MediaType;
 import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.security.test.context.support.WithMockUser;
 import org.springframework.test.web.servlet.assertj.MockMvcTester;
-import org.springframework.transaction.annotation.Transactional;
+import org.springframework.transaction.PlatformTransactionManager;
+import org.springframework.transaction.support.TransactionTemplate;
 
 /**
  * SET-2 (#90): admin store settings — list all 8 defaults, update individual settings with
@@ -48,6 +49,7 @@ class SettingsApiTest {
     @Autowired JdbcClient jdbc;
     @Autowired StaffService staffService;
     @Autowired SettingsService settingsService;
+    @Autowired PlatformTransactionManager transactionManager;
 
     private StaffService.StaffView admin;
     private Map<String, String> valuesBefore;
@@ -146,13 +148,19 @@ class SettingsApiTest {
     }
 
     @Test
-    @Transactional
     void aMissingSettingFailsInsteadOfUsingADefault() {
-        jdbc.sql("delete from settings where key = 'exchange_rate'").update();
+        // Roll back only the delete inside this test; @Transactional on the test method would also
+        // roll back cleanUp()'s delete from staff while StaffService.create commits in
+        // REQUIRES_NEW.
+        new TransactionTemplate(transactionManager)
+                .executeWithoutResult(status -> {
+                    status.setRollbackOnly();
+                    jdbc.sql("delete from settings where key = 'exchange_rate'").update();
 
-        assertThatIllegalStateException()
-                .isThrownBy(() -> settingsService.getInt(SettingKey.exchange_rate))
-                .withMessageContaining("exchange_rate");
+                    assertThatIllegalStateException()
+                            .isThrownBy(() -> settingsService.getInt(SettingKey.exchange_rate))
+                            .withMessageContaining("exchange_rate");
+                });
     }
 
     @Test
