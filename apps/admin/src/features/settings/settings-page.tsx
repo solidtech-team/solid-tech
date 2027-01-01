@@ -163,8 +163,8 @@ const SECTIONS: readonly SettingSection[] = [
 
 const INTEGER_RE = /^\d+$/;
 const TIME_RE = /^([01]\d|2[0-3]):[0-5]\d$/;
-const MONEY_RE = /^\d+(\.\d{1,2})?$/;
-const MAX_MONEY = 99_999_999.99;
+const MONEY_RE = /^\d{1,8}(\.\d{1,2})?$/;
+const MONEY_FORMAT_RE = /^\d+(\.\d{1,2})?$/;
 
 function buildSettingSchema(meta: SettingMeta) {
   return UpdateStoreSettingRequest.extend({
@@ -190,9 +190,9 @@ function buildSettingSchema(meta: SettingMeta) {
           ctx.addIssue({ code: "custom", message: "Use 24-hour HH:MM time (e.g. 19:30)." });
         }
       } else if (meta.kind === "money") {
-        if (!MONEY_RE.test(value)) {
+        if (!MONEY_FORMAT_RE.test(value)) {
           ctx.addIssue({ code: "custom", message: "Enter a USD amount (up to 2 decimals)." });
-        } else if (Number(value) > MAX_MONEY) {
+        } else if (!MONEY_RE.test(value)) {
           ctx.addIssue({ code: "custom", message: "Enter 99,999,999.99 or less." });
         }
       }
@@ -227,7 +227,7 @@ export function SettingsPage() {
       <div className="flex items-start gap-6">
         <nav
           aria-label="Settings sections"
-          className="sticky top-6 hidden w-44 shrink-0 flex-col gap-1 xl:flex"
+          className="sticky top-6 hidden w-46 shrink-0 flex-col gap-1 xl:flex"
         >
           {SECTIONS.map((section) => (
             <a
@@ -240,7 +240,7 @@ export function SettingsPage() {
           ))}
         </nav>
 
-        <div className="flex min-w-0 max-w-3xl flex-1 flex-col gap-4">
+        <div className="flex min-w-0 max-w-180 flex-1 flex-col gap-4">
           {settingsQuery.isError && (
             <Card>
               <LoadError
@@ -299,7 +299,9 @@ function SettingRow({ setting, meta }: { setting: StoreSetting; meta: SettingMet
   });
 
   useEffect(() => {
-    form.reset({ value: setting.value });
+    if (!form.formState.isDirty) {
+      form.reset({ value: setting.value });
+    }
   }, [setting.value, form]);
 
   const updateMutation = useUpdateStoreSetting({
@@ -346,7 +348,13 @@ function SettingRow({ setting, meta }: { setting: StoreSetting; meta: SettingMet
       noValidate
       className={cn("flex flex-col gap-3 p-4 md:p-5", isDirty && "bg-primary-soft")}
     >
-      <ErrorSummary notice={formNotice ?? undefined} items={errorItems} />
+      <ErrorSummary notice={formNotice ?? undefined} items={errorItems}>
+        {formNotice?.kind === "offline" && (
+          <Button type="button" variant="secondary" size="sm" onClick={() => void onSubmit()}>
+            Try again
+          </Button>
+        )}
+      </ErrorSummary>
 
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div className="flex flex-wrap items-center gap-2 type-body text-ink">
@@ -358,6 +366,7 @@ function SettingRow({ setting, meta }: { setting: StoreSetting; meta: SettingMet
             type="text"
             inputMode={meta.inputMode}
             placeholder={meta.placeholder}
+            readOnly={updateMutation.isPending}
             aria-describedby={descriptionId}
             aria-invalid={Boolean(fieldError)}
             {...registerProps}
@@ -396,6 +405,7 @@ function SettingRow({ setting, meta }: { setting: StoreSetting; meta: SettingMet
             size="sm"
             variant={isDirty ? "primary" : "secondary"}
             disabled={!isDirty || updateMutation.isPending}
+            aria-busy={updateMutation.isPending}
           >
             {updateMutation.isPending ? "Saving…" : "Save"}
           </Button>

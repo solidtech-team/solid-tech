@@ -198,4 +198,140 @@ describe("SettingsPage", () => {
     expect(form.textContent).not.toContain("Not saved");
     await unmount();
   });
+
+  test("saving one setting preserves unsaved edits in another row", async () => {
+    const { container, unmount } = await renderSettings();
+    const rateInput = container.querySelector<HTMLInputElement>("#setting-exchange_rate")!;
+    const feeInput = container.querySelector<HTMLInputElement>("#setting-exchange_fee")!;
+    const feeForm = feeInput.closest("form")!;
+
+    await act(async () => {
+      setInputValue(rateInput, "4250");
+      setInputValue(feeInput, "3.00");
+    });
+
+    const saveFee = feeForm.querySelector<HTMLButtonElement>('button[type="submit"]')!;
+    await act(async () => saveFee.click());
+    await act(() =>
+      vi.waitFor(() => expect(feeForm.textContent).toContain("Last changed by Chanthy Admin")),
+    );
+
+    expect(rateInput.value).toBe("4250");
+    expect(rateInput.closest("form")?.textContent).toContain("Not saved");
+    await unmount();
+  });
+
+  test("offline save shows Try again notice, keeps typed value, and succeeds on retry", async () => {
+    let settings = [...initialSettings];
+    let failOnce = true;
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
+        const url = input instanceof Request ? input.url : String(input);
+        const method = input instanceof Request ? input.method : (init?.method ?? "GET");
+        if (url.endsWith("/staff/session")) return json(admin);
+        if (url.endsWith("/staff/settings/exchange_rate") && method === "PUT") {
+          if (failOnce) {
+            failOnce = false;
+            throw new TypeError("Failed to fetch");
+          }
+          const updated: StoreSetting = {
+            key: "exchange_rate",
+            value: "4300",
+            updatedBy: admin.id,
+            updatedByName: admin.fullName,
+            updatedAt: "2026-12-28T03:00:00Z",
+          };
+          settings = settings.map((item) => (item.key === "exchange_rate" ? updated : item));
+          return json(updated);
+        }
+        return json(settings);
+      }),
+    );
+
+    const queryClient = new QueryClient({
+      defaultOptions: { queries: { retry: false }, mutations: { retry: false } },
+    });
+    const router = createRouter({
+      routeTree,
+      history: createMemoryHistory({ initialEntries: ["/settings"] }),
+      context: { queryClient },
+    });
+    await router.load();
+    const container = document.body.appendChild(document.createElement("div"));
+    const root = createRoot(container);
+    await act(async () =>
+      root.render(
+        <QueryClientProvider client={queryClient}>
+          <RouterProvider router={router} />
+        </QueryClientProvider>,
+      ),
+    );
+    await act(() => vi.waitFor(() => expect(container.textContent).toContain("available units")));
+
+    const input = container.querySelector<HTMLInputElement>("#setting-exchange_rate")!;
+    const form = input.closest("form")!;
+    await act(async () => {
+      setInputValue(input, "4300");
+    });
+    await act(async () => {
+      form.querySelector<HTMLButtonElement>('button[type="submit"]')?.click();
+    });
+
+    await act(() =>
+      vi.waitFor(() => expect(form.textContent).toContain("Couldn't reach Solid Tech")),
+    );
+    expect(input.value).toBe("4300");
+
+    const tryAgain = Array.from(form.querySelectorAll("button")).find(
+      (button) => button.textContent === "Try again",
+    )!;
+    await act(async () => tryAgain.click());
+    await act(() =>
+      vi.waitFor(() => expect(form.textContent).toContain("Last changed by Chanthy Admin")),
+    );
+    expect(form.textContent).not.toContain("Not saved");
+
+    await act(async () => root.unmount());
+  });
+
+  test("shows LoadError when store settings fail to load", async () => {
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async (input: RequestInfo | URL) => {
+        const url = input instanceof Request ? input.url : String(input);
+        if (url.endsWith("/staff/session")) return json(admin);
+        return new Response(
+          JSON.stringify({
+            type: "about:blank",
+            title: "Internal error",
+            status: 500,
+            code: "INTERNAL_ERROR",
+          }),
+          { status: 500, headers: { "Content-Type": "application/problem+json" } },
+        );
+      }),
+    );
+
+    const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+    const router = createRouter({
+      routeTree,
+      history: createMemoryHistory({ initialEntries: ["/settings"] }),
+      context: { queryClient },
+    });
+    await router.load();
+    const container = document.body.appendChild(document.createElement("div"));
+    const root = createRoot(container);
+    await act(async () =>
+      root.render(
+        <QueryClientProvider client={queryClient}>
+          <RouterProvider router={router} />
+        </QueryClientProvider>,
+      ),
+    );
+    await act(() =>
+      vi.waitFor(() => expect(container.textContent).toContain("Something went wrong")),
+    );
+    await act(async () => root.unmount());
+  });
 });

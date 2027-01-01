@@ -3,7 +3,6 @@ package com.solidtech.api.settings;
 import com.solidtech.api.platform.web.ApiException;
 import java.math.BigDecimal;
 import java.math.RoundingMode;
-import java.util.Optional;
 import java.util.regex.Pattern;
 import org.springframework.http.HttpStatus;
 
@@ -47,19 +46,6 @@ public enum SettingKey {
 
     public String defaultValue() {
         return defaultValue;
-    }
-
-    /** Parses a setting key name, returning empty when unknown. */
-    public static Optional<SettingKey> fromKey(String key) {
-        if (key == null) {
-            return Optional.empty();
-        }
-        for (SettingKey candidate : values()) {
-            if (candidate.name().equals(key)) {
-                return Optional.of(candidate);
-            }
-        }
-        return Optional.empty();
     }
 
     /** Validates and normalizes a raw value for this setting key. */

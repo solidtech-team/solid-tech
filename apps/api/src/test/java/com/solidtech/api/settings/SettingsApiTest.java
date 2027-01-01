@@ -183,14 +183,46 @@ class SettingsApiTest {
         var session = signInAsAdmin();
 
         assertInvalid(session, "exchange_rate", "0");
+        assertInvalid(session, "exchange_rate", "100001");
         assertInvalid(session, "exchange_rate", "4100.5");
+        assertInvalid(session, "exchange_rate", "   ");
         assertInvalid(session, "reservation_minutes", "0");
         assertInvalid(session, "acknowledged_hold_until", "25:00");
         assertInvalid(session, "business_day_cutoff", "7:30pm");
         assertInvalid(session, "courier_return_days", "-1");
         assertInvalid(session, "change_of_mind_days", "abc");
         assertInvalid(session, "exchange_fee", "1.234");
+        assertInvalid(session, "exchange_fee", "100000000.00");
         assertInvalid(session, "low_stock_threshold", "-2");
+    }
+
+    @Test
+    void normalizesLeadingZerosAndWholeMoneyAmounts() {
+        var session = signInAsAdmin();
+
+        assertThat(
+                        mvc.put()
+                                .uri(SETTINGS + "/exchange_rate")
+                                .cookie(session)
+                                .with(csrf())
+                                .contentType(MediaType.APPLICATION_JSON)
+                                .content("{\"value\":\" 04200 \"}"))
+                .hasStatusOk()
+                .bodyJson()
+                .extractingPath("$.value")
+                .isEqualTo("4200");
+
+        assertThat(
+                        mvc.put()
+                                .uri(SETTINGS + "/exchange_fee")
+                                .cookie(session)
+                                .with(csrf())
+                                .contentType(MediaType.APPLICATION_JSON)
+                                .content("{\"value\":\"0\"}"))
+                .hasStatusOk()
+                .bodyJson()
+                .extractingPath("$.value")
+                .isEqualTo("0.00");
     }
 
     private void assertInvalid(Cookie session, String key, String value) {
