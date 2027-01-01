@@ -229,6 +229,51 @@ export const problemMessages: Record<string, Message> = {
     description:
       "A top-up or another order changed the CNY balance after this order. Cancel it and enter it again.",
   },
+  FORWARDER_NAME_EXISTS: {
+    title: "That forwarder name is already in use.",
+    description: "Pick a different name, or edit the existing forwarder.",
+  },
+  FORWARDER_NOT_FOUND: {
+    title: "That forwarder doesn't exist.",
+    description: "Refresh the page and pick another forwarder.",
+  },
+  FORWARDER_ARCHIVED: {
+    title: "That forwarder is archived.",
+    description: "Pick an active forwarder, or unarchive this one in Settings first.",
+  },
+  BATCH_NOT_EDITABLE: {
+    title: "This batch can't be edited anymore.",
+    description: "Batches lock once costing is done.",
+  },
+  BATCH_NOT_COLLECTING: {
+    title: "This batch is already marked sent.",
+    description: "Refresh the page to see its latest status.",
+  },
+  BATCH_SENT_DATE_IN_FUTURE: {
+    title: "Sent date can't be in the future.",
+    description: "Pick today or an earlier date.",
+  },
+  BATCH_SENT_DATE_LOCKED: {
+    title: "The sent date can't be changed now.",
+    description: "Sent dates can only be corrected while the batch is sent, before boxes arrive.",
+  },
+  CHINA_ORDER_NOT_FOUND: {
+    title: "That China order doesn't exist.",
+    description: "Refresh the page and pick another China order.",
+  },
+  CHINA_ORDER_NOT_ORDERED: {
+    title: "Only ordered China orders can be added to a batch.",
+    description: "Pick a China order that is still ordered.",
+  },
+  BATCH_PARCEL_DUPLICATE: {
+    title: "This China order is already in this batch.",
+    description:
+      "Edit its parcel row instead, or add it to another batch if the order was split.",
+  },
+  BATCH_CODE_CONFLICT: {
+    title: "Couldn't create a batch code right now.",
+    description: "Try saving again.",
+  },
   INVALID_SETTING_VALUE: {
     title: "That value isn't valid for this setting.",
     description: "Check the allowed format and range, then save again.",

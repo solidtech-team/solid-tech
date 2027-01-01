@@ -17,6 +17,7 @@ import java.math.RoundingMode;
 import java.time.Instant;
 import java.time.LocalDate;
 import java.util.ArrayList;
+import java.util.Collection;
 import java.util.HashMap;
 import java.util.HashSet;
 import java.util.LinkedHashSet;
@@ -196,6 +197,34 @@ public class ChinaOrderService {
                     page.getTotalPages());
         }
 
+        List<ChinaOrderSummaryView> summaries = buildSummaries(orders);
+        return new ChinaOrderPageView(
+                balance,
+                summaries,
+                page.getNumber(),
+                page.getSize(),
+                page.getTotalElements(),
+                page.getTotalPages());
+    }
+
+    /** Returns summaries (including calculated CNY/USD totals, items and trackings) by order id. */
+    Map<Long, ChinaOrderSummaryView> summariesById(Collection<Long> orderIds) {
+        if (orderIds.isEmpty()) {
+            return Map.of();
+        }
+        List<ChinaOrder> orders = orderRepository.findAllById(orderIds);
+        List<ChinaOrderSummaryView> summaries = buildSummaries(orders);
+        Map<Long, ChinaOrderSummaryView> byId = new HashMap<>(summaries.size());
+        for (ChinaOrderSummaryView summary : summaries) {
+            byId.put(summary.id(), summary);
+        }
+        return byId;
+    }
+
+    private List<ChinaOrderSummaryView> buildSummaries(List<ChinaOrder> orders) {
+        if (orders.isEmpty()) {
+            return List.of();
+        }
         List<Long> orderIds = orders.stream().map(ChinaOrder::getId).toList();
         List<ChinaOrderItem> allItems =
                 itemRepository.findAllByChinaOrderIdInOrderByChinaOrderIdAscIdAsc(orderIds);
@@ -230,23 +259,15 @@ public class ChinaOrderService {
         }
         Map<Long, String> staffNames = staffService.namesById(staffIds);
 
-        List<ChinaOrderSummaryView> summaries =
-                orders.stream()
-                        .map(order ->
-                                toSummaryView(
-                                        order,
-                                        itemsByOrder.getOrDefault(order.getId(), List.of()),
-                                        trackingsByOrder.getOrDefault(order.getId(), List.of()),
-                                        variantsById,
-                                        staffNames))
-                        .toList();
-        return new ChinaOrderPageView(
-                balance,
-                summaries,
-                page.getNumber(),
-                page.getSize(),
-                page.getTotalElements(),
-                page.getTotalPages());
+        return orders.stream()
+                .map(order ->
+                        toSummaryView(
+                                order,
+                                itemsByOrder.getOrDefault(order.getId(), List.of()),
+                                trackingsByOrder.getOrDefault(order.getId(), List.of()),
+                                variantsById,
+                                staffNames))
+                .toList();
     }
 
     /**

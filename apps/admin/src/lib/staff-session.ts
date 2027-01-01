@@ -63,7 +63,7 @@ const ADMIN_NAV_GROUPS: readonly (readonly NavItem[])[] = [
       label: "Settings",
       icon: SlidersHorizontalIcon,
       adminOnly: true,
-      matchPrefixes: ["/staff"],
+      matchPrefixes: ["/staff", "/forwarders"],
     },
   ],
 ];
@@ -167,6 +167,13 @@ const ADMIN_ONLY_ROUTES: ReadonlyArray<{ prefix: string; section: AdminOnlySecti
     section: {
       title: "Staff",
       detail: "Ask an admin if a staff account needs adding or updating.",
+    },
+  },
+  {
+    prefix: "/forwarders",
+    section: {
+      title: "Forwarders",
+      detail: "Ask an admin if a forwarder needs adding, editing or archiving.",
     },
   },
 ];

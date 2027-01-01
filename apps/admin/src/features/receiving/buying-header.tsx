@@ -2,16 +2,17 @@ import type { ReactNode, Ref } from "react";
 import { PageTab } from "@/components/page-tab";
 
 // Shared Buying header + underline page tabs (DESIGN.md "Screen patterns > Tabs").
-// Batches (RCV-6) plug into this tab bar next.
 export function BuyingHeader({
   titleRef,
   ordersCount,
+  batchesCount,
   topupsCount,
   actions,
 }: {
   /** For moving the focus here when what had it goes away. */
   titleRef?: Ref<HTMLHeadingElement>;
   ordersCount?: number;
+  batchesCount?: number;
   topupsCount?: number;
   actions?: ReactNode;
 }) {
@@ -34,6 +35,7 @@ export function BuyingHeader({
         className="flex gap-1 overflow-x-auto overflow-y-hidden border-b border-line"
       >
         <PageTab to="/buying/orders" label="China orders" count={ordersCount} />
+        <PageTab to="/buying/batches" label="Batches" count={batchesCount} />
         <PageTab to="/buying/top-ups" label="CNY top-ups" count={topupsCount} />
       </nav>
     </header>

@@ -317,6 +317,62 @@ describe("problemNotice", () => {
       description:
         "A top-up or another order changed the CNY balance after this order. Cancel it and enter it again.",
     });
+    expect(problemNotice(problem("FORWARDER_NAME_EXISTS", 409))).toEqual({
+      kind: "problem",
+      title: "That forwarder name is already in use.",
+      description: "Pick a different name, or edit the existing forwarder.",
+    });
+    expect(problemNotice(problem("FORWARDER_NOT_FOUND", 404))).toEqual({
+      kind: "problem",
+      title: "That forwarder doesn't exist.",
+      description: "Refresh the page and pick another forwarder.",
+    });
+    expect(problemNotice(problem("FORWARDER_ARCHIVED", 400))).toEqual({
+      kind: "problem",
+      title: "That forwarder is archived.",
+      description: "Pick an active forwarder, or unarchive this one in Settings first.",
+    });
+    expect(problemNotice(problem("BATCH_NOT_EDITABLE", 409))).toEqual({
+      kind: "problem",
+      title: "This batch can't be edited anymore.",
+      description: "Batches lock once costing is done.",
+    });
+    expect(problemNotice(problem("BATCH_NOT_COLLECTING", 409))).toEqual({
+      kind: "problem",
+      title: "This batch is already marked sent.",
+      description: "Refresh the page to see its latest status.",
+    });
+    expect(problemNotice(problem("BATCH_SENT_DATE_IN_FUTURE", 400))).toEqual({
+      kind: "problem",
+      title: "Sent date can't be in the future.",
+      description: "Pick today or an earlier date.",
+    });
+    expect(problemNotice(problem("BATCH_SENT_DATE_LOCKED", 409))).toEqual({
+      kind: "problem",
+      title: "The sent date can't be changed now.",
+      description: "Sent dates can only be corrected while the batch is sent, before boxes arrive.",
+    });
+    expect(problemNotice(problem("CHINA_ORDER_NOT_FOUND", 404))).toEqual({
+      kind: "problem",
+      title: "That China order doesn't exist.",
+      description: "Refresh the page and pick another China order.",
+    });
+    expect(problemNotice(problem("CHINA_ORDER_NOT_ORDERED", 400))).toEqual({
+      kind: "problem",
+      title: "Only ordered China orders can be added to a batch.",
+      description: "Pick a China order that is still ordered.",
+    });
+    expect(problemNotice(problem("BATCH_PARCEL_DUPLICATE", 400))).toEqual({
+      kind: "problem",
+      title: "This China order is already in this batch.",
+      description:
+        "Edit its parcel row instead, or add it to another batch if the order was split.",
+    });
+    expect(problemNotice(problem("BATCH_CODE_CONFLICT", 409))).toEqual({
+      kind: "problem",
+      title: "Couldn't create a batch code right now.",
+      description: "Try saving again.",
+    });
   });
 
   it("never shows the server's detail", () => {

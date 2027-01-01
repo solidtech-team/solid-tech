@@ -391,7 +391,7 @@ When the forwarder combines orders, the admin creates the batch (`batches`):
 - **Our batch code** `B-YYMMDD-NN` (numbering restarts daily), which everyone uses. The forwarder's own tracking code is kept as text, in whatever format it gives.
 - The forwarder, and how this batch is charged: weight or volume, pre-filled from the forwarder, which the admin can change.
 - The China orders in it (`batch_parcels`). Each parcel can have its weight from the forwarder app, if the app shows it. The batch's total weight is optional too.
-- The date it was sent. When it leaves, the admin marks it `sent`, and the employee can receive it.
+- The date it was sent. When it leaves, the admin marks it `sent`, and the employee can receive it. The date can't be in the future, and the admin can correct it until the first box arrives. A batch with no China orders in it can be sent too (for a box that arrives after its batch was costed); the screen warns first.
 
 An order is rarely split across two batches. When it is, it is a parcel in each batch.
 
@@ -631,7 +631,6 @@ Staff accounts and store-wide settings are managed by admins in the admin app.
 | `delivery_status`: keep `waiting`, `handed_to_courier`, `delivered`, `returned`; remove `failed`. `order_deliveries`: add `delivered_source` (`auto`, `courier_cost`, `staff`), required once delivered; index for the hourly job | ORD-8 #71 |
 | `orders`: keep `discount_total`; add `discount_percent` (nullable), `discount_reason`, `discount_decided_by` (an admin, FK to `staff`), with a CHECK that a discount has both. `order_items`: keep `discount_amount` (bundle lines only); remove `discount_reason` and `discount_approved_by`. No discount-requests table | ORD-10 #73 |
 | `payment_method`: keep `cash`, `aba`, `exchange_credit`; remove `acleda`, `wing`, `khqr`, `other`, `warranty_credit`. `payments`: CHECKs | PAY-1 #76 |
-| Add `forwarders` (starting rows LODA by weight, CTT by volume), `batches` and `batch_parcels` | RCV-6 #128 |
 | `products`: add `low_stock_threshold` | RCV-7 #129 |
 | `products`: add `best_seller_pick` (`pin` or `hide`) and `best_seller_picked_at`, with their CHECKs | STF-10 #171 |
 | Add `home_highlight` (one row at most) | STF-11 #172 |
