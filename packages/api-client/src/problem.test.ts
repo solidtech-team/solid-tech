@@ -120,6 +120,11 @@ describe("problemNotice", () => {
       title: "Its main category is archived.",
       description: "Unarchive the main category first.",
     });
+    expect(problemNotice(problem("INVALID_SETTING_VALUE", 400))).toEqual({
+      kind: "problem",
+      title: "That value isn't valid for this setting.",
+      description: "Check the allowed format and range, then save again.",
+    });
     expect(problemNotice(problem("INVALID_CREDENTIALS", 401))).toEqual({
       kind: "problem",
       title: "Wrong username or password.",

@@ -337,6 +337,23 @@ const chinaOrderPreview = {
   totalIncreaseLocked: false,
 }
 
+const storeSettings = [
+  ["exchange_rate", "4100", 1, "Preah Sothearith Channarithvongsa Kim-Heng"],
+  ["reservation_minutes", "30", 1, "Chanthy Admin"],
+  ["acknowledged_hold_until", "19:30", null, null],
+  ["business_day_cutoff", "19:30", 1, "Chanthy Admin"],
+  ["courier_return_days", "7", null, null],
+  ["change_of_mind_days", "3", 1, "Chanthy Admin"],
+  ["exchange_fee", "2.00", 1, "Chanthy Admin"],
+  ["low_stock_threshold", "3", null, null],
+].map(([key, value, updatedBy, updatedByName]) => ({
+  key,
+  value,
+  updatedBy,
+  updatedByName,
+  updatedAt: at,
+}))
+
 /**
  * The answer to a request, as `{ status, body }` or `{ status, problem }`, or undefined when the
  * check has none yet. `as` is who is signed in.
@@ -369,6 +386,7 @@ export function answer(path, as, method = "GET") {
     [/^\/api\/v1\/staff\/cny-topups$/, () => cnyTopups],
     [/^\/api\/v1\/staff\/china-orders$/, () => chinaOrders],
     [/^\/api\/v1\/staff\/china-orders\/\d+$/, () => chinaOrderDetail],
+    [/^\/api\/v1\/staff\/settings$/, () => storeSettings],
   ]
   const body = routes.find(([pattern]) => pattern.test(path))?.[1]()
   return body?.problem ? body : body && { status: 200, body }
