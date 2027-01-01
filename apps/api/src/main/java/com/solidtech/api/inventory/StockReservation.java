@@ -11,8 +11,8 @@ import jakarta.persistence.Table;
 import java.time.Instant;
 
 /**
- * Read-only view of {@code stock_reservations} for computing active unexpired holds. Writes arrive
- * with the reservation lifecycle stories (INV-3, INV-7).
+ * The units one line of a website order holds. They count as held only while the row is {@code
+ * active} and {@code expires_at} hasn't passed (business-flow, Reservations and overselling).
  */
 @Entity
 @Table(name = "stock_reservations")
@@ -21,6 +21,12 @@ class StockReservation {
     @Id
     @GeneratedValue(strategy = GenerationType.IDENTITY)
     private Long id;
+
+    @Column(name = "order_id", nullable = false)
+    private Long orderId;
+
+    @Column(name = "order_item_id", nullable = false)
+    private Long orderItemId;
 
     @Column(name = "variant_id", nullable = false)
     private Long variantId;

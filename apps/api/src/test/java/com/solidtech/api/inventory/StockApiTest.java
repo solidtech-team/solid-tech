@@ -48,6 +48,7 @@ class StockApiTest {
     @AfterEach
     void cleanUp() {
         jdbc.sql("delete from stock_reservations").update();
+        jdbc.sql("delete from order_items").update();
         jdbc.sql("delete from orders").update();
         jdbc.sql("update products set thumbnail_image_id = null").update();
         jdbc.sql("delete from product_images").update();
@@ -352,8 +353,18 @@ class StockApiTest {
     private void reserve(long variantId, int quantity, String status, Instant expiresAt) {
         jdbc.sql(
                         """
-                        insert into stock_reservations (order_id, variant_id, quantity, status, expires_at)
-                        values (:orderId, :variantId, :quantity, :status, :expiresAt)
+                        insert into order_items (order_id, variant_id, product_name, variant_label,
+                                                 quantity, unit_price, line_total, unit_cost)
+                        values (:orderId, :variantId, 'Mouse', 'Black', :quantity, 0, 0, 0)
+                        """)
+                .param("orderId", orderId())
+                .param("variantId", variantId)
+                .param("quantity", quantity)
+                .update();
+        jdbc.sql(
+                        """
+                        insert into stock_reservations (order_id, order_item_id, variant_id, quantity, status, expires_at)
+                        values (:orderId, (select max(id) from order_items), :variantId, :quantity, :status, :expiresAt)
                         """)
                 .param("orderId", orderId())
                 .param("variantId", variantId)

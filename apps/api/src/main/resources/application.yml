@@ -70,6 +70,9 @@ solidtech:
     # to sign in from a phone that opens the dev server over plain http by the laptop's network
     # address. Never set it in production; the API logs a warning while it is off.
     secure-cookie: ${SESSION_COOKIE_SECURE:true}
+  orders:
+    # When orders whose hold has ended become expired: every minute (orders.OrderExpiryJob).
+    expiry-cron: "0 * * * * *"
   media:
     # Uploaded photos: the folder they are kept in, and the address browsers load them from.
     directory: ${MEDIA_DIR:data/media}

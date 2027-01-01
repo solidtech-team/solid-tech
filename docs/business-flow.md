@@ -623,7 +623,6 @@ Staff accounts and store-wide settings are managed by admins in the admin app.
 | Change from V1 | Ships with |
 | --- | --- |
 | `bundles` / `bundle_items`: remove the fixed `bundle_price`; add a per-unit `discount_amount`; `image_url` becomes `image_key`; CHECKs | CAT-9 #49 |
-| `stock_reservations`: add `order_item_id` (the line it holds); CHECK quantity > 0; index for the expiry job | INV-3 #59 |
 | `stock_reservations`: add `release_decided_by` and `release_reason`; remove `release_requested_by` and `release_requested_at` | INV-7 #63 |
 | `order_status`: remove `out_for_delivery` and `packed`. `orders`: add `idempotency_key` (unique); CHECKs; indexes `(status, business_date)` and `(status, created_at)`. `order_items`: `unit_cost` to 4 decimals; CHECKs. `order_bundles`: CHECKs. `order_events`: index `(order_id, created_at)` | ORD-1 #64 |
 | `orders`: add `pay_on_delivery` | ORD-3 #66 |

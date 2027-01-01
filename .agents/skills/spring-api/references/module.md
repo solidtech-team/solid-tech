@@ -190,5 +190,8 @@ class CategoryController implements CatalogApi {
 A startup task is an `ApplicationRunner` in the module (`FirstAdminSetup`), reading settings
 with `@Value("${solidtech.<module>.<name>:}")` (declared in `application.yml` from an
 environment variable). It calls the module's public service, logs one line saying what it did,
-and fails startup with a clear message when a setting is wrong. Scheduled jobs follow the same
-shape once a story needs one (ask Sothcheat first: none exist yet).
+and fails startup with a clear message when a setting is wrong.
+
+A scheduled job is a package-private `@Component` in the module (`OrderExpiryJob`) that calls the
+module's public service. Its cron is a `solidtech.<module>.<name>` value in `application.yml`, which
+the tests turn off (`-`) and call the job directly instead. Ask Sothcheat before adding one.
