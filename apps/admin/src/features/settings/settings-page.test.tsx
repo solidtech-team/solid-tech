@@ -408,4 +408,26 @@ describe("SettingsPage", () => {
     expect(input.value).toBe("4200");
     await unmount();
   });
+
+  test("the error box goes away when the saved value is typed back", async () => {
+    const { container, unmount } = await renderSettings();
+    const input = container.querySelector<HTMLInputElement>("#setting-exchange_rate")!;
+    const form = input.closest("form")!;
+
+    await act(async () => setInputValue(input, "41"));
+    await act(async () => form.querySelector<HTMLButtonElement>('button[type="submit"]')!.click());
+    await act(() =>
+      vi.waitFor(() =>
+        expect(form.querySelector('[role="alert"]')?.textContent).toContain("Enter 3500 or more."),
+      ),
+    );
+
+    input.focus();
+    await act(async () => setInputValue(input, "4100"));
+    await act(() =>
+      vi.waitFor(() => expect(form.textContent).not.toContain("Enter 3500 or more.")),
+    );
+    expect(document.activeElement).toBe(input);
+    await unmount();
+  });
 });

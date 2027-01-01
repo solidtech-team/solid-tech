@@ -333,7 +333,12 @@ function SettingRow({ setting, meta }: { setting: StoreSetting; meta: SettingMet
   const isDirty = form.formState.isDirty;
   const fieldError = form.formState.errors.value?.message;
   const descriptionId = `setting-${meta.key}-why`;
-  const { ref: registerRef, ...registerProps } = form.register("value");
+  const { ref: registerRef, ...registerProps } = form.register("value", {
+    onChange: (event) => {
+      // Back to the saved value: nothing is left to fix or to send again.
+      if (event.target.value === setting.value) setSummary({});
+    },
+  });
 
   const onSubmit = form.handleSubmit(
     (values) => {
