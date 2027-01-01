@@ -122,8 +122,8 @@ export function CategorySheet({
     );
   };
 
-  const handleSaveSuccess = async () => {
-    await queryClient.invalidateQueries({ queryKey: getListStaffCategoriesQueryKey() });
+  const handleSaveSuccess = () => {
+    void queryClient.invalidateQueries({ queryKey: getListStaffCategoriesQueryKey() });
     onOpenChange(false);
   };
 
@@ -136,15 +136,21 @@ export function CategorySheet({
 
   const updateMutation = useUpdateCategory({
     mutation: {
-      onSuccess: handleSaveSuccess,
+      onSuccess: (updated) => {
+        // The form fills from the list, so opening it again before the refresh must show this save.
+        queryClient.setQueryData<Category[]>(getListStaffCategoriesQueryKey(), (categories) =>
+          categories?.map((category) => (category.id === updated.id ? updated : category)),
+        );
+        handleSaveSuccess();
+      },
       onError: handleSaveError,
     },
   });
 
   const archiveMutation = useArchiveCategory({
     mutation: {
-      onSuccess: async () => {
-        await queryClient.invalidateQueries({ queryKey: getListStaffCategoriesQueryKey() });
+      onSuccess: () => {
+        void queryClient.invalidateQueries({ queryKey: getListStaffCategoriesQueryKey() });
         setConfirmArchiveOpen(false);
         onOpenChange(false);
       },

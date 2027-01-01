@@ -252,11 +252,18 @@ describe("StaffPage", () => {
       (btn) => btn.textContent?.trim() === "Cancel",
     );
     expect(dialogCancel?.disabled).toBe(true);
+    const closeX = [...alertDialog.querySelectorAll<HTMLButtonElement>("button")].find(
+      (btn) => btn.textContent?.trim() === "Close",
+    );
+    expect(closeX).toBeDefined();
 
     await act(async () => {
       dialogCancel?.click();
-      alertDialog.querySelector<HTMLButtonElement>('[data-slot="dialog-close"]')?.click();
+      closeX?.click();
       document.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true }));
+      const overlay = document.querySelector<HTMLElement>('[data-slot="dialog-overlay"]');
+      overlay?.dispatchEvent(new PointerEvent("pointerdown", { bubbles: true }));
+      overlay?.click();
     });
     expect(document.querySelector('[role="alertdialog"]')).not.toBeNull();
 
@@ -286,5 +293,40 @@ describe("StaffPage", () => {
     );
 
     await act(async () => root.unmount());
+  });
+
+  test("closes after a save without waiting for the list, and opens again with the saved role", async () => {
+    const { rowOf, unmount } = await renderStaff();
+    vi.stubGlobal(
+      "fetch",
+      vi.fn((_input: RequestInfo | URL, init?: RequestInit) =>
+        init?.method === "PATCH"
+          ? Promise.resolve(json({ ...accounts[2], role: "admin" }))
+          : // The refresh after the save never answers.
+            new Promise<Response>(() => {}),
+      ),
+    );
+    const openSokSan = () =>
+      act(async () => {
+        rowOf("Sok San")?.querySelectorAll("td")[1]?.click();
+      });
+    const sheet = () => document.querySelector('[data-slot="sheet-content"]');
+    const roleButton = (name: string) =>
+      [...document.querySelectorAll<HTMLButtonElement>("#staff-role button")].find(
+        (button) => button.textContent?.trim() === name,
+      );
+
+    await openSokSan();
+    await act(() => vi.waitFor(() => expect(sheet()).not.toBeNull()));
+    await act(async () => roleButton("Admin")?.click());
+    await act(async () => {
+      document.querySelector<HTMLButtonElement>('button[form="edit-staff-form"]')?.click();
+    });
+    await act(() => vi.waitFor(() => expect(sheet()).toBeNull()));
+
+    await openSokSan();
+    await act(() => vi.waitFor(() => expect(sheet()).not.toBeNull()));
+    expect(roleButton("Admin")?.getAttribute("aria-checked")).toBe("true");
+    await unmount();
   });
 });

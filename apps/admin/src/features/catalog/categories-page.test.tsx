@@ -378,11 +378,18 @@ describe("CategoriesPage Part 3 rules", () => {
       (btn) => btn.textContent?.trim() === "Keep category",
     );
     expect(keepButton?.disabled).toBe(true);
+    const closeX = [...alertDialog.querySelectorAll<HTMLButtonElement>("button")].find(
+      (btn) => btn.textContent?.trim() === "Close",
+    );
+    expect(closeX).toBeDefined();
 
     await act(async () => {
       keepButton?.click();
-      alertDialog.querySelector<HTMLButtonElement>('[data-slot="dialog-close"]')?.click();
+      closeX?.click();
       document.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true }));
+      const overlay = document.querySelector<HTMLElement>('[data-slot="dialog-overlay"]');
+      overlay?.dispatchEvent(new PointerEvent("pointerdown", { bubbles: true }));
+      overlay?.click();
     });
     expect(document.querySelector('[role="alertdialog"]')).not.toBeNull();
 
@@ -403,6 +410,60 @@ describe("CategoriesPage Part 3 rules", () => {
     });
     await waitFor(() => document.querySelector('[data-slot="sheet-content"]') === null);
 
+    await view.unmount();
+  });
+
+  test("closes after a save without waiting for the list, and opens again with the saved name", async () => {
+    const mice: Category = {
+      id: 1,
+      parentId: null,
+      name: "Mice",
+      slug: "mice",
+      isActive: true,
+      activeProductCount: 0,
+    };
+    let saved = false;
+    vi.stubGlobal(
+      "fetch",
+      vi.fn((input: RequestInfo | URL, init?: RequestInit) => {
+        const url = input instanceof Request ? input.url : String(input);
+        if (url.endsWith("/api/v1/staff/session"))
+          return Promise.resolve(jsonResponse(adminSession));
+        if (url.endsWith("/api/v1/staff/categories/1") && init?.method === "PATCH") {
+          saved = true;
+          return Promise.resolve(jsonResponse({ ...mice, name: "Gaming Mice" }));
+        }
+        // The refresh after the save never answers.
+        if (saved) return new Promise<Response>(() => {});
+        return Promise.resolve(jsonResponse([mice]));
+      }),
+    );
+
+    const view = await mountRoute("/products/categories");
+    const editButton = (name: string) =>
+      waitFor(() =>
+        view.container.querySelector<HTMLButtonElement>(`button[aria-label="Edit ${name}"]`),
+      );
+    const nameInput = () =>
+      waitFor(() => document.querySelector<HTMLInputElement>("#category-name"));
+
+    const editMice = await editButton("Mice");
+    await act(async () => editMice.click());
+    const input = await nameInput();
+    await act(async () => {
+      Reflect.set(HTMLInputElement.prototype, "value", "Gaming Mice", input);
+      input.dispatchEvent(new Event("input", { bubbles: true }));
+    });
+    await act(async () => {
+      document
+        .querySelector<HTMLButtonElement>('[data-slot="sheet-content"] button[type="submit"]')
+        ?.click();
+    });
+    await waitFor(() => document.querySelector('[data-slot="sheet-content"]') === null);
+
+    const editGamingMice = await editButton("Gaming Mice");
+    await act(async () => editGamingMice.click());
+    expect((await nameInput()).value).toBe("Gaming Mice");
     await view.unmount();
   });
 });
