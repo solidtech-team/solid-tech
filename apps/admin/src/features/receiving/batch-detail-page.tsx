@@ -280,7 +280,7 @@ function BatchDetailContent({ batch }: { batch: BatchDetail }) {
 
       <div className="grid grid-cols-1 items-start gap-4 xl:grid-cols-[minmax(0,1fr)_var(--spacing-side-panel)]">
         <ParcelsCard batch={batch} onAddParcel={() => setAddParcelOpen(true)} />
-        <BatchDetailsCard batch={batch} />
+        <BatchDetailsCard key={batch.id} batch={batch} />
       </div>
 
       <AddParcelSheet
@@ -759,20 +759,27 @@ function BatchDetailsCard({ batch }: { batch: BatchDetail }) {
     },
   });
 
+  // Show what changed on the server, but keep what the admin typed and hasn't saved yet.
   useEffect(() => {
-    form.reset({
-      feeBasis: batch.feeBasis,
-      forwarderTracking: batch.forwarderTracking ?? "",
-      totalWeightKg: batch.totalWeightKg ?? "",
-      sentOn: form.getValues("sentOn"),
-      note: batch.note ?? "",
-    });
+    form.reset(
+      {
+        feeBasis: batch.feeBasis,
+        forwarderTracking: batch.forwarderTracking ?? "",
+        totalWeightKg: batch.totalWeightKg ?? "",
+        sentOn: batch.sentOn ?? "",
+        note: batch.note ?? "",
+      },
+      { keepDirtyValues: true },
+    );
     setSummary({});
-  }, [batch.id, batch.feeBasis, batch.forwarderTracking, batch.totalWeightKg, batch.note, form]);
-
-  useEffect(() => {
-    form.resetField("sentOn", { defaultValue: batch.sentOn ?? "" });
-  }, [batch.id, batch.sentOn, form]);
+  }, [
+    batch.feeBasis,
+    batch.forwarderTracking,
+    batch.totalWeightKg,
+    batch.sentOn,
+    batch.note,
+    form,
+  ]);
 
   const updateMutation = useUpdateBatch({
     mutation: {

@@ -302,7 +302,7 @@ function CreateBatchForm({
                       id={index === 0 ? inputIds.forwarderId : undefined}
                       value={String(forwarder.id)}
                       disabled={createMutation.isPending}
-                      className="h-auto min-h-control-sm max-w-full shrink py-2 text-left whitespace-normal wrap-anywhere"
+                      className="h-auto! min-h-control-sm max-w-full shrink py-1 text-left whitespace-normal wrap-anywhere"
                     >
                       {forwarder.name}
                     </Chip>

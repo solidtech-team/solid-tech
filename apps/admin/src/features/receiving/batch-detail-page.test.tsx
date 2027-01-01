@@ -1,4 +1,8 @@
-import type { BatchDetail, ChinaOrderPageResponse } from "@solid-tech/api-client";
+import {
+  type BatchDetail,
+  type ChinaOrderPageResponse,
+  getGetBatchQueryKey,
+} from "@solid-tech/api-client";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import {
   createMemoryHistory,
@@ -251,6 +255,15 @@ async function renderBatchDetail(
   return {
     container,
     calls,
+    // Another admin saves changes, then this page reloads the batch.
+    changeElsewhere: async (changes: Partial<BatchDetail>) => {
+      batch = { ...batch, ...changes };
+      await act(async () => {
+        await queryClient.refetchQueries({ queryKey: getGetBatchQueryKey(1) });
+        // TanStack Query tells the page about new data on the next tick.
+        await new Promise((resolve) => setTimeout(resolve, 0));
+      });
+    },
     getResolveAddParcel: () => resolveAddParcel,
     unmount: () => act(async () => root.unmount()),
   };
@@ -606,6 +619,50 @@ describe("BatchDetailPage", () => {
       ),
     );
     await act(() => vi.waitFor(() => expect(saveDetailsBtn.disabled).toBe(true)));
+    await unmount();
+  });
+
+  test("shows the new sent date when another admin changes it with other details", async () => {
+    const { container, changeElsewhere, unmount } = await renderBatchDetail({
+      ...collectingBatch,
+      status: "sent",
+      sentOn: "2026-12-20",
+    });
+    const sentInput = container.querySelector<HTMLInputElement>("#edit-batch-sent-on")!;
+    const trackingInput = container.querySelector<HTMLInputElement>("#edit-batch-tracking")!;
+    expect(sentInput.value).toBe("2026-12-20");
+
+    await changeElsewhere({ sentOn: "2026-12-18", forwarderTracking: "LD-002" });
+
+    expect(trackingInput.value).toBe("LD-002");
+    expect(sentInput.value).toBe("2026-12-18");
+    await unmount();
+  });
+
+  test("keeps an unsaved sent date, still saveable, when another detail changes", async () => {
+    const { container, calls, changeElsewhere, unmount } = await renderBatchDetail({
+      ...collectingBatch,
+      status: "sent",
+      sentOn: "2026-12-20",
+    });
+    const sentInput = container.querySelector<HTMLInputElement>("#edit-batch-sent-on")!;
+    const trackingInput = container.querySelector<HTMLInputElement>("#edit-batch-tracking")!;
+    await act(async () => setInputValue(sentInput, "2026-12-19"));
+
+    await changeElsewhere({ forwarderTracking: "LD-002" });
+
+    expect(trackingInput.value).toBe("LD-002");
+    expect(sentInput.value).toBe("2026-12-19");
+    const saveDetailsBtn = [...container.querySelectorAll<HTMLButtonElement>("button")].find(
+      (btn) => btn.textContent?.trim() === "Save details",
+    )!;
+    expect(saveDetailsBtn.disabled).toBe(false);
+
+    await act(async () => saveDetailsBtn.click());
+    await act(() => vi.waitFor(() => expect(saveDetailsBtn.disabled).toBe(true)));
+    expect(
+      calls.find((c) => c.method === "PUT" && c.url.endsWith("/batches/1"))?.body,
+    ).toMatchObject({ sentOn: "2026-12-19", forwarderTracking: "LD-002" });
     await unmount();
   });
 });
