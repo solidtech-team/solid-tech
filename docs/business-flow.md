@@ -587,6 +587,8 @@ Staff accounts and store-wide settings are managed by admins in the admin app.
 | `exchange_fee` | 2.00 | USD fee charged on a change-of-mind exchange |
 | `low_stock_threshold` | 3 | Available stock at or below this is "low", unless the product sets its own number |
 
+**Exchange rate limits (decided):** `exchange_rate` must be a whole number from 3,500 to 4,500; anything else is refused, with no way to confirm past it. The riel has stayed inside these limits every month since 1998, and new orders and payments use the rate at once, so a typing mistake must not be saved. Example: `41` typed for `4100` would ask 410 riel for a $10 sale. If the riel ever leaves these limits, they are changed in the code.
+
 **Audit log** (`order_events`): every change to an order (created, acknowledged, item added, discount applied, cancelled, released…) is saved with who, when and the before/after values.
 
 ## Glossary
