@@ -122,8 +122,8 @@ export function CategorySheet({
     );
   };
 
-  const handleSaveSuccess = async () => {
-    await queryClient.invalidateQueries({ queryKey: getListStaffCategoriesQueryKey() });
+  const handleSaveSuccess = () => {
+    void queryClient.invalidateQueries({ queryKey: getListStaffCategoriesQueryKey() });
     onOpenChange(false);
   };
 
@@ -136,15 +136,21 @@ export function CategorySheet({
 
   const updateMutation = useUpdateCategory({
     mutation: {
-      onSuccess: handleSaveSuccess,
+      onSuccess: (updated) => {
+        // The form fills from the list, so opening it again before the refresh must show this save.
+        queryClient.setQueryData<Category[]>(getListStaffCategoriesQueryKey(), (categories) =>
+          categories?.map((category) => (category.id === updated.id ? updated : category)),
+        );
+        handleSaveSuccess();
+      },
       onError: handleSaveError,
     },
   });
 
   const archiveMutation = useArchiveCategory({
     mutation: {
-      onSuccess: async () => {
-        await queryClient.invalidateQueries({ queryKey: getListStaffCategoriesQueryKey() });
+      onSuccess: () => {
+        void queryClient.invalidateQueries({ queryKey: getListStaffCategoriesQueryKey() });
         setConfirmArchiveOpen(false);
         onOpenChange(false);
       },
@@ -157,6 +163,25 @@ export function CategorySheet({
 
   const isPending =
     createMutation.isPending || updateMutation.isPending || archiveMutation.isPending;
+
+  const handleSheetOpenChange = (nextOpen: boolean, eventDetails?: { cancel: () => void }) => {
+    if (!nextOpen && isPending) {
+      eventDetails?.cancel();
+      return;
+    }
+    onOpenChange(nextOpen);
+  };
+
+  const handleArchiveDialogOpenChange = (
+    nextOpen: boolean,
+    eventDetails?: { cancel: () => void },
+  ) => {
+    if (!nextOpen && archiveMutation.isPending) {
+      eventDetails?.cancel();
+      return;
+    }
+    setConfirmArchiveOpen(nextOpen);
+  };
   const parentOptions = mainCategories.filter((cat) => cat.id !== editingCategory?.id);
   const watchedName = form.watch("name");
   const watchedParentId = form.watch("parentId");
@@ -183,7 +208,7 @@ export function CategorySheet({
 
   return (
     <>
-      <Sheet open={open} onOpenChange={onOpenChange}>
+      <Sheet open={open} onOpenChange={handleSheetOpenChange}>
         <SheetContent side="right">
           <SheetHeader>
             <SheetTitle>{isEditing ? "Edit category" : "Add a category"}</SheetTitle>
@@ -294,7 +319,12 @@ export function CategorySheet({
             </div>
 
             <SheetFooter>
-              <Button type="button" variant="secondary" onClick={() => onOpenChange(false)}>
+              <Button
+                type="button"
+                variant="secondary"
+                disabled={isPending}
+                onClick={() => onOpenChange(false)}
+              >
                 Cancel
               </Button>
               <Button type="submit" disabled={isPending}>
@@ -311,7 +341,7 @@ export function CategorySheet({
         </SheetContent>
       </Sheet>
 
-      <Dialog open={confirmArchiveOpen} onOpenChange={setConfirmArchiveOpen}>
+      <Dialog open={confirmArchiveOpen} onOpenChange={handleArchiveDialogOpenChange}>
         <DialogContent role="alertdialog">
           <DialogHeader>
             <DialogTitle>Archive {editingCategory?.name}?</DialogTitle>
@@ -324,7 +354,13 @@ export function CategorySheet({
             </DialogDescription>
           </DialogHeader>
           <DialogFooter>
-            <DialogClose render={<Button variant="secondary" />}>Keep category</DialogClose>
+            <DialogClose
+              render={
+                <Button type="button" variant="secondary" disabled={archiveMutation.isPending} />
+              }
+            >
+              Keep category
+            </DialogClose>
             <Button
               type="button"
               variant="danger"
