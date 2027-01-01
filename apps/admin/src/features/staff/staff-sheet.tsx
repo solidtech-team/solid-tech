@@ -183,8 +183,8 @@ function CreateStaffSheet({
 
   const createMutation = useCreateStaffAccount({
     mutation: {
-      onSuccess: async () => {
-        await queryClient.invalidateQueries({ queryKey: getListStaffAccountsQueryKey() });
+      onSuccess: () => {
+        void queryClient.invalidateQueries({ queryKey: getListStaffAccountsQueryKey() });
         onOpenChange(false);
       },
       onError: (error) => {
@@ -213,8 +213,16 @@ function CreateStaffSheet({
     });
   });
 
+  const handleOpenChange = (nextOpen: boolean, eventDetails?: { cancel: () => void }) => {
+    if (!nextOpen && createMutation.isPending) {
+      eventDetails?.cancel();
+      return;
+    }
+    onOpenChange(nextOpen);
+  };
+
   return (
-    <Sheet open={open} onOpenChange={onOpenChange}>
+    <Sheet open={open} onOpenChange={handleOpenChange}>
       <SheetContent side="right">
         <SheetHeader>
           <SheetTitle>Add staff member</SheetTitle>
@@ -412,14 +420,18 @@ function EditStaffSheet({
 
   const updateMutation = useUpdateStaffAccount({
     mutation: {
-      onSuccess: async () => {
+      onSuccess: async (updated) => {
+        // The form fills from the list, so opening it again before the refresh must show this save.
+        queryClient.setQueryData<StaffAccount[]>(getListStaffAccountsQueryKey(), (accounts) =>
+          accounts?.map((account) => (account.id === updated.id ? updated : account)),
+        );
         if (staff.id === currentSession.id) {
           try {
             await queryClient.query({
               ...getGetStaffSessionQueryOptions(),
               staleTime: 0,
             });
-            await queryClient.invalidateQueries({ queryKey: getListStaffAccountsQueryKey() });
+            void queryClient.invalidateQueries({ queryKey: getListStaffAccountsQueryKey() });
             await router.invalidate();
             onOpenChange(false);
           } catch (error) {
@@ -433,7 +445,7 @@ function EditStaffSheet({
           }
           return;
         }
-        await queryClient.invalidateQueries({ queryKey: getListStaffAccountsQueryKey() });
+        void queryClient.invalidateQueries({ queryKey: getListStaffAccountsQueryKey() });
         onOpenChange(false);
       },
       onError: (error) => {
@@ -449,8 +461,8 @@ function EditStaffSheet({
 
   const resetMutation = useResetStaffPassword({
     mutation: {
-      onSuccess: async (_updated, variables) => {
-        await queryClient.invalidateQueries({ queryKey: getListStaffAccountsQueryKey() });
+      onSuccess: (_updated, variables) => {
+        void queryClient.invalidateQueries({ queryKey: getListStaffAccountsQueryKey() });
         if (openAccountIdRef.current === variables.id) {
           setSavedTemporaryPassword(variables.data.temporaryPassword);
           resetForm.reset({ temporaryPassword: "" });
@@ -469,8 +481,8 @@ function EditStaffSheet({
 
   const deactivateMutation = useDeactivateStaffAccount({
     mutation: {
-      onSuccess: async () => {
-        await queryClient.invalidateQueries({ queryKey: getListStaffAccountsQueryKey() });
+      onSuccess: () => {
+        void queryClient.invalidateQueries({ queryKey: getListStaffAccountsQueryKey() });
         setConfirmDeactivateOpen(false);
         onOpenChange(false);
       },
@@ -509,9 +521,28 @@ function EditStaffSheet({
     });
   });
 
+  const handleOpenChange = (nextOpen: boolean, eventDetails?: { cancel: () => void }) => {
+    if (!nextOpen && isPending) {
+      eventDetails?.cancel();
+      return;
+    }
+    onOpenChange(nextOpen);
+  };
+
+  const handleDeactivateDialogOpenChange = (
+    nextOpen: boolean,
+    eventDetails?: { cancel: () => void },
+  ) => {
+    if (!nextOpen && deactivateMutation.isPending) {
+      eventDetails?.cancel();
+      return;
+    }
+    setConfirmDeactivateOpen(nextOpen);
+  };
+
   return (
     <>
-      <Sheet open={open} onOpenChange={onOpenChange}>
+      <Sheet open={open} onOpenChange={handleOpenChange}>
         <SheetContent side="right">
           <SheetHeader>
             <SheetTitle>Edit {staff.fullName}</SheetTitle>
@@ -751,7 +782,7 @@ function EditStaffSheet({
         </SheetContent>
       </Sheet>
 
-      <Dialog open={confirmDeactivateOpen} onOpenChange={setConfirmDeactivateOpen}>
+      <Dialog open={confirmDeactivateOpen} onOpenChange={handleDeactivateDialogOpenChange}>
         <DialogContent role="alertdialog">
           <DialogHeader>
             <DialogTitle>Deactivate {staff.fullName}?</DialogTitle>
@@ -767,7 +798,13 @@ function EditStaffSheet({
             </li>
           </ul>
           <DialogFooter>
-            <DialogClose render={<Button type="button" variant="secondary" />}>Cancel</DialogClose>
+            <DialogClose
+              render={
+                <Button type="button" variant="secondary" disabled={deactivateMutation.isPending} />
+              }
+            >
+              Cancel
+            </DialogClose>
             <Button
               type="button"
               variant="danger"
