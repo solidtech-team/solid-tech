@@ -19,17 +19,32 @@ public class TestDatabase {
     /** Name of the system property that picks the database. */
     public static final String PROPERTY = "test.db";
 
+    // One container for the whole run, shared by every Spring context; only the chosen one starts.
+    // stop() does nothing: a context that closes, or fails to start, would stop the database for
+    // the classes after it. Testcontainers removes the container when the run ends.
+    private static final PostgreSQLContainer POSTGRES =
+            new PostgreSQLContainer("postgres:18.7") {
+                @Override
+                public void stop() {}
+            };
+
+    private static final OracleContainer ORACLE =
+            new OracleContainer("gvenzl/oracle-free:23.26.4-slim-faststart") {
+                @Override
+                public void stop() {}
+            };
+
     @Bean
     @ServiceConnection
     @ConditionalOnProperty(name = PROPERTY, havingValue = "postgres", matchIfMissing = true)
     PostgreSQLContainer postgresContainer() {
-        return new PostgreSQLContainer("postgres:18.7");
+        return POSTGRES;
     }
 
     @Bean
     @ServiceConnection
     @ConditionalOnProperty(name = PROPERTY, havingValue = "oracle")
     OracleContainer oracleContainer() {
-        return new OracleContainer("gvenzl/oracle-free:23.26.4-slim-faststart");
+        return ORACLE;
     }
 }
