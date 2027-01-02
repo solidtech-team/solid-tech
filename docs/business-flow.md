@@ -293,6 +293,8 @@ An order can be paid in several parts, in USD or KHR, and its payment status fol
 - Riel become dollars at the order's rate, rounded to the nearest cent. Example: 61,700 riel at 4100 is $15.05.
 - More than what is left is refused; the only extra allowed is the suggested riel's rounding up. For cash, staff record what they keep, not the note the customer hands over.
 - Less than what is left is a part payment, and the rest stays owed, even a few cents. Example: $15.05 paid with 61,500 riel leaves $0.05.
+- **Confirm needs full payment, or pay on delivery agreed.** A part payment keeps the items held, but the order can't be confirmed yet.
+- **Complete is refused while money is left to pay,** and the message says how much. For Grab pay on delivery, staff record the payment when it arrives, then complete the order.
 - The system can't check ABA. Before recording an ABA payment, staff check that the money is in the account, not only the customer's screenshot.
 - A recorded payment is never edited or deleted. A mistake is corrected with a refund.
 - A cancelled order shows its payments but not an amount left to pay. An expired order still shows it, because it can be reactivated.
