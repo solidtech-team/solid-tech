@@ -25,7 +25,6 @@ import {
 import { ErrorSummary, type ErrorSummaryItem } from "@solid-tech/ui/components/error-summary";
 import { Field, FieldDescription, FieldError, FieldLabel } from "@solid-tech/ui/components/field";
 import { Input } from "@solid-tech/ui/components/input";
-import { toastNotice } from "@solid-tech/ui/components/sonner";
 import { useQueryClient } from "@tanstack/react-query";
 import { useEffect, useRef, useState } from "react";
 import { Controller, useForm } from "react-hook-form";
@@ -75,12 +74,15 @@ export function RecordPaymentDialog({
   order,
   onOpenChange,
   onSaved,
+  onPaymentsChanged,
   returnFocusTo,
 }: {
   open: boolean;
   order: OrderPayments;
   onOpenChange: (open: boolean) => void;
   onSaved: (order: OrderPayments) => void;
+  /** Nothing was saved and the order's payments are new: the message goes beside their list. */
+  onPaymentsChanged: (notice: ProblemNotice) => void;
   returnFocusTo: () => HTMLElement | null;
 }) {
   const queryClient = useQueryClient();
@@ -124,6 +126,7 @@ export function RecordPaymentDialog({
           mutation={recordPaymentMutation}
           onClose={() => onOpenChange(false)}
           onSaved={onSaved}
+          onPaymentsChanged={onPaymentsChanged}
         />
       </DialogContent>
     </Dialog>
@@ -135,11 +138,13 @@ function PaymentForm({
   mutation,
   onClose,
   onSaved,
+  onPaymentsChanged,
 }: {
   order: OrderPayments;
   mutation: RecordPaymentMutation;
   onClose: () => void;
   onSaved: (order: OrderPayments) => void;
+  onPaymentsChanged: (notice: ProblemNotice) => void;
 }) {
   const queryClient = useQueryClient();
   // What was left when the person opened the form, and it never changes here. Were a refresh
@@ -182,9 +187,7 @@ function PaymentForm({
 
   const handleError = (error: unknown) => {
     if (isPaymentsChanged(error)) {
-      onClose();
-      // Stays until it is closed: missed, the same money could be recorded a second time.
-      toastNotice(problemNotice(error), { duration: Infinity, closeButton: true });
+      onPaymentsChanged(problemNotice(error, "form"));
       return;
     }
     const fields = applyFieldErrors(error, form.setError);
@@ -194,15 +197,19 @@ function PaymentForm({
   };
 
   const isPending = mutation.isPending;
-  const submitForm = form.handleSubmit((values) => {
-    // Asked here and not with `isPending`: a second press can come before the screen shows the first.
-    if (queryClient.isMutating({ mutationKey: getRecordPaymentMutationKey() }) > 0) return;
-    setSummary({});
-    mutation.mutate(
-      { orderId: order.orderId, data: { ...values, leftToPaySeen: seen.USD } },
-      { onSuccess: onSaved, onError: handleError },
-    );
-  });
+  const submitForm = form.handleSubmit(
+    (values) => {
+      // Asked here and not with `isPending`: a second press can come before the screen shows the first.
+      if (queryClient.isMutating({ mutationKey: getRecordPaymentMutationKey() }) > 0) return;
+      setSummary({});
+      mutation.mutate(
+        { orderId: order.orderId, data: { ...values, leftToPaySeen: seen.USD } },
+        { onSuccess: onSaved, onError: handleError },
+      );
+    },
+    // A wrong amount is a new try too, so the last answer's message goes.
+    () => setSummary({}),
+  );
 
   return (
     <form

@@ -1,7 +1,8 @@
-import type { OrderPayments, Payment } from "@solid-tech/api-client";
+import type { OrderPayments, Payment, ProblemNotice } from "@solid-tech/api-client";
 import { Badge } from "@solid-tech/ui/components/badge";
 import { Button } from "@solid-tech/ui/components/button";
 import { Card, CardFooter, CardHeader } from "@solid-tech/ui/components/card";
+import { ErrorSummary } from "@solid-tech/ui/components/error-summary";
 import { Price } from "@solid-tech/ui/components/price";
 import { PlusIcon } from "lucide-react";
 import { useRef, useState } from "react";
@@ -16,11 +17,25 @@ export function PaymentsCard({ order }: { order: OrderPayments }) {
   const { label, tone } = paymentStatuses[order.paymentStatus];
   const [isRecording, setIsRecording] = useState(false);
   const [savedMessage, setSavedMessage] = useState("");
+  // A refused payment that may already be in the list, until the form is opened again.
+  const [changedNotice, setChangedNotice] = useState<ProblemNotice>();
+  const noticeRef = useRef<HTMLDivElement>(null);
   const titleRef = useRef<HTMLHeadingElement>(null);
   const recordRef = useRef<HTMLButtonElement>(null);
   // A cancelled order never collects the rest, but an expired one can be reactivated.
   const showsLeftToPay = order.orderStatus !== "cancelled";
   const hasLeftToPay = showsLeftToPay && order.leftToPayKhr !== "0";
+
+  const openForm = () => {
+    setSavedMessage("");
+    setChangedNotice(undefined);
+    setIsRecording(true);
+  };
+
+  const handlePaymentsChanged = (notice: ProblemNotice) => {
+    setIsRecording(false);
+    setChangedNotice(notice);
+  };
 
   const handleSaved = (saved: OrderPayments) => {
     setIsRecording(false);
@@ -44,9 +59,24 @@ export function PaymentsCard({ order }: { order: OrderPayments }) {
         order={order}
         onOpenChange={setIsRecording}
         onSaved={handleSaved}
-        // The button is gone once the order is paid.
-        returnFocusTo={() => recordRef.current ?? titleRef.current}
+        onPaymentsChanged={handlePaymentsChanged}
+        // The message first, so it isn't missed. The button is gone once the order is paid.
+        returnFocusTo={() => noticeRef.current ?? recordRef.current ?? titleRef.current}
       />
+      {changedNotice && (
+        <div
+          ref={noticeRef}
+          tabIndex={-1}
+          role="group"
+          aria-label={changedNotice.title}
+          // The closing dialog gives it the focus without scrolling to it.
+          onFocus={({ currentTarget }) => currentTarget.scrollIntoView({ block: "nearest" })}
+          // The scroll margin keeps it clear of the phone's tab bar.
+          className="m-4 scroll-my-16 rounded-lg focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus-ring md:m-5"
+        >
+          <ErrorSummary notice={changedNotice} />
+        </div>
+      )}
       {order.items.length > 0 ? (
         <ul className="divide-y divide-line">
           {order.items.map((payment) => (
@@ -76,12 +106,7 @@ export function PaymentsCard({ order }: { order: OrderPayments }) {
       </div>
       {order.acceptsPayments && (
         <CardFooter className="px-4 md:px-5">
-          <Button
-            ref={recordRef}
-            variant="secondary"
-            className="max-md:w-full"
-            onClick={() => setIsRecording(true)}
-          >
+          <Button ref={recordRef} variant="secondary" className="max-md:w-full" onClick={openForm}>
             <PlusIcon strokeWidth={2} aria-hidden="true" data-icon="inline-start" />
             Record payment
           </Button>

@@ -254,8 +254,57 @@ describe("RecordPaymentDialog", () => {
     await waitUntilClosed();
     await waitForText(page, "Partly paid");
     expect(payments(page)).toHaveLength(1);
-    await waitForText(document.body, "The payments changed in the meantime.");
-    expect(document.querySelector("[data-sonner-toast] [data-close-button]")).not.toBeNull();
+
+    const message = page.querySelector<HTMLElement>("[data-slot=error-summary]")!;
+    expect(message.textContent).toContain("The payments changed in the meantime.");
+    expect(message.compareDocumentPosition(page.querySelector("li")!)).toBe(
+      Node.DOCUMENT_POSITION_FOLLOWING,
+    );
+    await act(() => vi.waitFor(() => expect(document.activeElement).toContain(message)));
+    expect(document.querySelector("[data-sonner-toast]")).toBeNull();
+  });
+
+  test("the PAYMENTS_CHANGED message goes when the form opens again, or on another order", async () => {
+    let current = unpaid;
+    const { page, router, queryClient } = await openDialog(
+      () => {
+        current = partlyPaid;
+        return problem(409, "PAYMENTS_CHANGED");
+      },
+      () => current,
+    );
+    const message = () => page.querySelector("[data-slot=error-summary]");
+    await save();
+    await waitUntilClosed();
+    expect(message()).not.toBeNull();
+
+    await act(async () => findButton(page, "Record payment")!.click());
+    await waitForText(document.body, "KHQR scans");
+    expect(message()).toBeNull();
+
+    await save();
+    await waitUntilClosed();
+    expect(message()).not.toBeNull();
+    current = { ...unpaid, orderId: 43, orderCode: "ST-261202-0043" };
+    queryClient.setQueryData(getGetOrderPaymentsQueryKey(43), current);
+    await act(() => router.navigate({ to: "/orders/$orderId", params: { orderId: "43" } }));
+    await waitForText(page, "ST-261202-0043");
+    expect(message()).toBeNull();
+  });
+
+  test("a wrong amount clears the message of the payment refused before it", async () => {
+    await openDialog(() => problem(409, "PAYMENT_AMOUNT_INVALID"));
+    await press("KHR");
+    await typeAmount("100.50");
+    await save();
+    await waitForText(dialog(), "That riel amount can't be recorded.");
+
+    await press("USD");
+    await typeAmount("0");
+    await save();
+
+    await waitForText(dialog(), "Enter an amount above 0.");
+    expect(dialog().textContent).not.toContain("That riel amount can't be recorded.");
   });
 
   test("a payment that arrives behind the open form doesn't change what it was opened for", async () => {

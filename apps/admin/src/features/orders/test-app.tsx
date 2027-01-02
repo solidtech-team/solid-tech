@@ -112,7 +112,7 @@ export async function openOrder(
       </QueryClientProvider>,
     );
   });
-  return { page: container.querySelector("main")!, asked, queryClient };
+  return { page: container.querySelector("main")!, asked, queryClient, router };
 }
 
 export const waitForText = (page: HTMLElement, text: string) =>
