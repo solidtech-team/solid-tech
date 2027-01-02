@@ -44,6 +44,8 @@ class StaffSessionApiTest {
 
     @BeforeEach
     void createStaff() {
+        // Other test classes leave sessions behind, and these tests count them.
+        jdbc.sql("delete from spring_session").update();
         insertStaff("Chanthy Admin", "chanthy", ADMIN_PASSWORD, "admin", true);
         insertStaff("Sophea Chan", "sophea", EMPLOYEE_PASSWORD, "employee", true);
         insertStaff("Dara Former", "dara", EMPLOYEE_PASSWORD, "employee", false);

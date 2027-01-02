@@ -51,7 +51,9 @@ class CategoryApiTest {
 - Every admin-only endpoint: one test that an employee gets 403, one that an admin succeeds.
 - Races the guide cares about (the last unit sold twice, the same `Idempotency-Key` twice) get a
   test that runs the two requests at once (see the slug race in `CategoryApiTest`).
-- Each new Spring context starts another database container. Don't add
+- Every Spring context in a run shares one database container, so rows one class leaves behind are
+  there for the next. A new context still costs start-up time and keeps 10 connections open: there
+  are six today, with room on Oracle for about four more. Don't add
   `@SpringBootTest(properties = ...)`, `@MockitoBean` or `@DirtiesContext` unless the test can't
   work without it, and say why in a comment (see `CsrfCookieFlowTest`).
 
