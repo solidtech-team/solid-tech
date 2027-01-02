@@ -111,8 +111,9 @@ public class OrderService {
     }
 
     /**
-     * Locks an order that is about to get a payment, so its payments are saved in turn, or refuses
-     * when its status takes none (business-flow, Payments and currency).
+     * Locks an order that is about to get a payment, so its payments are saved in turn, and keeps
+     * its items held from now on. Refuses when its status takes no payment or its hold has ended
+     * (business-flow, Payments and currency, Reservations and overselling).
      */
     @Transactional(propagation = Propagation.MANDATORY)
     public OrderForPayments lockForPayment(Long orderId) {
@@ -126,6 +127,10 @@ public class OrderService {
                     HttpStatus.CONFLICT,
                     "ORDER_NOT_PAYABLE",
                     "Order " + orderId + " is " + order.getStatus());
+        }
+        // A confirmed order has taken its stock, so it holds nothing any more.
+        if (order.getStatus() != OrderStatus.confirmed) {
+            reservationService.keepUntilHandled(orderId);
         }
         return toOrderForPayments(order);
     }

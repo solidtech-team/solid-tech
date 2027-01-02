@@ -3,6 +3,7 @@ package com.solidtech.api.payments;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.assertj.core.api.Assertions.within;
+import static org.awaitility.Awaitility.await;
 import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.csrf;
 
 import com.solidtech.api.TestDatabase;
@@ -11,6 +12,8 @@ import com.solidtech.api.catalog.ProductService;
 import com.solidtech.api.catalog.ProductService.OptionInput;
 import com.solidtech.api.catalog.ProductService.VariantInput;
 import com.solidtech.api.catalog.ProductService.VariantOptionSelectionInput;
+import com.solidtech.api.inventory.ReservationService;
+import com.solidtech.api.orders.OrderService;
 import jakarta.servlet.http.Cookie;
 import java.math.BigDecimal;
 import java.sql.Timestamp;
@@ -85,12 +88,15 @@ class RecordPaymentApiTest {
     @Autowired PasswordEncoder passwordEncoder;
     @Autowired CategoryService categoryService;
     @Autowired ProductService productService;
+    @Autowired ReservationService reservationService;
+    @Autowired OrderService orderService;
 
     private long employeeId;
     private Cookie employeeSession;
     private Cookie adminSession;
     private long variantId;
     private String exchangeRateBefore;
+    private int orderCount;
 
     @BeforeEach
     void setUp() {
@@ -534,6 +540,107 @@ class RecordPaymentApiTest {
                 .isAfter(Timestamp.from(Instant.parse("2026-01-01T00:00:00Z")));
     }
 
+    @Test
+    void ordersWithAPaymentStayHeldAfterTheirOldEndTimeAndTheOthersExpire() {
+        long pending = insertOrder("pending", "15.05");
+        long acknowledged = insertOrder("acknowledged", "15.05");
+        long unpaid = insertOrder("pending", "15.05");
+        setHoldEnd(Instant.now().plusSeconds(5), pending, acknowledged, unpaid);
+        assertThat(record(pending, "cash", "USD", "5.00", "15.05")).hasStatus(HttpStatus.CREATED);
+        assertThat(record(acknowledged, "aba", "KHR", "4100", "15.05"))
+                .hasStatus(HttpStatus.CREATED);
+
+        await().atMost(30, TimeUnit.SECONDS)
+                .until(() -> reservationService.orderIdsWithEndedHolds().contains(unpaid));
+        expireEndedOrders();
+
+        assertThat(saved(pending)).isEqualTo(new Saved(1, 1, "pending", "partially_paid", null));
+        assertThat(saved(acknowledged))
+                .isEqualTo(new Saved(1, 1, "acknowledged", "partially_paid", null));
+        assertThat(saved(unpaid).status()).isEqualTo("expired");
+        assertThat(mvc.get().uri("/api/v1/staff/stock/{id}", variantId).cookie(employeeSession))
+                .hasStatusOk()
+                .bodyJson()
+                .isLenientlyEqualTo(
+                        """
+                        {"onHand": 5, "reserved": 2, "available": 3}
+                        """);
+        assertThat(record(pending, "cash", "USD", "10.05", "10.05"))
+                .hasStatus(HttpStatus.CREATED)
+                .bodyJson()
+                .extractingPath("$.paymentStatus")
+                .isEqualTo("paid");
+    }
+
+    @Test
+    void aPaymentAfterTheHoldEndedIsRefusedUntilTheOrderIsReactivated() {
+        long orderId = insertOrder("pending", "15.05");
+        setHoldEnd(Instant.now().minusSeconds(1), orderId);
+
+        // The job that marks the order expired hasn't run.
+        assertRefused(orderId, "USD", "15.05", "15.05", "ORDER_HOLD_ENDED");
+
+        expireEndedOrders();
+        assertRefused(orderId, "USD", "15.05", "15.05", "ORDER_HOLD_ENDED");
+
+        assertThat(
+                        mvc.post()
+                                .uri("/api/v1/staff/orders/{id}/reactivate", orderId)
+                                .cookie(employeeSession)
+                                .with(csrf()))
+                .hasStatus(HttpStatus.NO_CONTENT);
+        assertThat(record(orderId, "aba", "USD", "15.05", "15.05")).hasStatus(HttpStatus.CREATED);
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"pending", "acknowledged"})
+    void anOpenOrderThatHoldsNothingTakesNoPayment(String status) {
+        long orderId = insertOrder(status, "15.05");
+        jdbc.sql("update stock_reservations set status = 'released'").update();
+
+        assertRefused(orderId, "USD", "15.05", "15.05", "ORDER_HOLD_ENDED");
+    }
+
+    @Test
+    void aRefusedPaymentLeavesTheEndOfTheHoldAsItWas() {
+        long orderId = insertOrder("pending", "15.05");
+        Instant end = holdEnd(orderId);
+
+        assertRefused(orderId, "USD", "15.06", "15.05", "PAYMENT_ABOVE_LEFT_TO_PAY");
+
+        assertThat(holdEnd(orderId)).isEqualTo(end);
+    }
+
+    @Test
+    void aPaymentThatWaitsForTheVariantUntilTheHoldHasEndedIsRefused() throws Exception {
+        long orderId = insertOrder("pending", "15.05");
+
+        try (ExecutorService pool = Executors.newSingleThreadExecutor()) {
+            Future<MvcTestResult> answer =
+                    new TransactionTemplate(transactionManager)
+                            .execute(transaction -> {
+                                jdbc.sql(
+                                                "select id from product_variants where id = :id for update")
+                                        .param("id", variantId)
+                                        .query(Long.class)
+                                        .single();
+                                Future<MvcTestResult> started =
+                                        pool.submit(() ->
+                                                record(orderId, "aba", "USD", "15.05", "15.05"));
+                                // Only the variant is locked here, so that is what it waits for.
+                                assertThatThrownBy(() -> started.get(1, TimeUnit.SECONDS))
+                                        .isInstanceOf(TimeoutException.class);
+                                // The hold ends now, while the payment waits.
+                                setHoldEnd(Instant.now(), orderId);
+                                return started;
+                            });
+            assertProblem(
+                    answer.get(30, TimeUnit.SECONDS), HttpStatus.CONFLICT, "ORDER_HOLD_ENDED");
+        }
+
+        assertThat(saved(orderId)).isEqualTo(new Saved(0, 0, "pending", "unpaid", null));
+    }
+
     private void assertRefused(
             long orderId, String currency, String amount, String leftToPaySeen, String code) {
         Saved before = saved(orderId);
@@ -641,6 +748,26 @@ class RecordPaymentApiTest {
                 .list();
     }
 
+    /** What the job does every minute; its schedule is off in tests. */
+    private void expireEndedOrders() {
+        reservationService.orderIdsWithEndedHolds().forEach(orderService::expire);
+    }
+
+    private void setHoldEnd(Instant end, Long... orderIds) {
+        jdbc.sql("update stock_reservations set expires_at = :end where order_id in (:orderIds)")
+                .param("end", Timestamp.from(end))
+                .param("orderIds", List.of(orderIds))
+                .update();
+    }
+
+    private Instant holdEnd(long orderId) {
+        return jdbc.sql("select expires_at from stock_reservations where order_id = :orderId")
+                .param("orderId", orderId)
+                .query(Timestamp.class)
+                .single()
+                .toInstant();
+    }
+
     private void setExchangeRateSetting(String value) {
         jdbc.sql("update settings set value = :value where key = 'exchange_rate'")
                 .param("value", value)
@@ -706,13 +833,14 @@ class RecordPaymentApiTest {
         jdbc.sql(
                         """
                         insert into orders (order_code, channel, status, business_date, total, exchange_rate)
-                        values ('ST-270102-0001', 'website', :status, :businessDate, :total, 4100)
+                        values (:orderCode, 'website', :status, :businessDate, :total, 4100)
                         """)
+                .param("orderCode", "ST-270102-%04d".formatted(++orderCount))
                 .param("status", status)
                 .param("businessDate", LocalDate.of(2027, 1, 2))
                 .param("total", new BigDecimal(total))
                 .update();
-        long orderId = jdbc.sql("select id from orders").query(Long.class).single();
+        long orderId = jdbc.sql("select max(id) from orders").query(Long.class).single();
         if (status.equals("pending") || status.equals("acknowledged")) {
             insertHeldLine(orderId, total);
         }
@@ -736,7 +864,9 @@ class RecordPaymentApiTest {
                             (order_id, order_item_id, variant_id, quantity, status, expires_at)
                         select order_id, id, variant_id, quantity, 'active', :expiresAt
                         from order_items
+                        where order_id = :orderId
                         """)
+                .param("orderId", orderId)
                 .param("expiresAt", Timestamp.from(Instant.now().plusSeconds(3600)))
                 .update();
     }

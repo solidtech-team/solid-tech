@@ -29,6 +29,9 @@ public class ReservationService {
     /** One order line to hold units for. */
     public record HoldLine(Long orderItemId, Long variantId, int quantity) {}
 
+    /** The end time of a hold that runs until staff confirm or cancel the order. */
+    private static final Instant UNTIL_HANDLED = Instant.parse("9999-12-31T00:00:00Z");
+
     private final StockReservationRepository repository;
     private final VariantStockService variantStockService;
     private final ProductService productService;
@@ -83,6 +86,27 @@ public class ReservationService {
                                         line.quantity(),
                                         expiresAt))
                         .toList());
+    }
+
+    /**
+     * Keeps the units of an order that gets a payment held until staff confirm or cancel it, or
+     * refuses when its hold has ended, because the units may be promised to someone else by then
+     * (business-flow, Reservations and overselling). The caller locks the order first and saves the
+     * payment in the same transaction.
+     */
+    @Transactional(propagation = Propagation.MANDATORY)
+    public void keepUntilHandled(Long orderId) {
+        repository.findActiveVariantIds(orderId).forEach(variantStockService::lockOnHand);
+        // Read after the locks: while this waited, the hold may have ended and another order may
+        // have taken the units. The database's own time won't do, because PostgreSQL's stands still
+        // from the start of the transaction.
+        Instant now = clock.instant();
+        if (repository.moveEndOfRunningHolds(orderId, now, UNTIL_HANDLED) == 0) {
+            throw new ApiException(
+                    HttpStatus.CONFLICT,
+                    "ORDER_HOLD_ENDED",
+                    "The hold of order " + orderId + " has ended");
+        }
     }
 
     /** The orders that still have an active reservation although its time has passed. */

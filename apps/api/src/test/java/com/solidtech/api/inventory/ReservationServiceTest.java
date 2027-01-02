@@ -2,6 +2,7 @@ package com.solidtech.api.inventory;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.awaitility.Awaitility.await;
 
 import com.solidtech.api.TestDatabase;
 import com.solidtech.api.catalog.CategoryService;
@@ -37,11 +38,16 @@ import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.TransactionDefinition;
 import org.springframework.transaction.support.TransactionTemplate;
 
-/** INV-3 (#59): holding an order's lines, which Reactivate uses and the website checkout will. */
+/**
+ * INV-3 (#59): holding an order's lines, which Reactivate uses and the website checkout will. PAY-1
+ * (#76): keeping them held once the order has a payment.
+ */
 @SpringBootTest
 @AutoConfigureMockMvc
 @Import(TestDatabase.class)
 class ReservationServiceTest {
+
+    private static final Instant UNTIL_HANDLED = Instant.parse("9999-12-31T00:00:00Z");
 
     @Autowired JdbcClient jdbc;
     @Autowired PlatformTransactionManager transactionManager;
@@ -165,11 +171,85 @@ class ReservationServiceTest {
         long orderId = insertOrder();
         List<HoldLine> lines = List.of(line(orderId, padId), line(orderId, mouseId));
 
+        assertWaitsForTheMouseBeforeThePad(() -> hold(orderId, lines));
+        assertThat(expiryTimes(orderId)).hasSize(2);
+
+        assertWaitsForTheMouseBeforeThePad(() -> keepUntilHandled(orderId));
+        assertThat(expiryTimes(orderId)).containsExactly(UNTIL_HANDLED, UNTIL_HANDLED);
+    }
+
+    @Test
+    void keepingAnOrderKeepsEveryLineAndNoOtherOrder() {
+        long orderId = insertOrder();
+        hold(orderId, List.of(line(orderId, mouseId), line(orderId, padId)));
+        setOnHand(mouseId, 2);
+        long other = insertOrder();
+        hold(other, List.of(line(other, mouseId)));
+        List<Instant> otherBefore = expiryTimes(other);
+
+        keepUntilHandled(orderId);
+
+        assertThat(expiryTimes(orderId)).containsExactly(UNTIL_HANDLED, UNTIL_HANDLED);
+        assertThat(expiryTimes(other)).isEqualTo(otherBefore);
+    }
+
+    @Test
+    void anotherOrderCannotTakeAKeptUnitAfterItsOldEndTime() {
+        long kept = insertOrder();
+        long unpaid = insertOrder();
+        hold(kept, List.of(line(kept, mouseId)));
+        hold(unpaid, List.of(line(unpaid, padId)));
+        endEveryHoldAt(Instant.now().plusSeconds(3));
+        keepUntilHandled(kept);
+        long other = insertOrder();
+        HoldLine mouse = line(other, mouseId);
+        HoldLine pad = line(other, padId);
+
+        awaitEndOfHold(unpaid);
+
+        assertUnavailable(() -> hold(other, List.of(mouse)), mouseId);
+        // The same end time without a payment: that unit is free.
+        hold(other, List.of(pad));
+    }
+
+    @Test
+    void anOrderThatWantsAUnitWaitsForThePaymentThatKeepsIt() throws Exception {
+        long kept = insertOrder();
+        long unpaid = insertOrder();
+        hold(kept, List.of(line(kept, mouseId)));
+        hold(unpaid, List.of(line(unpaid, padId)));
+        long other = insertOrder();
+        List<HoldLine> lines = List.of(line(other, mouseId));
+        endEveryHoldAt(Instant.now().plusSeconds(3));
+
         try (ExecutorService pool = Executors.newSingleThreadExecutor()) {
             Future<?> holding =
                     transaction.execute(status -> {
+                        reservationService.keepUntilHandled(kept);
+                        // The old end time passes before the payment is saved.
+                        awaitEndOfHold(unpaid);
+                        Future<?> started = pool.submit(() -> hold(other, lines));
+                        assertThatThrownBy(() -> started.get(1, TimeUnit.SECONDS))
+                                .isInstanceOf(TimeoutException.class);
+                        return started;
+                    });
+            assertThatThrownBy(() -> holding.get(10, TimeUnit.SECONDS))
+                    .cause()
+                    .isInstanceOfSatisfying(
+                            ApiException.class,
+                            ex -> assertThat(ex.getCode()).isEqualTo("ITEMS_UNAVAILABLE"));
+        }
+
+        assertThat(expiryTimes(kept)).containsExactly(UNTIL_HANDLED);
+        assertThat(expiryTimes(other)).isEmpty();
+    }
+
+    private void assertWaitsForTheMouseBeforeThePad(Runnable action) throws Exception {
+        try (ExecutorService pool = Executors.newSingleThreadExecutor()) {
+            Future<?> running =
+                    transaction.execute(status -> {
                         lock(mouseId, "for update");
-                        Future<?> started = pool.submit(() -> hold(orderId, lines));
+                        Future<?> started = pool.submit(action);
                         // It can't finish while the mouse is locked, however long we wait.
                         assertThatThrownBy(() -> started.get(1, TimeUnit.SECONDS))
                                 .isInstanceOf(TimeoutException.class);
@@ -177,10 +257,21 @@ class ReservationServiceTest {
                         lock(padId, "for update nowait");
                         return started;
                     });
-            holding.get(10, TimeUnit.SECONDS);
+            running.get(10, TimeUnit.SECONDS);
         }
+    }
 
-        assertThat(expiryTimes(orderId)).hasSize(2);
+    private void keepUntilHandled(long orderId) {
+        transaction.executeWithoutResult(status -> reservationService.keepUntilHandled(orderId));
+    }
+
+    /**
+     * Waits until the database says that the hold of an order without a payment has ended.
+     * Awaitility asks from its own thread, so outside any transaction of the test.
+     */
+    private void awaitEndOfHold(long orderId) {
+        await().atMost(30, TimeUnit.SECONDS)
+                .until(() -> reservationService.orderIdsWithEndedHolds().contains(orderId));
     }
 
     private void hold(long orderId, List<HoldLine> lines) {
@@ -226,8 +317,12 @@ class ReservationServiceTest {
     }
 
     private void endEveryHold() {
+        endEveryHoldAt(Instant.now().minusSeconds(60));
+    }
+
+    private void endEveryHoldAt(Instant end) {
         jdbc.sql("update stock_reservations set expires_at = :expiresAt")
-                .param("expiresAt", Timestamp.from(Instant.now().minusSeconds(60)))
+                .param("expiresAt", Timestamp.from(end))
                 .update();
     }
 
