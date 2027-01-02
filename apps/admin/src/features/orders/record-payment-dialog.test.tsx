@@ -260,7 +260,13 @@ describe("RecordPaymentDialog", () => {
     expect(message.compareDocumentPosition(page.querySelector("li")!)).toBe(
       Node.DOCUMENT_POSITION_FOLLOWING,
     );
-    await act(() => vi.waitFor(() => expect(document.activeElement).toContain(message)));
+    await act(() =>
+      vi.waitFor(() =>
+        expect(document.activeElement?.getAttribute("aria-label")).toBe(
+          "The payments changed in the meantime.",
+        ),
+      ),
+    );
     expect(document.querySelector("[data-sonner-toast]")).toBeNull();
   });
 
