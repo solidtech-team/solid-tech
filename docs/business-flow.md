@@ -278,7 +278,7 @@ An order can be paid in several parts, in USD or KHR, and its payment status fol
 
 - **Methods:** cash and ABA (customers scan our KHQR with any bank's app, but the money lands in our ABA account), plus `exchange_credit` (the value of a returned unit used toward a new order). No ACLEDA or Wing.
 - **Split payments:** one order can have many `payments` rows. `payment_status` follows from them: unpaid → partially_paid → paid, and after refunds partially_refunded or refunded.
-- **Currency:** each payment stores the amount in the currency paid, the exchange rate used and the USD value. The rate is a setting (usually 4100 KHR per USD), and each order also records the rate at the time it was made.
+- **Currency:** each payment stores the amount in the currency paid, the exchange rate used and the USD value. The rate is a setting (usually 4100 KHR per USD). Each order saves the rate at the time it was made, and its payments use that saved rate, so a customer who pays the riel we quoted has paid in full even when the setting changed in between. Example: $15.05 quoted at 4100 is 61,800 riel, and stays 61,800 riel when the setting becomes 4050.
 - **Refunds** are a payment row with `type = refund` and a positive amount.
 - **Pay on delivery** is allowed only for Grab methods. The customer scans our KHQR when the driver arrives; the driver never handles cash.
 
@@ -585,7 +585,7 @@ Staff accounts and store-wide settings are managed by admins in the admin app.
 
 | Key | Today's value | Used for |
 | --- | --- | --- |
-| `exchange_rate` | 4100 | KHR per USD on new orders and payments |
+| `exchange_rate` | 4100 | KHR per USD on new orders; an order's payments use the rate saved on the order |
 | `reservation_minutes` | 30 | How long a website order holds stock |
 | `acknowledged_hold_until` | 19:30 | Hold end after staff acknowledge |
 | `business_day_cutoff` | 19:30 | When delivery orders roll to the next day |
@@ -594,7 +594,7 @@ Staff accounts and store-wide settings are managed by admins in the admin app.
 | `exchange_fee` | 2.00 | USD fee charged on a change-of-mind exchange |
 | `low_stock_threshold` | 3 | Available stock at or below this is "low", unless the product sets its own number |
 
-**Exchange rate limits (decided):** `exchange_rate` must be a whole number from 3,500 to 4,500; anything else is refused, with no way to confirm past it. The riel has stayed inside these limits every month since 1998, and new orders and payments use the rate at once, so a typing mistake must not be saved. Example: `41` typed for `4100` would ask 410 riel for a $10 sale. If the riel ever leaves these limits, they are changed in the code.
+**Exchange rate limits (decided):** `exchange_rate` must be a whole number from 3,500 to 4,500; anything else is refused, with no way to confirm past it. The riel has stayed inside these limits every month since 1998, and new orders use the rate at once, so a typing mistake must not be saved. Example: `41` typed for `4100` would ask 410 riel for a $10 sale. If the riel ever leaves these limits, they are changed in the code.
 
 **Audit log** (`order_events`): every change to an order (created, acknowledged, item added, discount applied, cancelled, released…) is saved with who, when and the before/after values.
 
@@ -637,7 +637,6 @@ Staff accounts and store-wide settings are managed by admins in the admin app.
 | `order_deliveries`: add `expected_delivered_at` (nullable; staff-entered for pickup); `address` nullable (pickup); CHECKs | ORD-6 #69 |
 | `delivery_status`: keep `waiting`, `handed_to_courier`, `delivered`, `returned`; remove `failed`. `order_deliveries`: add `delivered_source` (`auto`, `courier_cost`, `staff`), required once delivered; index for the hourly job | ORD-8 #71 |
 | `orders`: keep `discount_total`; add `discount_percent` (nullable), `discount_reason`, `discount_decided_by` (an admin, FK to `staff`), with a CHECK that a discount has both. `order_items`: keep `discount_amount` (bundle lines only); remove `discount_reason` and `discount_approved_by`. No discount-requests table | ORD-10 #73 |
-| `payment_method`: keep `cash`, `aba`, `exchange_credit`; remove `acleda`, `wing`, `khqr`, `other`, `warranty_credit`. `payments`: CHECKs | PAY-1 #76 |
 | `products`: add `low_stock_threshold` | RCV-7 #129 |
 | `products`: add `best_seller_pick` (`pin` or `hide`) and `best_seller_picked_at`, with their CHECKs | STF-10 #171 |
 | Add `home_highlight` (one row at most) | STF-11 #172 |

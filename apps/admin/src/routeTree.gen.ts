@@ -16,7 +16,6 @@ import { Route as AppIndexRouteImport } from './routes/_app/index'
 import { Route as AppCustomersRouteImport } from './routes/_app/customers'
 import { Route as AppDesignSystemRouteImport } from './routes/_app/design-system'
 import { Route as AppForwardersRouteImport } from './routes/_app/forwarders'
-import { Route as AppOrdersRouteImport } from './routes/_app/orders'
 import { Route as AppPosRouteImport } from './routes/_app/pos'
 import { Route as AppReceiptsRouteImport } from './routes/_app/receipts'
 import { Route as AppReportsRouteImport } from './routes/_app/reports'
@@ -25,6 +24,8 @@ import { Route as AppSettingsRouteImport } from './routes/_app/settings'
 import { Route as AppStaffRouteImport } from './routes/_app/staff'
 import { Route as AppBuyingIndexRouteImport } from './routes/_app/buying/index'
 import { Route as AppBuyingTopUpsRouteImport } from './routes/_app/buying/top-ups'
+import { Route as AppOrdersIndexRouteImport } from './routes/_app/orders/index'
+import { Route as AppOrdersOrderIdRouteImport } from './routes/_app/orders/$orderId'
 import { Route as AppProductsIndexRouteImport } from './routes/_app/products/index'
 import { Route as AppProductsCategoriesRouteImport } from './routes/_app/products/categories'
 import { Route as AppProductsNewRouteImport } from './routes/_app/products/new'
@@ -73,11 +74,6 @@ const AppForwardersRoute = AppForwardersRouteImport.update({
   path: '/forwarders',
   getParentRoute: () => AppRoute,
 } as any)
-const AppOrdersRoute = AppOrdersRouteImport.update({
-  id: '/orders',
-  path: '/orders',
-  getParentRoute: () => AppRoute,
-} as any)
 const AppPosRoute = AppPosRouteImport.update({
   id: '/pos',
   path: '/pos',
@@ -116,6 +112,16 @@ const AppBuyingIndexRoute = AppBuyingIndexRouteImport.update({
 const AppBuyingTopUpsRoute = AppBuyingTopUpsRouteImport.update({
   id: '/buying/top-ups',
   path: '/buying/top-ups',
+  getParentRoute: () => AppRoute,
+} as any)
+const AppOrdersIndexRoute = AppOrdersIndexRouteImport.update({
+  id: '/orders/',
+  path: '/orders/',
+  getParentRoute: () => AppRoute,
+} as any)
+const AppOrdersOrderIdRoute = AppOrdersOrderIdRouteImport.update({
+  id: '/orders/$orderId',
+  path: '/orders/$orderId',
   getParentRoute: () => AppRoute,
 } as any)
 const AppProductsIndexRoute = AppProductsIndexRouteImport.update({
@@ -191,7 +197,6 @@ export interface FileRoutesByFullPath {
   '/customers': typeof AppCustomersRoute
   '/design-system': typeof AppDesignSystemRoute
   '/forwarders': typeof AppForwardersRoute
-  '/orders': typeof AppOrdersRoute
   '/pos': typeof AppPosRoute
   '/receipts': typeof AppReceiptsRoute
   '/reports': typeof AppReportsRoute
@@ -199,11 +204,13 @@ export interface FileRoutesByFullPath {
   '/settings': typeof AppSettingsRoute
   '/staff': typeof AppStaffRoute
   '/buying/top-ups': typeof AppBuyingTopUpsRoute
+  '/orders/$orderId': typeof AppOrdersOrderIdRoute
   '/products/categories': typeof AppProductsCategoriesRoute
   '/products/new': typeof AppProductsNewRoute
   '/stock/$variantId': typeof AppStockVariantIdRoute
   '/stock/manual-changes': typeof AppStockManualChangesRoute
   '/buying/': typeof AppBuyingIndexRoute
+  '/orders/': typeof AppOrdersIndexRoute
   '/products/': typeof AppProductsIndexRoute
   '/stock/': typeof AppStockIndexRoute
   '/buying/batches/$batchId': typeof AppBuyingBatchesBatchIdRoute
@@ -220,7 +227,6 @@ export interface FileRoutesByTo {
   '/customers': typeof AppCustomersRoute
   '/design-system': typeof AppDesignSystemRoute
   '/forwarders': typeof AppForwardersRoute
-  '/orders': typeof AppOrdersRoute
   '/pos': typeof AppPosRoute
   '/receipts': typeof AppReceiptsRoute
   '/reports': typeof AppReportsRoute
@@ -229,11 +235,13 @@ export interface FileRoutesByTo {
   '/staff': typeof AppStaffRoute
   '/': typeof AppIndexRoute
   '/buying/top-ups': typeof AppBuyingTopUpsRoute
+  '/orders/$orderId': typeof AppOrdersOrderIdRoute
   '/products/categories': typeof AppProductsCategoriesRoute
   '/products/new': typeof AppProductsNewRoute
   '/stock/$variantId': typeof AppStockVariantIdRoute
   '/stock/manual-changes': typeof AppStockManualChangesRoute
   '/buying': typeof AppBuyingIndexRoute
+  '/orders': typeof AppOrdersIndexRoute
   '/products': typeof AppProductsIndexRoute
   '/stock': typeof AppStockIndexRoute
   '/buying/batches/$batchId': typeof AppBuyingBatchesBatchIdRoute
@@ -252,7 +260,6 @@ export interface FileRoutesById {
   '/_app/customers': typeof AppCustomersRoute
   '/_app/design-system': typeof AppDesignSystemRoute
   '/_app/forwarders': typeof AppForwardersRoute
-  '/_app/orders': typeof AppOrdersRoute
   '/_app/pos': typeof AppPosRoute
   '/_app/receipts': typeof AppReceiptsRoute
   '/_app/reports': typeof AppReportsRoute
@@ -261,11 +268,13 @@ export interface FileRoutesById {
   '/_app/staff': typeof AppStaffRoute
   '/_app/': typeof AppIndexRoute
   '/_app/buying/top-ups': typeof AppBuyingTopUpsRoute
+  '/_app/orders/$orderId': typeof AppOrdersOrderIdRoute
   '/_app/products/categories': typeof AppProductsCategoriesRoute
   '/_app/products/new': typeof AppProductsNewRoute
   '/_app/stock/$variantId': typeof AppStockVariantIdRoute
   '/_app/stock/manual-changes': typeof AppStockManualChangesRoute
   '/_app/buying/': typeof AppBuyingIndexRoute
+  '/_app/orders/': typeof AppOrdersIndexRoute
   '/_app/products/': typeof AppProductsIndexRoute
   '/_app/stock/': typeof AppStockIndexRoute
   '/_app/buying/batches/$batchId': typeof AppBuyingBatchesBatchIdRoute
@@ -285,7 +294,6 @@ export interface FileRouteTypes {
     | '/customers'
     | '/design-system'
     | '/forwarders'
-    | '/orders'
     | '/pos'
     | '/receipts'
     | '/reports'
@@ -293,11 +301,13 @@ export interface FileRouteTypes {
     | '/settings'
     | '/staff'
     | '/buying/top-ups'
+    | '/orders/$orderId'
     | '/products/categories'
     | '/products/new'
     | '/stock/$variantId'
     | '/stock/manual-changes'
     | '/buying/'
+    | '/orders/'
     | '/products/'
     | '/stock/'
     | '/buying/batches/$batchId'
@@ -314,7 +324,6 @@ export interface FileRouteTypes {
     | '/customers'
     | '/design-system'
     | '/forwarders'
-    | '/orders'
     | '/pos'
     | '/receipts'
     | '/reports'
@@ -323,11 +332,13 @@ export interface FileRouteTypes {
     | '/staff'
     | '/'
     | '/buying/top-ups'
+    | '/orders/$orderId'
     | '/products/categories'
     | '/products/new'
     | '/stock/$variantId'
     | '/stock/manual-changes'
     | '/buying'
+    | '/orders'
     | '/products'
     | '/stock'
     | '/buying/batches/$batchId'
@@ -345,7 +356,6 @@ export interface FileRouteTypes {
     | '/_app/customers'
     | '/_app/design-system'
     | '/_app/forwarders'
-    | '/_app/orders'
     | '/_app/pos'
     | '/_app/receipts'
     | '/_app/reports'
@@ -354,11 +364,13 @@ export interface FileRouteTypes {
     | '/_app/staff'
     | '/_app/'
     | '/_app/buying/top-ups'
+    | '/_app/orders/$orderId'
     | '/_app/products/categories'
     | '/_app/products/new'
     | '/_app/stock/$variantId'
     | '/_app/stock/manual-changes'
     | '/_app/buying/'
+    | '/_app/orders/'
     | '/_app/products/'
     | '/_app/stock/'
     | '/_app/buying/batches/$batchId'
@@ -427,13 +439,6 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AppForwardersRouteImport
       parentRoute: typeof AppRoute
     }
-    '/_app/orders': {
-      id: '/_app/orders'
-      path: '/orders'
-      fullPath: '/orders'
-      preLoaderRoute: typeof AppOrdersRouteImport
-      parentRoute: typeof AppRoute
-    }
     '/_app/pos': {
       id: '/_app/pos'
       path: '/pos'
@@ -488,6 +493,20 @@ declare module '@tanstack/react-router' {
       path: '/buying/top-ups'
       fullPath: '/buying/top-ups'
       preLoaderRoute: typeof AppBuyingTopUpsRouteImport
+      parentRoute: typeof AppRoute
+    }
+    '/_app/orders/': {
+      id: '/_app/orders/'
+      path: '/orders'
+      fullPath: '/orders/'
+      preLoaderRoute: typeof AppOrdersIndexRouteImport
+      parentRoute: typeof AppRoute
+    }
+    '/_app/orders/$orderId': {
+      id: '/_app/orders/$orderId'
+      path: '/orders/$orderId'
+      fullPath: '/orders/$orderId'
+      preLoaderRoute: typeof AppOrdersOrderIdRouteImport
       parentRoute: typeof AppRoute
     }
     '/_app/products/': {
@@ -588,7 +607,6 @@ interface AppRouteChildren {
   AppCustomersRoute: typeof AppCustomersRoute
   AppDesignSystemRoute: typeof AppDesignSystemRoute
   AppForwardersRoute: typeof AppForwardersRoute
-  AppOrdersRoute: typeof AppOrdersRoute
   AppPosRoute: typeof AppPosRoute
   AppReceiptsRoute: typeof AppReceiptsRoute
   AppReportsRoute: typeof AppReportsRoute
@@ -597,11 +615,13 @@ interface AppRouteChildren {
   AppStaffRoute: typeof AppStaffRoute
   AppIndexRoute: typeof AppIndexRoute
   AppBuyingTopUpsRoute: typeof AppBuyingTopUpsRoute
+  AppOrdersOrderIdRoute: typeof AppOrdersOrderIdRoute
   AppProductsCategoriesRoute: typeof AppProductsCategoriesRoute
   AppProductsNewRoute: typeof AppProductsNewRoute
   AppStockVariantIdRoute: typeof AppStockVariantIdRoute
   AppStockManualChangesRoute: typeof AppStockManualChangesRoute
   AppBuyingIndexRoute: typeof AppBuyingIndexRoute
+  AppOrdersIndexRoute: typeof AppOrdersIndexRoute
   AppProductsIndexRoute: typeof AppProductsIndexRoute
   AppStockIndexRoute: typeof AppStockIndexRoute
   AppBuyingBatchesBatchIdRoute: typeof AppBuyingBatchesBatchIdRoute
@@ -617,7 +637,6 @@ const AppRouteChildren: AppRouteChildren = {
   AppCustomersRoute: AppCustomersRoute,
   AppDesignSystemRoute: AppDesignSystemRoute,
   AppForwardersRoute: AppForwardersRoute,
-  AppOrdersRoute: AppOrdersRoute,
   AppPosRoute: AppPosRoute,
   AppReceiptsRoute: AppReceiptsRoute,
   AppReportsRoute: AppReportsRoute,
@@ -626,11 +645,13 @@ const AppRouteChildren: AppRouteChildren = {
   AppStaffRoute: AppStaffRoute,
   AppIndexRoute: AppIndexRoute,
   AppBuyingTopUpsRoute: AppBuyingTopUpsRoute,
+  AppOrdersOrderIdRoute: AppOrdersOrderIdRoute,
   AppProductsCategoriesRoute: AppProductsCategoriesRoute,
   AppProductsNewRoute: AppProductsNewRoute,
   AppStockVariantIdRoute: AppStockVariantIdRoute,
   AppStockManualChangesRoute: AppStockManualChangesRoute,
   AppBuyingIndexRoute: AppBuyingIndexRoute,
+  AppOrdersIndexRoute: AppOrdersIndexRoute,
   AppProductsIndexRoute: AppProductsIndexRoute,
   AppStockIndexRoute: AppStockIndexRoute,
   AppBuyingBatchesBatchIdRoute: AppBuyingBatchesBatchIdRoute,

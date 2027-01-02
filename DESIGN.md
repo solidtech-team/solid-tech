@@ -726,9 +726,9 @@ components in `packages/ui`.
 - **Badge.** One to three words of state; the word carries the meaning, the colour repeats it.
   A 6px dot in the text colour leads, except for `neutral` labels marked plain and for `deal`.
   Tones: `success` (In stock, Paid, Completed, Arrived, Costed, Matched, Current), `warning`
-  (3 left, Low stock, Waiting for payment, Needs costs, Partly paid), `danger` (Out of stock,
-  Cancelled, Failed, Expired), `brand` (Reserved, Acknowledged, Ordered, Sent, On the way),
-  `neutral` (Archived, Pickup, Collecting, Not matched, Not current, Admin, Employee), `deal` (Bundle deal, Set
+  (3 left, Low stock, Pending, Waiting for payment, Needs costs, Partly paid), `danger` (Out of stock,
+  Cancelled, Failed, Expired), `brand` (Reserved, Acknowledged, Confirmed, Ordered, Sent, On the way),
+  `neutral` (Unpaid, Archived, Pickup, Collecting, Not matched, Not current, Admin, Employee), `deal` (Bundle deal, Set
   price: only for a deal the API reports, never urgency). A status not listed here: ask before
   picking a tone.
 - **Receiving statuses** (admin only, except On the way): a China order is Ordered, Arrived or

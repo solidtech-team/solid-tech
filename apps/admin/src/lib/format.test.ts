@@ -1,5 +1,5 @@
 import { describe, expect, test } from "vite-plus/test";
-import { formatCount, formatUsd } from "@/lib/format";
+import { formatCount, formatKhr, formatUsd } from "@/lib/format";
 
 describe("formatCount", () => {
   test.each([
@@ -17,4 +17,13 @@ describe("formatUsd", () => {
     ["1234.50", "$1,234.50"],
     ["12345678.99", "$12,345,678.99"],
   ])("%s is %s", (amount, shown) => expect(formatUsd(amount)).toBe(shown));
+});
+
+describe("formatKhr", () => {
+  test.each([
+    ["0", "0៛"],
+    ["100", "100៛"],
+    ["61800", "61,800៛"],
+    ["50617283500", "50,617,283,500៛"],
+  ])("%s is %s", (amount, shown) => expect(formatKhr(amount)).toBe(shown));
 });

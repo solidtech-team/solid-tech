@@ -477,6 +477,40 @@ const batchDetail = {
   ],
 }
 
+const orderPayments = {
+  orderId: 1,
+  orderCode: "ST-261220-0042",
+  orderStatus: "acknowledged",
+  paymentStatus: "partially_paid",
+  total: "12345678.90",
+  paid: "2439033.34",
+  leftToPay: "9906645.56",
+  leftToPayKhr: "40617246800",
+  exchangeRate: 4100,
+  items: [
+    {
+      id: 1,
+      method: "cash",
+      currency: "KHR",
+      amount: "9999999999",
+      exchangeRate: 4100,
+      amountUsd: "2439024.39",
+      receivedByName: "Preah Sothearith Channarithvongsa Kim-Heng",
+      paidAt: at,
+    },
+    {
+      id: 2,
+      method: "exchange_credit",
+      currency: "USD",
+      amount: "8.95",
+      exchangeRate: 4100,
+      amountUsd: "8.95",
+      receivedByName: null,
+      paidAt: at,
+    },
+  ],
+}
+
 const storeSettings = [
   ["exchange_rate", "4100", 1, "Preah Sothearith Channarithvongsa Kim-Heng"],
   ["reservation_minutes", "30", 1, "Chanthy Admin"],
@@ -529,6 +563,7 @@ export function answer(path, as, method = "GET") {
     [/^\/api\/v1\/staff\/forwarders$/, () => forwarders],
     [/^\/api\/v1\/staff\/batches$/, () => batches],
     [/^\/api\/v1\/staff\/batches\/\d+$/, () => batchDetail],
+    [/^\/api\/v1\/staff\/orders\/\d+\/payments$/, () => orderPayments],
     [/^\/api\/v1\/staff\/settings$/, () => storeSettings],
   ]
   const body = routes.find(([pattern]) => pattern.test(path))?.[1]()

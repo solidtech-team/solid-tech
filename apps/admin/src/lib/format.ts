@@ -16,3 +16,8 @@ export function formatCny(amount: string): string {
   const [yuan, fen] = amount.split(".");
   return `¥${withCommas(yuan)}${fen ? `.${fen}` : ""}`;
 }
+
+/** The API's whole riel as shown on screen: "61800" -> "61,800៛". Never a number. */
+export function formatKhr(amount: string): string {
+  return `${withCommas(amount)}៛`;
+}

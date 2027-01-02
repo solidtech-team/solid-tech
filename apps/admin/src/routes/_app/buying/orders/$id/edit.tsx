@@ -1,6 +1,6 @@
 import { createFileRoute } from "@tanstack/react-router";
 import { ChinaOrderEditPage } from "@/features/receiving/china-order-form-page";
-import { parsePositiveIntId } from "@/features/receiving/china-order-labels";
+import { parsePositiveIntId } from "@/lib/route-params";
 
 // Thin route: the screen itself lives in src/features/receiving/.
 export const Route = createFileRoute("/_app/buying/orders/$id/edit")({
