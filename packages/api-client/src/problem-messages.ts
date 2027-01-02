@@ -290,6 +290,26 @@ export const problemMessages: Record<string, Message> = {
     title: "Prices have changed since this order.",
     description: "It's more than 2 days old, so enter a new order at today's prices.",
   },
+  ORDER_NOT_PAYABLE: {
+    title: "This order doesn't take payments any more.",
+    description: "It was completed or cancelled, so nothing was saved.",
+  },
+  ORDER_HOLD_ENDED: {
+    title: "This order's hold has ended.",
+    description: "Reactivate the order first, then record the payment.",
+  },
+  PAYMENTS_CHANGED: {
+    title: "The payments changed in the meantime.",
+    description: "Yours may already be in the list. Check it before you record another.",
+  },
+  PAYMENT_AMOUNT_INVALID: {
+    title: "That riel amount can't be recorded.",
+    description: "Enter whole riel, worth at least one cent.",
+  },
+  PAYMENT_ABOVE_LEFT_TO_PAY: {
+    title: "That's more than is left to pay.",
+    description: "Enter what is left, or less. For cash, record what you keep.",
+  },
   INTERNAL_ERROR: unexpected,
 };
 

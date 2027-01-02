@@ -170,6 +170,7 @@ A website order holds its items for 30 minutes, so nobody else can buy the same 
 - **One phone number can hold only so much.** All the `pending` website orders of one phone number together can hold at most **3 units of one variant** and **10 units in total**. Units inside a bundle count too. A checkout that goes over either limit is refused and nothing is reserved; the cart stays as it is, and the customer is told the limits and offered a button to message us on Telegram. Orders that staff have acknowledged no longer count, and neither do expired ones. Orders that staff enter have no limit.
 - **Staff can cancel a fake order at once.** Cancelling a `pending` order releases its reservations, so the stock is available again without waiting for the hold to end.
 - **An order with a payment doesn't expire.** Once a payment is recorded, even part of the total, the order's items stay held until staff confirm the order, or cancel it and refund the customer.
+- **A payment after the hold has ended is refused,** because the items may already be promised to someone else. Staff reactivate the order first, which checks the stock, then record the payment.
 - **Online reservations win over walk-ins.** If the last unit is reserved, the POS can't sell it.
 - The employee can **ask to release** a reservation for a walk-in customer, the same way as a discount: they tap **Ask to release**, the bot posts the order code and item to the admin group, an admin replies in the chat, and the employee releases it, picking the admin who decided and a reason. The reservation becomes `released`.
 - A release works only on a `pending` or `acknowledged` order with no payment recorded. The bot's message shows the order's status and how long its hold has left, so the admin can judge.
@@ -285,6 +286,16 @@ An order can be paid in several parts, in USD or KHR, and its payment status fol
 **Example:** total $15.00. The customer pays 41,000 KHR in cash (= $10.00 at 4100) and $5.00 by ABA, so the order is paid.
 
 **Decided:** the system suggests the KHR amount rounded **up** to the nearest 100 riel. Staff can change it to what the customer actually paid, because it sometimes depends on the situation.
+
+**Decided (recording a payment):**
+
+- Any staff member records a payment on a `pending`, `acknowledged` or `confirmed` order. It never changes the order's own status: confirming is a separate step.
+- Riel become dollars at the order's rate, rounded to the nearest cent. Example: 61,700 riel at 4100 is $15.05.
+- More than what is left is refused; the only extra allowed is the suggested riel's rounding up. For cash, staff record what they keep, not the note the customer hands over.
+- Less than what is left is a part payment, and the rest stays owed, even a few cents. Example: $15.05 paid with 61,500 riel leaves $0.05.
+- The system can't check ABA. Before recording an ABA payment, staff check that the money is in the account, not only the customer's screenshot.
+- A recorded payment is never edited or deleted. A mistake is corrected with a refund.
+- A cancelled order shows its payments but not an amount left to pay. An expired order still shows it, because it can be reactivated.
 
 ## Delivery — owners: Koemseng (delivery methods), Sothcheat (order delivery)
 

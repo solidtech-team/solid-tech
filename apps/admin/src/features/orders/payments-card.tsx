@@ -1,20 +1,52 @@
 import type { OrderPayments, Payment } from "@solid-tech/api-client";
 import { Badge } from "@solid-tech/ui/components/badge";
-import { Card, CardHeader } from "@solid-tech/ui/components/card";
+import { Button } from "@solid-tech/ui/components/button";
+import { Card, CardFooter, CardHeader } from "@solid-tech/ui/components/card";
 import { Price } from "@solid-tech/ui/components/price";
+import { PlusIcon } from "lucide-react";
+import { useRef, useState } from "react";
+import { LeftToPay } from "@/features/orders/left-to-pay";
 import { paymentMethods, paymentStatuses } from "@/features/orders/order-labels";
+import { RecordPaymentDialog } from "@/features/orders/record-payment-dialog";
 import { formatCount, formatKhr, formatUsd } from "@/lib/format";
 import { formatShopDateTime } from "@/lib/phnom-penh-time";
 
 /** An order's payments, oldest first, then what is paid and what is left. */
 export function PaymentsCard({ order }: { order: OrderPayments }) {
   const { label, tone } = paymentStatuses[order.paymentStatus];
+  const [isRecording, setIsRecording] = useState(false);
+  const [savedMessage, setSavedMessage] = useState("");
+  const titleRef = useRef<HTMLHeadingElement>(null);
+  const recordRef = useRef<HTMLButtonElement>(null);
+  // A cancelled order never collects the rest, but an expired one can be reactivated.
+  const showsLeftToPay = order.orderStatus !== "cancelled";
+  const hasLeftToPay = showsLeftToPay && order.leftToPayKhr !== "0";
+
+  const handleSaved = (saved: OrderPayments) => {
+    setIsRecording(false);
+    setSavedMessage(`Payment saved. ${formatUsd(saved.leftToPay)} left to pay.`);
+  };
+
   return (
     <Card>
       <CardHeader className="flex items-center justify-between border-b border-line px-4 md:px-5">
-        <h2 className="type-section-title text-ink">Payments</h2>
+        <h2 ref={titleRef} tabIndex={-1} className="type-section-title text-ink outline-none">
+          Payments
+        </h2>
         <Badge tone={tone}>{label}</Badge>
       </CardHeader>
+      <p role="status" className="sr-only">
+        {savedMessage}
+      </p>
+      {/* Outside `acceptsPayments`: a reload that turns it off must not take the message away. */}
+      <RecordPaymentDialog
+        open={isRecording}
+        order={order}
+        onOpenChange={setIsRecording}
+        onSaved={handleSaved}
+        // The button is gone once the order is paid.
+        returnFocusTo={() => recordRef.current ?? titleRef.current}
+      />
       {order.items.length > 0 ? (
         <ul className="divide-y divide-line">
           {order.items.map((payment) => (
@@ -32,30 +64,37 @@ export function PaymentsCard({ order }: { order: OrderPayments }) {
               <Price size="table" amount={formatUsd(order.paid)} />
             </dd>
           </div>
-          <div className="flex items-baseline justify-between gap-6">
-            <dt className="type-section-title">Left to pay</dt>
-            <dd>
-              <Price size="large" amount={formatUsd(order.leftToPay)} />
-            </dd>
-          </div>
-          {hasLeftToPay(order) && (
-            <div className="flex items-baseline justify-between gap-6 text-ink-muted">
-              <dt className="type-body-sm">In KHR</dt>
-              <dd className="type-khr-lg">{formatKhr(order.leftToPayKhr)}</dd>
-            </div>
+          {showsLeftToPay && (
+            <LeftToPay leftToPay={order.leftToPay} leftToPayKhr={order.leftToPayKhr} />
           )}
         </dl>
-        {hasLeftToPay(order) && (
+        {hasLeftToPay && (
           <p className="type-caption text-pretty text-ink-muted md:text-right">
             At {formatCount(order.exchangeRate)} riel per dollar, the rate when the order was saved
           </p>
         )}
       </div>
+      {order.acceptsPayments && (
+        <CardFooter className="px-4 md:px-5">
+          <Button
+            ref={recordRef}
+            variant="secondary"
+            className="max-md:w-full"
+            onClick={() => setIsRecording(true)}
+          >
+            <PlusIcon strokeWidth={2} aria-hidden="true" data-icon="inline-start" />
+            Record payment
+          </Button>
+        </CardFooter>
+      )}
+      {order.orderStatus === "expired" && hasLeftToPay && (
+        <CardFooter className="justify-start px-4 md:px-5">
+          The hold has ended. Reactivate the order first, then record the payment.
+        </CardFooter>
+      )}
     </Card>
   );
 }
-
-const hasLeftToPay = (order: OrderPayments) => order.leftToPayKhr !== "0";
 
 function PaymentRow({ payment }: { payment: Payment }) {
   return (

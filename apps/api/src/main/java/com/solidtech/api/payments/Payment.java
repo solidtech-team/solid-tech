@@ -56,6 +56,25 @@ class Payment {
 
     protected Payment() {}
 
+    Payment(
+            Long orderId,
+            PaymentMethod method,
+            PaymentCurrency currency,
+            BigDecimal amount,
+            BigDecimal exchangeRate,
+            BigDecimal amountUsd,
+            Long receivedBy,
+            Instant paidAt) {
+        this.orderId = orderId;
+        this.method = method;
+        this.currency = currency;
+        this.amount = amount;
+        this.exchangeRate = exchangeRate;
+        this.amountUsd = amountUsd;
+        this.receivedBy = receivedBy;
+        this.paidAt = paidAt;
+    }
+
     Long getId() {
         return id;
     }

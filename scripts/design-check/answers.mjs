@@ -487,6 +487,7 @@ const orderPayments = {
   leftToPay: "9906645.56",
   leftToPayKhr: "40617246800",
   exchangeRate: 4100,
+  acceptsPayments: true,
   items: [
     {
       id: 1,

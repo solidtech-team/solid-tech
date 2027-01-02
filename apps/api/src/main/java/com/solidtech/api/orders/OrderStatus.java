@@ -7,5 +7,10 @@ public enum OrderStatus {
     confirmed,
     completed,
     cancelled,
-    expired
+    expired;
+
+    /** An expired order takes one again once it is reactivated. */
+    public boolean takesPayments() {
+        return this == pending || this == acknowledged || this == confirmed;
+    }
 }

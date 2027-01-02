@@ -66,6 +66,10 @@ class Order {
         return paymentStatus;
     }
 
+    void setPaymentStatus(PaymentStatus paymentStatus) {
+        this.paymentStatus = paymentStatus;
+    }
+
     BigDecimal getTotal() {
         return total;
     }

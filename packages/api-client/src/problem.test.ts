@@ -388,6 +388,31 @@ describe("problemNotice", () => {
       title: "Prices have changed since this order.",
       description: "It's more than 2 days old, so enter a new order at today's prices.",
     });
+    expect(problemNotice(problem("ORDER_NOT_PAYABLE", 409))).toEqual({
+      kind: "problem",
+      title: "This order doesn't take payments any more.",
+      description: "It was completed or cancelled, so nothing was saved.",
+    });
+    expect(problemNotice(problem("ORDER_HOLD_ENDED", 409))).toEqual({
+      kind: "problem",
+      title: "This order's hold has ended.",
+      description: "Reactivate the order first, then record the payment.",
+    });
+    expect(problemNotice(problem("PAYMENTS_CHANGED", 409))).toEqual({
+      kind: "problem",
+      title: "The payments changed in the meantime.",
+      description: "Yours may already be in the list. Check it before you record another.",
+    });
+    expect(problemNotice(problem("PAYMENT_AMOUNT_INVALID", 409))).toEqual({
+      kind: "problem",
+      title: "That riel amount can't be recorded.",
+      description: "Enter whole riel, worth at least one cent.",
+    });
+    expect(problemNotice(problem("PAYMENT_ABOVE_LEFT_TO_PAY", 409))).toEqual({
+      kind: "problem",
+      title: "That's more than is left to pay.",
+      description: "Enter what is left, or less. For cash, record what you keep.",
+    });
   });
 
   it("never shows the server's detail", () => {

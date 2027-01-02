@@ -615,7 +615,7 @@ Table stock_reservations {
   variant_id         bigint             [not null, ref: > product_variants.id]
   quantity           int                [not null]
   status             reservation_status [not null, default: 'active']
-  expires_at         timestamptz        [not null, note: 'Counts as held only while > now()']
+  expires_at         timestamptz        [not null, note: 'Counts as held only while > now(). 9999-12-31 once the order has a payment: held until staff confirm or cancel it']
   released_by        bigint             [ref: > staff.id, note: 'Staff member who clicked Release']
   release_decided_by bigint             [ref: > staff.id, note: 'Admin who decided in the Telegram chat']
   release_reason     varchar(200)
@@ -774,7 +774,7 @@ Table order_events {
   id         bigint      [pk, increment]
   order_id   bigint      [not null, ref: > orders.id]
   staff_id   bigint      [ref: > staff.id, note: 'Null = system/customer']
-  event_type varchar(50) [not null, note: 'created, acknowledged, confirmed, completed, cancelled, item_released, discount_applied, returned_by_courier, reactivated...']
+  event_type varchar(50) [not null, note: 'created, acknowledged, confirmed, completed, cancelled, item_released, discount_applied, returned_by_courier, reactivated, payment_recorded...']
   details    jsonb       [note: 'Before/after values']
   created_at timestamptz [not null, default: `now()`]
   indexes {
