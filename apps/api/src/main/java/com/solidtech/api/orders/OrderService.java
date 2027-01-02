@@ -10,6 +10,7 @@ import java.util.List;
 import java.util.Map;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
 
 /** Public service for orders; other modules talk through this service only. */
@@ -21,9 +22,16 @@ public class OrderService {
             Long id,
             String orderCode,
             OrderStatus status,
-            PaymentStatus paymentStatus,
             BigDecimal total,
             BigDecimal exchangeRate) {}
+
+    /** A saved payment as the order's history shows it. */
+    public record RecordedPayment(
+            String method,
+            String currency,
+            BigDecimal amount,
+            BigDecimal exchangeRate,
+            BigDecimal amountUsd) {}
 
     /** An older order is reactivated only while the prices of its items are still the same. */
     private static final Duration PRICES_KEPT_FOR = Duration.ofDays(2);
@@ -98,14 +106,61 @@ public class OrderService {
 
     @Transactional(readOnly = true)
     public OrderForPayments findForPayments(Long orderId) {
+        return toOrderForPayments(
+                repository.findById(orderId).orElseThrow(() -> notFound(orderId)));
+    }
+
+    /**
+     * Locks an order that is about to get a payment, so its payments are saved in turn, and keeps
+     * its items held from now on. Refuses when its status takes no payment or its hold has ended
+     * (business-flow, Payments and currency, Reservations and overselling).
+     */
+    @Transactional(propagation = Propagation.MANDATORY)
+    public OrderForPayments lockForPayment(Long orderId) {
+        Order order = repository.findByIdForUpdate(orderId).orElseThrow(() -> notFound(orderId));
+        if (order.getStatus() == OrderStatus.expired) {
+            throw new ApiException(
+                    HttpStatus.CONFLICT, "ORDER_HOLD_ENDED", "Order " + orderId + " is expired");
+        }
+        if (!order.getStatus().takesPayments()) {
+            throw new ApiException(
+                    HttpStatus.CONFLICT,
+                    "ORDER_NOT_PAYABLE",
+                    "Order " + orderId + " is " + order.getStatus());
+        }
+        // A confirmed order has taken its stock, so it holds nothing any more.
+        if (order.getStatus() != OrderStatus.confirmed) {
+            reservationService.keepUntilHandled(orderId);
+        }
+        return toOrderForPayments(order);
+    }
+
+    /**
+     * Saves how much of the order is paid now and writes the payment to its history. The order's
+     * own status stays: confirming is a separate step. The caller got the order from {@link
+     * #lockForPayment} in the same transaction.
+     */
+    @Transactional(propagation = Propagation.MANDATORY)
+    public void paymentRecorded(
+            Long orderId, RecordedPayment payment, PaymentStatus after, Long staffId) {
         Order order = repository.findById(orderId).orElseThrow(() -> notFound(orderId));
-        return new OrderForPayments(
-                order.getId(),
-                order.getOrderCode(),
-                order.getStatus(),
-                order.getPaymentStatus(),
-                order.getTotal(),
-                order.getExchangeRate());
+        PaymentStatus before = order.getPaymentStatus();
+        order.setPaymentStatus(after);
+        eventRepository.save(
+                new OrderEvent(
+                        orderId,
+                        staffId,
+                        "payment_recorded",
+                        Map.of(
+                                "payment",
+                                Map.of(
+                                        "method", payment.method(),
+                                        "currency", payment.currency(),
+                                        "amount", payment.amount().toPlainString(),
+                                        "exchangeRate", payment.exchangeRate().intValueExact(),
+                                        "amountUsd", payment.amountUsd().toPlainString()),
+                                "paymentStatus",
+                                Map.of("before", before, "after", after))));
     }
 
     private static ApiException notFound(Long orderId) {
@@ -145,5 +200,14 @@ public class OrderService {
                         staffId,
                         eventType,
                         Map.of("status", Map.of("before", before, "after", after))));
+    }
+
+    private static OrderForPayments toOrderForPayments(Order order) {
+        return new OrderForPayments(
+                order.getId(),
+                order.getOrderCode(),
+                order.getStatus(),
+                order.getTotal(),
+                order.getExchangeRate());
     }
 }

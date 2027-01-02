@@ -2738,6 +2738,64 @@ paths:
             application/problem+json:
               schema:
                 $ref: "#/components/schemas/ProblemDetail"
+    post:
+      tags: [payments]
+      operationId: recordPayment
+      summary: Record a payment for an order
+      description: |
+        Saves money received by cash or ABA and works out the order's payment status. The USD value
+        uses the order's own exchange rate. Every staff member may do it. A payment can't be
+        edited or deleted.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/RecordPaymentRequest"
+      responses:
+        "201":
+          description: The payment is saved. Answers with the order's payments, the new one included.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/OrderPayments"
+        "400":
+          description: |
+            A field is missing, malformed or 0 (code VALIDATION_FAILED), or the method or
+            currency isn't one that can be recorded (code BAD_REQUEST).
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+        "401":
+          description: Not signed in.
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+        "403":
+          description: Missing or old CSRF token (code CSRF_TOKEN_INVALID).
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+        "404":
+          description: No such order (code NOT_FOUND).
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+        "409":
+          description: |
+            Nothing was saved. The order is completed or cancelled (code ORDER_NOT_PAYABLE); it is
+            expired or its hold has ended (code ORDER_HOLD_ENDED); what is left is no longer
+            leftToPaySeen (code PAYMENTS_CHANGED); the riel amount isn't whole or is worth less than
+            a cent (code PAYMENT_AMOUNT_INVALID); or it is more than leftToPay in dollars, or
+            leftToPayKhr in riel (code PAYMENT_ABOVE_LEFT_TO_PAY).
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
   /api/v1/staff/session:
     get:
       tags: [session]
@@ -4647,6 +4705,7 @@ components:
         - leftToPay
         - leftToPayKhr
         - exchangeRate
+        - acceptsPayments
         - items
       properties:
         orderId:
@@ -4672,6 +4731,11 @@ components:
           format: int32
           description: Riel per dollar when the order was made.
           examples: [4100]
+        acceptsPayments:
+          type: boolean
+          description: |
+            True when the order is pending, acknowledged or confirmed and something is left to
+            pay. Recording can still be refused, for example when the hold ended a moment ago.
         items:
           type: array
           description: Oldest first.
@@ -4707,6 +4771,28 @@ components:
         paidAt:
           type: string
           format: date-time
+    RecordPaymentMethod:
+      type: string
+      enum: [cash, aba]
+      description: The methods staff record by hand. Exchange credit comes from a return.
+    RecordPaymentRequest:
+      type: object
+      required: [method, currency, amount, leftToPaySeen]
+      properties:
+        method:
+          $ref: "#/components/schemas/RecordPaymentMethod"
+        currency:
+          $ref: "#/components/schemas/Currency"
+        amount:
+          type: string
+          pattern: "^\\d{1,10}(\\.\\d{1,2})?$"
+          description: What the customer paid, above 0, in that currency. Whole riel for KHR.
+          examples: ["41000"]
+        leftToPaySeen:
+          $ref: "#/components/schemas/Money"
+          description: |
+            The leftToPay the person saw when they opened the form. When it has changed since,
+            nothing is saved, so the same payment can't be recorded twice.
     StaffRole:
       type: string
       enum: [admin, employee]

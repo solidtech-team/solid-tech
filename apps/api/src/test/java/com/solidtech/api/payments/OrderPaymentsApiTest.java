@@ -68,9 +68,9 @@ class OrderPaymentsApiTest {
     }
 
     @ParameterizedTest
-    @CsvSource({"15.05, 61800", "10.00, 41000", "0.01, 100", "0.00, 0"})
+    @CsvSource({"15.05, 61800, true", "10.00, 41000, true", "0.01, 100, true", "0.00, 0, false"})
     void withoutPaymentsTheWholeTotalIsLeftAndItsRielIsRoundedUpToTheNext100(
-            String total, String leftToPayKhr) {
+            String total, String leftToPayKhr, boolean acceptsPayments) {
         long orderId = insertOrder("pending", "unpaid", total, "4100");
 
         assertThat(getPayments(orderId))
@@ -88,10 +88,11 @@ class OrderPaymentsApiTest {
                           "leftToPay": "%s",
                           "leftToPayKhr": "%s",
                           "exchangeRate": 4100,
+                          "acceptsPayments": %s,
                           "items": []
                         }
                         """
-                                .formatted(orderId, total, total, leftToPayKhr));
+                                .formatted(orderId, total, total, leftToPayKhr, acceptsPayments));
     }
 
     @Test
@@ -125,6 +126,7 @@ class OrderPaymentsApiTest {
                           "leftToPay": "0.00",
                           "leftToPayKhr": "0",
                           "exchangeRate": 4100,
+                          "acceptsPayments": false,
                           "items": [
                             {
                               "id": %d,
@@ -153,7 +155,7 @@ class OrderPaymentsApiTest {
     }
 
     @Test
-    void paymentsAreListedOldestFirstAndInTheOrderTheyWereSavedWithinOneMoment() {
+    void paymentsAreListedOldestFirst() {
         long orderId = insertOrder("pending", "partially_paid", "15.00", "4100");
         long last =
                 insertPayment(
@@ -176,6 +178,40 @@ class OrderPaymentsApiTest {
                 .extractingPath("$.items[*].id")
                 .asArray()
                 .containsExactly((int) first, (int) second, (int) last);
+    }
+
+    @ParameterizedTest
+    @CsvSource({
+        "pending, true",
+        "acknowledged, true",
+        "confirmed, true",
+        "completed, false",
+        "cancelled, false",
+        "expired, false"
+    })
+    void onlyAnOpenOrderAcceptsAPayment(String status, boolean acceptsPayments) {
+        long orderId = insertOrder(status, "unpaid", "15.05", "4100");
+
+        assertThat(getPayments(orderId))
+                .hasStatusOk()
+                .bodyJson()
+                .extractingPath("$.acceptsPayments")
+                .isEqualTo(acceptsPayments);
+    }
+
+    /** What a reader sees when a payment is saved between reading the order and its payments. */
+    @ParameterizedTest
+    @CsvSource({"5.00, partially_paid", "15.05, paid"})
+    void thePaymentStatusAgreesWithTheListedPaymentsAlthoughTheOrderWasReadBefore(
+            String amount, String paymentStatus) {
+        long orderId = insertOrder("pending", "unpaid", "15.05", "4100");
+        insertPayment(orderId, "aba", "USD", amount, "4100", amount, staffId, TEN);
+
+        assertThat(getPayments(orderId))
+                .hasStatusOk()
+                .bodyJson()
+                .extractingPath("$.paymentStatus")
+                .isEqualTo(paymentStatus);
     }
 
     @Test

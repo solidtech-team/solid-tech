@@ -52,7 +52,8 @@ export function OrderPage({ orderId }: { orderId: number }) {
           {order ? (
             <>
               <OrderHeader order={order} />
-              <PaymentsCard order={order} />
+              {/* One per order, so a message or an open form never follows to the next one. */}
+              <PaymentsCard key={order.orderId} order={order} />
             </>
           ) : (
             !orderQuery.isError && <OrderSkeleton />
