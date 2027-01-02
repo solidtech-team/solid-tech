@@ -59,7 +59,7 @@ const SETTING_META: Record<SettingKey, SettingMeta> = {
     label: "Exchange rate",
     beforeInput: "Convert USD to KHR at",
     afterInput: "riel per $1",
-    why: "Applies to new orders and payments. Old orders keep the rate they were created with.",
+    why: "Applies to new orders. Old orders and their payments keep the rate they were created with.",
     kind: "integer",
     min: 3_500,
     max: 4_500,

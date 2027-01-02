@@ -16,6 +16,15 @@ import org.springframework.transaction.annotation.Transactional;
 @Service
 public class OrderService {
 
+    /** What the payments module needs to know about an order. */
+    public record OrderForPayments(
+            Long id,
+            String orderCode,
+            OrderStatus status,
+            PaymentStatus paymentStatus,
+            BigDecimal total,
+            BigDecimal exchangeRate) {}
+
     /** An older order is reactivated only while the prices of its items are still the same. */
     private static final Duration PRICES_KEPT_FOR = Duration.ofDays(2);
 
@@ -67,14 +76,7 @@ public class OrderService {
      */
     @Transactional
     public void reactivate(Long orderId, Long staffId) {
-        Order order =
-                repository
-                        .findByIdForUpdate(orderId)
-                        .orElseThrow(() ->
-                                new ApiException(
-                                        HttpStatus.NOT_FOUND,
-                                        "NOT_FOUND",
-                                        "Order " + orderId + " not found"));
+        Order order = repository.findByIdForUpdate(orderId).orElseThrow(() -> notFound(orderId));
         if (order.getStatus() != OrderStatus.expired) {
             throw new ApiException(
                     HttpStatus.CONFLICT,
@@ -92,6 +94,23 @@ public class OrderService {
         // After the hold, which locks the variants: their prices can't change any more.
         requireUnchangedPrices(order, items);
         changeStatus(order, OrderStatus.pending, "reactivated", staffId);
+    }
+
+    @Transactional(readOnly = true)
+    public OrderForPayments findForPayments(Long orderId) {
+        Order order = repository.findById(orderId).orElseThrow(() -> notFound(orderId));
+        return new OrderForPayments(
+                order.getId(),
+                order.getOrderCode(),
+                order.getStatus(),
+                order.getPaymentStatus(),
+                order.getTotal(),
+                order.getExchangeRate());
+    }
+
+    private static ApiException notFound(Long orderId) {
+        return new ApiException(
+                HttpStatus.NOT_FOUND, "NOT_FOUND", "Order " + orderId + " not found");
     }
 
     private void requireUnchangedPrices(Order order, List<OrderItem> items) {

@@ -44,6 +44,8 @@ tags:
     description: Stock on hand, reserved and available for each variant (never cost or price)
   - name: orders
     description: Website, Telegram and walk-in orders
+  - name: payments
+    description: What customers paid for an order, in dollars or riel, and what is left to pay
   - name: settings
     description: Store-wide rules and settings (admin only)
 paths:
@@ -2705,6 +2707,37 @@ paths:
             application/problem+json:
               schema:
                 $ref: "#/components/schemas/ProblemDetail"
+  /api/v1/staff/orders/{orderId}/payments:
+    parameters:
+      - name: orderId
+        in: path
+        required: true
+        schema:
+          type: integer
+          format: int64
+    get:
+      tags: [payments]
+      operationId: getOrderPayments
+      summary: Get an order's payments and what is left to pay
+      responses:
+        "200":
+          description: The order's total, its payments and what is left to pay.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/OrderPayments"
+        "401":
+          description: Not signed in.
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+        "404":
+          description: No such order (code NOT_FOUND).
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
   /api/v1/staff/session:
     get:
       tags: [session]
@@ -4579,6 +4612,101 @@ components:
           description: Required when options are provided; one entry per option combination, each with its own price.
           items:
             $ref: "#/components/schemas/ProductVariantInput"
+    OrderStatus:
+      type: string
+      enum: [pending, acknowledged, confirmed, completed, cancelled, expired]
+      description: Where an order is in its life.
+    PaymentStatus:
+      type: string
+      enum: [unpaid, partially_paid, paid]
+      description: How much of an order is paid. Separate from the order's status.
+    PaymentMethod:
+      type: string
+      enum: [cash, aba, exchange_credit]
+      description: How the customer paid. A KHQR scan from any bank app is aba.
+    Currency:
+      type: string
+      enum: [USD, KHR]
+    Khr:
+      type: string
+      pattern: "^\\d{1,12}$"
+      description: Non-negative riel amount in whole riel, e.g. "61800".
+      examples: ["61800"]
+    OrderPayments:
+      type: object
+      description: |
+        An order's payments and what is left to pay. Riel use the order's own exchange rate, the
+        one the customer was quoted, so a later change of the setting never changes what they owe.
+      required:
+        - orderId
+        - orderCode
+        - orderStatus
+        - paymentStatus
+        - total
+        - paid
+        - leftToPay
+        - leftToPayKhr
+        - exchangeRate
+        - items
+      properties:
+        orderId:
+          type: integer
+          format: int64
+        orderCode:
+          type: string
+          examples: [ST-261015-0042]
+        orderStatus:
+          $ref: "#/components/schemas/OrderStatus"
+        paymentStatus:
+          $ref: "#/components/schemas/PaymentStatus"
+        total:
+          $ref: "#/components/schemas/Money"
+        paid:
+          $ref: "#/components/schemas/Money"
+        leftToPay:
+          $ref: "#/components/schemas/Money"
+        leftToPayKhr:
+          $ref: "#/components/schemas/Khr"
+        exchangeRate:
+          type: integer
+          format: int32
+          description: Riel per dollar when the order was made.
+          examples: [4100]
+        items:
+          type: array
+          description: Oldest first.
+          items:
+            $ref: "#/components/schemas/Payment"
+    Payment:
+      type: object
+      required: [id, method, currency, amount, exchangeRate, amountUsd, receivedByName, paidAt]
+      properties:
+        id:
+          type: integer
+          format: int64
+        method:
+          $ref: "#/components/schemas/PaymentMethod"
+        currency:
+          $ref: "#/components/schemas/Currency"
+        amount:
+          type: string
+          pattern: "^\\d{1,10}(\\.\\d{2})?$"
+          description: In the currency paid. Two decimals for USD, whole riel for KHR.
+          examples: ["41000"]
+        exchangeRate:
+          type: integer
+          format: int32
+          description: Riel per dollar used for this payment.
+          examples: [4100]
+        amountUsd:
+          $ref: "#/components/schemas/Money"
+        receivedByName:
+          type: [string, "null"]
+          description: The staff member who recorded it, or null when none is saved.
+          examples: [Sokha Chan]
+        paidAt:
+          type: string
+          format: date-time
     StaffRole:
       type: string
       enum: [admin, employee]
